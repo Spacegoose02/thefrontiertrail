@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## First-person walking. Every action works on a controller or on keyboard and mouse.
 
 signal reached_edge
+signal reached_deep_water
 
 const WALK_SPEED := 2.6
 const RUN_SPEED := 5.6
@@ -12,6 +13,7 @@ const JUMP_SPEED := 4.4
 const GRAVITY := 12.0
 const EYE_HEIGHT := 1.62
 const PITCH_LIMIT := deg_to_rad(85.0)
+const WADING_DEPTH := 0.7
 const STICK_LOOK_SPEED := Vector2(3.0, 2.1)
 const MOUSE_LOOK_SPEED := 0.0022
 ## Above 1, small stick movements aim gently and full tilt still turns quickly.
@@ -21,6 +23,10 @@ var yaw := 0.0
 var pitch := 0.0
 ## The player cannot walk farther than this from the middle of the field.
 var edge_radius := INF
+## Used to keep the player out of deep water.
+var land: Land
+## Carried along by something else, such as a floating wagon.
+var riding := false
 
 var _running := false
 var _run_latched := false
@@ -62,6 +68,8 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if riding:
+		return
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	_update_running(stick)
 
@@ -69,7 +77,7 @@ func _physics_process(delta: float) -> void:
 	target *= RUN_SPEED if _running else WALK_SPEED
 	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
 	var flat := Vector3(velocity.x, 0.0, velocity.z).lerp(target, 1.0 - exp(-accel * delta))
-	flat = _stop_at_edge(flat)
+	flat = _stop_at_water(_stop_at_edge(flat))
 
 	velocity.x = flat.x
 	velocity.z = flat.z
@@ -104,6 +112,21 @@ func _stop_at_edge(flat: Vector3) -> Vector3:
 	if outward > 0.5:
 		reached_edge.emit()
 	return flat - out * outward
+
+
+## Lets you wade in to the knee, and always lets you walk back out.
+func _stop_at_water(flat: Vector3) -> Vector3:
+	if land == null or flat.length_squared() < 0.01:
+		return flat
+	# On a bridge.
+	if global_position.y > land.place.river_level + 0.9:
+		return flat
+	var next := global_position + flat.normalized() * 0.5
+	var depth := land.water_depth(next.x, next.z)
+	if depth < WADING_DEPTH or depth <= land.water_depth(global_position.x, global_position.z):
+		return flat
+	reached_deep_water.emit()
+	return Vector3.ZERO
 
 
 func _turn(right: float, down: float) -> void:

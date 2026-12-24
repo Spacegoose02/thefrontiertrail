@@ -2,7 +2,12 @@ class_name PauseMenu
 extends CanvasLayer
 ## Pause and settings. Works with a controller alone.
 
+signal opened
+signal closed
+
 var _first: Button
+## Another screen was already holding the game still when this one opened.
+var _over_screen := false
 
 
 func _ready() -> void:
@@ -15,8 +20,10 @@ func open() -> void:
 	if visible:
 		return
 	visible = true
+	_over_screen = get_tree().paused
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	opened.emit()
 	_first.grab_focus()
 
 
@@ -24,9 +31,11 @@ func close() -> void:
 	if not visible:
 		return
 	visible = false
-	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not _over_screen:
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Settings.save_to_disk()
+	closed.emit()
 
 
 func _input(event: InputEvent) -> void:
@@ -64,8 +73,7 @@ func _build() -> void:
 	var list := VBoxContainer.new()
 	list.custom_minimum_size.x = 460.0
 	list.add_theme_constant_override("separation", 14)
-	list.theme = Theme.new()
-	list.theme.default_font_size = 24
+	list.theme = Look.theme()
 	center.add_child(list)
 
 	var title := Label.new()
@@ -74,7 +82,7 @@ func _build() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	list.add_child(title)
 
-	_first = _button(list, "Keep walking", close)
+	_first = _button(list, "Back to the game", close)
 	_look_speed(list)
 	_toggle(list, "Look up and down reversed", Settings.invert_y, func(on: bool) -> void:
 		Settings.invert_y = on)

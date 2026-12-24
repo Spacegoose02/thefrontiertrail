@@ -2,7 +2,12 @@
 
 A first-person frontier game set in 1849. Travel the country looking for somewhere safe to call home.
 
-This is Milestone 0: a field in the Virginia hills that you can walk around with a controller.
+This version starts the first playable trip. In Salem you choose who you are, buy a team and supplies, and pick a road:
+
+- **West** on the Great Road to the first night's camp, then up Alleghany Mountain, where a tired team can let the wagon roll back, and down to the New River. Pay to use the bridge, ford it, or float the wagon.
+- **North** to Clifton Forge, an ironworks on the Jackson River that pays more for flour and bacon.
+
+Choosing a home site comes next.
 
 ## Try it on Windows
 
@@ -24,6 +29,8 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | Look | Right stick | Mouse |
 | Run | Click the left stick | Hold Shift |
 | Jump | A | Space |
+| Use, talk, trade | X | E |
+| Journal | Y | Tab |
 | Pause and settings | Menu | Esc |
 | Show frame rate | View | F3 |
 
@@ -32,12 +39,20 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | Path | What it does |
 | --- | --- |
 | `scripts/land.gd` | The shape of the ground, from one seed |
-| `scripts/world.gd` | Builds the field: woods, grass, road, fence, sky |
+| `scripts/world.gd` | Builds a stretch of land: woods, grass, road, river, sky |
+| `scripts/place.gd` | The settings for each place |
+| `scripts/salem.gd`, `scripts/clifton_forge.gd`, `scripts/alleghany.gd`, `scripts/new_river.gd` | What stands in each place, made with `scripts/builder.gd` |
+| `scripts/main.gd` | Runs the journey and answers what the player does |
+| `scripts/journey.gd` | Money, supplies, party and date |
+| `scripts/wagon.gd` | The wagon and its team |
+| `scripts/screens.gd`, `scripts/talk.gd` | Shop, talk and travel screens, and what people say |
+| `data/goods.json` | Everything for sale, with where each price comes from |
+| `docs/history.md` | What is real and what is invented |
 | `scripts/player.gd` | Walking and looking |
 | `scripts/settings.gd`, `scripts/pause_menu.gd`, `scripts/hud.gd` | Settings, menu and on-screen text |
 | `shaders/` | Ground, grass, tree and sky looks |
 | `tests/` | An automatic play test with a pretend controller, and a screenshot tool |
 
-To see different land, open `scenes/main.tscn`, select **World**, and change **Land Seed**.
+To see different land, reach the first camp and choose **Start a new journey on new land**.
 
 GitHub tests every push and builds the Windows and Linux versions.

@@ -1,16 +1,20 @@
 class_name World
 extends Node3D
-## Builds a field in the Virginia hills in the fall of 1849: ground, woods, grass,
-## a wagon road, a rail fence, sky and light. Everything comes from the seed.
+## Builds one stretch of the Virginia hills in the fall of 1849: ground, woods, grass,
+## a wagon road, sky and light, then whatever its [Place] adds. The land comes from the seed.
+
+## Sent when the player uses one of the [member spots].
+signal used(what: String)
 
 ## How far from the middle the player can walk.
 const WALK_RADIUS := 168.0
 
 const GRASS_TILE := 84.0
 const GRASS_COUNT := 42000
-const FOREST_START := 118.0
 const NEAR_TREES_END := 235.0
 const FAR_TREES_END := 540.0
+## Size in meters of one dot in the map of places without grass.
+const MOWN_DOT := 0.4
 
 const OAK_LEAVES: Array[Color] = [
 	Color("a5532a"), Color("b8742c"), Color("c99a3a"), Color("8c4326"), Color("8f8a3c"),
@@ -18,33 +22,120 @@ const OAK_LEAVES: Array[Color] = [
 ]
 const PINE_NEEDLES: Array[Color] = [Color("3f5a3a"), Color("4a6340"), Color("385238")]
 
-@export var land_seed := 1849
-
 var land: Land
+var place: Place
+## Things the player can use here. Filled by the scenery scripts.
+var spots: Array[Spot] = []
+## Whatever was built here, if anything.
+var scenery: Builder
 
+## Circles kept free of trees and rocks: x, z and radius.
+var _clear: Array[Vector3] = []
+var _air: Environment
+var _mown: Image
+var _mown_map: ImageTexture
+var _mown_changed := false
 var _rng := RandomNumberGenerator.new()
 
 
-func _ready() -> void:
-	land = Land.new(land_seed)
-	_rng.seed = land_seed
+## [param sites] is only needed for the valley, which shows them.
+func build(where: Place, sites: Array[HomeSite] = []) -> void:
+	place = where
+	land = Land.new(place)
+	_rng.seed = place.land_seed
 	_add_sky_and_sun()
 	_add_ground()
 	_add_grass()
+	if place.river_offset != 0.0 or place.river_crosses:
+		_add_river()
+	if not place.has_fence:
+		keep_clear(spawn_point(), 14.0)
+	match place.id:
+		"salem":
+			scenery = Salem.new(self)
+		"valley":
+			scenery = Valley.new(self, sites)
+		"new_river":
+			scenery = NewRiver.new(self)
+		"alleghany":
+			scenery = Alleghany.new(self)
+		"clifton_forge":
+			scenery = CliftonForge.new(self)
+	if scenery != null:
+		add_child(scenery)
 	_add_woods()
 	_add_rocks()
-	_add_fence()
+	if place.has_fence:
+		_add_fence()
+
+
+## Keeps trees and rocks out of a circle. Call before the woods are planted.
+func keep_clear(at: Vector3, radius: float) -> void:
+	_clear.append(Vector3(at.x, at.z, radius))
+
+
+## Open sky lights everything evenly, so it is turned down while you are indoors.
+func shade(at: Vector3, delta: float) -> void:
+	var indoors := scenery != null and scenery.room_at(at) != null
+	_air.ambient_light_energy = lerpf(
+		_air.ambient_light_energy, 0.42 if indoors else 1.0, 1.0 - exp(-5.0 * delta)
+	)
+
+
+## Keeps grass out of a rectangle, turned by [param turn] around the vertical.
+func mow(middle: Vector3, size: Vector2, turn := 0.0) -> void:
+	var reach := size.length() * 0.5
+	var side := _mown.get_width()
+	var from := Vector2i(((Vector2(middle.x, middle.z) + Vector2.ONE * (Land.INNER - reach)) / MOWN_DOT).floor())
+	var dots := int(ceilf(reach * 2.0 / MOWN_DOT)) + 1
+	for row in range(maxi(from.y, 0), mini(from.y + dots, side)):
+		for column in range(maxi(from.x, 0), mini(from.x + dots, side)):
+			var x := (column + 0.5) * MOWN_DOT - Land.INNER - middle.x
+			var z := (row + 0.5) * MOWN_DOT - Land.INNER - middle.z
+			var inside := Vector3(x, 0.0, z).rotated(Vector3.UP, -turn)
+			if absf(inside.x) <= size.x * 0.5 and absf(inside.z) <= size.y * 0.5:
+				_mown.set_pixel(column, row, Color.WHITE)
+	if not _mown_changed:
+		_mown_changed = true
+		_show_mown.call_deferred()
+
+
+func _show_mown() -> void:
+	_mown_changed = false
+	_mown_map.update(_mown)
+
+
+## True on the wooded slopes of a valley, however near the middle they come.
+func _on_ridge(x: float, z: float) -> bool:
+	if place.near_ridge == 0.0:
+		return false
+	return (
+		land.road_x(z) - x > place.ridge_start + 6.0
+		or x - land.river_x(z) > place.river_width * 0.5 + Land.BENCH + 4.0
+	)
+
+
+func _is_clear(x: float, z: float) -> bool:
+	for circle in _clear:
+		if Vector2(x - circle.x, z - circle.y).length_squared() < circle.z * circle.z:
+			return false
+	if place.river_crosses:
+		return absf(z - land.river_z(x)) > place.river_width * 0.5 + 5.0
+	if place.river_offset != 0.0:
+		return absf(x - land.river_x(z)) > place.river_width * 0.5 + 4.0
+	return true
 
 
 func spawn_point() -> Vector3:
-	var z := 62.0
+	var z := place.start_z
 	return land.on_ground(land.road_x(z), z) + Vector3.UP * 0.1
 
 
 ## Facing up the road.
 func spawn_yaw() -> float:
-	var from := Vector2(land.road_x(62.0), 62.0)
-	var to := Vector2(land.road_x(35.0), 35.0)
+	var z := place.start_z
+	var from := Vector2(land.road_x(z), z)
+	var to := Vector2(land.road_x(z - 27.0), z - 27.0)
 	return atan2(from.x - to.x, from.y - to.y)
 
 
@@ -68,10 +159,11 @@ func _add_sky_and_sun() -> void:
 	environment.fog_sun_scatter = 0.12
 	var holder := WorldEnvironment.new()
 	holder.environment = environment
+	_air = environment
 	add_child(holder)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-27.0), deg_to_rad(-52.0), 0.0)
+	sun.rotation = Vector3(deg_to_rad(-place.sun_height), deg_to_rad(-52.0), 0.0)
 	sun.light_color = Color(1.0, 0.86, 0.66)
 	sun.light_energy = 1.7
 	sun.shadow_enabled = true
@@ -173,6 +265,10 @@ func _add_grass() -> void:
 	material.set_shader_parameter("inner", Land.INNER)
 	material.set_shader_parameter("step_size", Land.STEP)
 	material.set_shader_parameter("tile", GRASS_TILE)
+	var dots := int(Land.INNER * 2.0 / MOWN_DOT)
+	_mown = Image.create_empty(dots, dots, false, Image.FORMAT_R8)
+	_mown_map = ImageTexture.create_from_image(_mown)
+	material.set_shader_parameter("mown", _mown_map)
 
 	var patch := MultiMesh.new()
 	patch.transform_format = MultiMesh.TRANSFORM_3D
@@ -193,6 +289,49 @@ func _add_grass() -> void:
 	# The shader moves the blades, so the engine cannot work out where they are.
 	grass.custom_aabb = AABB(Vector3(-1000, -200, -1000), Vector3(2000, 600, 2000))
 	add_child(grass)
+
+
+## A ribbon of water that follows the bed. The banks hide its edges.
+func _add_river() -> void:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var half := place.river_width * 0.5 + 6.0
+	var rows := 240
+	for row in rows + 1:
+		var along := lerpf(-720.0, 720.0, float(row) / rows)
+		for side: float in [-1.0, 1.0]:
+			if place.river_crosses:
+				vertices.append(Vector3(along, place.river_level, land.river_z(along) - side * half))
+			else:
+				vertices.append(Vector3(land.river_x(along) + side * half, place.river_level, along))
+			normals.append(Vector3.UP)
+			uvs.append(Vector2(side * half, along))
+		if row < rows:
+			var a := row * 2
+			indices.append_array([a, a + 1, a + 3, a, a + 3, a + 2])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/water.gdshader")
+	material.set_shader_parameter("half_width", place.river_width * 0.5)
+	material.set_shader_parameter("creek", place.river_depth < 1.0)
+	if place.river_crosses:
+		material.set_shader_parameter("ford_at", Land.FORD)
+		material.set_shader_parameter("ford_strength", 1.0 - place.ford_depth * 0.6)
+	mesh.surface_set_material(0, material)
+	var water := MeshInstance3D.new()
+	water.name = "River"
+	water.mesh = mesh
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
 
 
 func _grass_tuft(material: Material) -> ArrayMesh:
@@ -239,15 +378,15 @@ func _add_woods() -> void:
 
 	var groups := {}
 	var clearing := FastNoiseLite.new()
-	clearing.seed = land_seed + 9
+	clearing.seed = place.land_seed + 9
 	clearing.frequency = 0.012
 
 	_scatter(6.4, NEAR_TREES_END, func(x: float, z: float, away: float) -> void:
-		var edge := FOREST_START + clearing.get_noise_2d(x, z) * 34.0
-		var alone := away < edge
+		var edge := place.forest_start + clearing.get_noise_2d(x, z) * 34.0
+		var alone := away < edge and not _on_ridge(x, z)
 		if alone and (_rng.randf() > 0.012 or away < 25.0):
 			return
-		if absf(x - land.road_x(z)) < 5.5:
+		if absf(x - land.road_x(z)) < 5.5 * place.road_spread or not _is_clear(x, z):
 			return
 		var is_pine := _rng.randf() < 0.22 and not alone
 		var kind: ArrayMesh = pine if is_pine else oaks[_rng.randi() % oaks.size()]
@@ -257,7 +396,7 @@ func _add_woods() -> void:
 			_add_solid(trunk, Transform3D(Basis.IDENTITY, land.on_ground(x, z) + Vector3.UP * 2.0), trunks)
 	)
 	_scatter(11.5, FAR_TREES_END, func(x: float, z: float, away: float) -> void:
-		if away < NEAR_TREES_END or absf(x - land.road_x(z)) < 6.0:
+		if away < NEAR_TREES_END or absf(x - land.road_x(z)) < 6.0 or not _is_clear(x, z):
 			return
 		var is_pine := _rng.randf() < 0.25
 		var kind := far_pine if is_pine else far_oak
@@ -267,8 +406,8 @@ func _add_woods() -> void:
 		_plant(key[0], groups[key])
 
 
-## Calls [param place] with one random spot in each square of a grid.
-func _scatter(spacing: float, radius: float, place: Callable) -> void:
+## Calls [param plant] with one random spot in each square of a grid.
+func _scatter(spacing: float, radius: float, plant: Callable) -> void:
 	var count := int(radius / spacing)
 	for row in range(-count, count + 1):
 		for column in range(-count, count + 1):
@@ -276,7 +415,7 @@ func _scatter(spacing: float, radius: float, place: Callable) -> void:
 			var z := (row + _rng.randf_range(-0.45, 0.45)) * spacing
 			var away := sqrt(x * x + z * z)
 			if away <= radius:
-				place.call(x, z, away)
+				plant.call(x, z, away)
 
 
 ## Trees are grouped by area so the ones behind you are never drawn.
@@ -292,11 +431,11 @@ func _queue_tree(
 	var turned := Basis(Vector3.UP, _rng.randf() * TAU).scaled(
 		Vector3(size, size * _rng.randf_range(0.9, 1.15), size)
 	)
-	var place := Transform3D(turned, land.on_ground(x, z) + Vector3.DOWN * sink)
+	var stand := Transform3D(turned, land.on_ground(x, z) + Vector3.DOWN * sink)
 	var key := [kind, floori(x / area), floori(z / area)]
 	if not groups.has(key):
 		groups[key] = []
-	groups[key].append([place, leaves])
+	groups[key].append([stand, leaves])
 
 
 func _plant(kind: ArrayMesh, trees: Array) -> void:
@@ -308,9 +447,9 @@ func _plant(kind: ArrayMesh, trees: Array) -> void:
 	group.mesh = kind
 	group.instance_count = trees.size()
 	for i in trees.size():
-		var place: Transform3D = trees[i][0]
-		place.origin -= middle
-		group.set_instance_transform(i, place)
+		var stand: Transform3D = trees[i][0]
+		stand.origin -= middle
+		group.set_instance_transform(i, stand)
 		group.set_instance_custom_data(i, trees[i][1])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = group
@@ -402,23 +541,23 @@ func _add_rocks() -> void:
 		_ball(7, 4), Transform3D(Basis.from_scale(Vector3(1.0, 0.7, 0.85)), Vector3.ZERO),
 		Color(0.47, 0.46, 0.43), 0.14
 	)
-	var mesh := kit.build(_painted())
+	var mesh := kit.build(MeshKit.painted())
 	var shape := mesh.create_convex_shape()
 	var body := _new_body("Rocks")
 	var placed := 0
 	while placed < 26:
 		var x := _rng.randf_range(-150.0, 150.0)
 		var z := _rng.randf_range(-150.0, 150.0)
-		if absf(x - land.road_x(z)) < 9.0:
+		if absf(x - land.road_x(z)) < 9.0 or not _is_clear(x, z):
 			continue
 		var size := _rng.randf_range(0.35, 1.3)
 		var turned := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size)
-		var place := Transform3D(turned, land.on_ground(x, z) + Vector3.UP * size * 0.15)
+		var rest := Transform3D(turned, land.on_ground(x, z) + Vector3.UP * size * 0.15)
 		var rock := MeshInstance3D.new()
 		rock.mesh = mesh
-		rock.transform = place
+		rock.transform = rest
 		add_child(rock)
-		_add_solid(shape, place, body)
+		_add_solid(shape, rest, body)
 		placed += 1
 
 
@@ -451,7 +590,7 @@ func _add_fence() -> void:
 	kit.add(BoxMesh.new(), Transform3D.IDENTITY, Color(0.47, 0.41, 0.34))
 	var group := MultiMesh.new()
 	group.transform_format = MultiMesh.TRANSFORM_3D
-	group.mesh = kit.build(_painted())
+	group.mesh = kit.build(MeshKit.painted())
 	group.instance_count = rails.size()
 	for i in rails.size():
 		group.set_instance_transform(i, rails[i])
@@ -466,20 +605,19 @@ func _fence_corner(i: int, panel: float) -> Vector3:
 	return land.on_ground(land.road_x(z) + 6.5 + (0.9 if i % 2 == 1 else 0.0), z)
 
 
-func _painted() -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.roughness = 0.95
-	return material
-
-
 func _land_material(shader: Shader) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = shader
-	material.set_shader_parameter("road_waves", Land.ROAD_WAVES)
+	material.set_shader_parameter("road_waves", place.road_waves)
+	material.set_shader_parameter("road_spread", place.road_spread)
 	material.set_shader_parameter("road_end", Land.ROAD_END)
-	material.set_shader_parameter("forest_start", FOREST_START)
+	material.set_shader_parameter("forest_start", place.forest_start)
+	material.set_shader_parameter("river_offset", place.river_offset)
+	material.set_shader_parameter("river_width", place.river_width)
+	material.set_shader_parameter("river_crosses", place.river_crosses)
+	material.set_shader_parameter("bare", place.bare)
+	material.set_shader_parameter("ridge_start", place.ridge_start if place.near_ridge > 0.0 else 0.0)
+	material.set_shader_parameter("bench", Land.BENCH)
 	return material
 
 

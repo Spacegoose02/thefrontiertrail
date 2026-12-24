@@ -5,12 +5,12 @@ extends RefCounted
 ## of. The pictures come from art/textures, in the same order as these names.
 
 enum {
-	WOOD, HEWN, SIDING, PAINTED, BRICK, RUBBLE, SHINGLE, BOARDS, PLASTER, CLOTH, STRAW, BARK, ROCK, SMOOTH,
+	WOOD, HEWN, SIDING, PAINTED, BRICK, RUBBLE, SHINGLE, BOARDS, PLASTER, CLOTH, STRAW, BARK, ROCK, SMOOTH, EARTH,
 	GUESS = -1,
 }
 
 ## How many meters one picture covers.
-const SPAN: Array[float] = [1.3, 2.4, 1.15, 1.15, 1.6, 1.9, 1.5, 2.6, 2.4, 0.22, 0.9, 1.3, 1.8, 0.7]
+const SPAN: Array[float] = [1.3, 2.4, 1.15, 1.15, 1.6, 1.9, 1.5, 2.6, 2.4, 0.22, 0.9, 1.3, 1.8, 0.7, 1.1]
 
 ## What the next shapes are made of. When left to guess, brown is wood, grey is
 ## stone, and any other color is smooth, such as paint or iron.

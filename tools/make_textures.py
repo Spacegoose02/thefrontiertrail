@@ -326,6 +326,7 @@ BUILDING = [
     wood, hewn, lambda: photo("", "brown_planks_04_2k_jpg", None, 0.6), painted_boards, brick, rubble, shingles,
     lambda: photo("", "WoodFloor041_2K-JPG", None, 0.6, 0.9), plaster, cloth, straw, lambda: bark("oak", True),
     lambda: photo("", "rock_05_2k_jpg", None, 0.6), smooth,
+    dirt,
 ]
 # And this is the order in shaders/ground.gdshader.
 GROUND = [

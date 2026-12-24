@@ -80,6 +80,7 @@ The game picks a level the first time it runs. Change it under **Graphics** in t
 | `scripts/home_site.gd` | What a piece of land is like |
 | `scripts/homestead.gd` | Every rule of living at home: jobs, crafting, building, crops, winter, health |
 | `scripts/homeplace.gd` | Draws the homestead and offers the jobs on it |
+| `scripts/crops.gd` | The shapes of the corn, wheat, pumpkins and garden plants |
 | `scripts/almanac.gd` | The seasons: daylight, warmth, weather and how the land looks |
 | `scripts/outdoors.gd` | The sky over you, cold and wet, storms and fires near you |
 | `scripts/exposure.gd` | How fast weather chills and soaks you |

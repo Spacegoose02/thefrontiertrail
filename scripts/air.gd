@@ -216,7 +216,7 @@ func _bolt(luck: RandomNumberGenerator, far: float) -> ArrayMesh:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wide := far * 0.0022
 	# Each branch: where it starts, how low it goes and how thick it is.
-	var starts: Array[Array] = [[Vector3(luck.randf_range(-40, 40), 330, 0), -60.0, wide]]
+	var starts: Array[Array] = [[Vector3(luck.randf_range(-40, 40), 520, 0), -60.0, wide]]
 	while not starts.is_empty():
 		var one: Array = starts.pop_back()
 		var at: Vector3 = one[0]

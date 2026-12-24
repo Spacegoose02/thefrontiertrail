@@ -43,6 +43,8 @@ var _status_hour := 0.0
 var outdoors: Outdoors
 ## Set while you are out in the woods with the rifle.
 var hunt: Hunt
+## The fishing to be had here, or null where there is no water.
+var fishing: Fishing
 ## The day you last hunted from camp.
 var _hunted_on := -1
 var _barn_left := 0.0
@@ -135,6 +137,9 @@ func _build(place_id: String, home: Homestead) -> void:
 	hunt = null
 	wagon = null
 	hud.show_rifle("")
+	fishing = null
+	hud.show_pole("")
+	hud.set_fishing(false)
 	player.crouching = false
 	world = World.new()
 	world.name = "World"
@@ -154,6 +159,13 @@ func _build(place_id: String, home: Homestead) -> void:
 	player.land = world.land
 	player.spawn(world.spawn_point(), world.spawn_yaw())
 	outdoors.arrive(journey, world, homestead, home != null, _fallen_sticks())
+	if Fishing.is_water_here(place):
+		fishing = Fishing.new(player, world, journey, outdoors.sounds)
+		fishing.said.connect(hud.show_message)
+		fishing.changed.connect(func() -> void:
+			_on_journey_changed()
+			save_if_settled())
+		world.add_child(fishing)
 
 
 ## Where dry wood lies in reach of the road. None in the towns, and at home
@@ -534,7 +546,7 @@ func _go_to_store() -> void:
 func _in_store() -> void:
 	screens.choose("The country store", "You have %s." % Journey.dollars(journey.money), [
 		["Food and supplies", func() -> void:
-			screens.trade(journey, "country", "The country store", "\"Venison I will buy. The rest came a long way.\"", _in_store)],
+			screens.trade(journey, "country", "The country store", "\"Venison and fish I will buy. The rest came a long way.\"", _in_store)],
 		["Seed, nails, and selling your crops", func() -> void:
 			screens.trade(journey, "farm", "The country store", "\"Good seed, all of it. And I will take what you grow.\"", _in_store)],
 		["Go home", func() -> void:
@@ -588,7 +600,30 @@ func _process(delta: float) -> void:
 		_wagon_spot.at = world.land.by_road(wagon.z, 0.0)
 	world.shade(player.global_position, delta)
 	var near := Spot.nearest(world.spots, player.global_position, player.yaw)
-	hud.show_prompt(near.prompt if near != null and not screens.is_open else "")
+	if fishing != null:
+		_show_fishing(near)
+	else:
+		hud.show_prompt(near.prompt if near != null and not screens.is_open else "")
+
+
+func _show_fishing(near: Spot) -> void:
+	fishing.sky = outdoors.sky
+	fishing.hour = outdoors.now()
+	var fighting := fishing.state == Fishing.FIGHTING
+	hud.set_fishing(fishing.is_out())
+	hud.show_pole("" if fishing.state == Fishing.TAKEN else fishing.words(), fishing.strain if fighting else -1.0)
+	if screens.is_open:
+		hud.show_prompt("")
+	elif fishing.state == Fishing.HELD:
+		hud.show_prompt("Keep it          %s   Let it go" % hud.button("aim"))
+	elif fighting or fishing.state == Fishing.TAKEN:
+		hud.show_prompt(fishing.words(), "")
+	elif near != null:
+		hud.show_prompt(near.prompt)
+	elif not fishing.is_out() and fishing.near_water():
+		hud.show_prompt("Fish here", "fish")
+	else:
+		hud.show_prompt("")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -604,7 +639,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		outdoors.lay_fire()
 	elif event.is_action_pressed("journal"):
 		get_viewport().set_input_as_handled()
-		screens.journal(journey, world.place.title, "\n".join([_todo()] + Errands.hints(journey)), "" if homestead == null else homestead.stores_text() + "\n\n" + homestead.people_text())
+		screens.journal(journey, world.place.title, "\n".join([_todo()] + Errands.hints(journey)), "\n\n".join(["" if homestead == null else homestead.stores_text() + "\n\n" + homestead.people_text(), journey.catches_text()].filter(func(part: String) -> bool: return part != "")))
 
 
 func _watch_the_climb() -> void:
@@ -1324,7 +1359,7 @@ func _sit_by_fire() -> void:
 func _put_food_by() -> void:
 	var choices := []
 	var cannot: Array[String] = []
-	for one: Array in [["smoke", "Smoke meat"], ["salt", "Salt down meat"], ["dry", "Slice and dry pumpkins or potatoes"]]:
+	for one: Array in [["smoke", "Smoke meat or fish"], ["salt", "Salt down meat or fish"], ["dry", "Slice and dry pumpkins or potatoes"]]:
 		var problem := homestead.why_not(one[0])
 		if problem == "":
 			choices.append(["%s  (%s)" % [one[1], Homestead.hours_text(homestead.hours_for(one[0]))], func() -> void:

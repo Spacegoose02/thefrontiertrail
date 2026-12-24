@@ -29,6 +29,8 @@ func _ready() -> void:
 	_add_action("lay_fire", [_button(JOY_BUTTON_DPAD_DOWN), _key(KEY_F)])
 	_add_action("aim", [_trigger(JOY_AXIS_TRIGGER_LEFT), _mouse(MOUSE_BUTTON_RIGHT)])
 	_add_action("shoot", [_trigger(JOY_AXIS_TRIGGER_RIGHT), _mouse(MOUSE_BUTTON_LEFT)])
+	_add_action("fish", [_button(JOY_BUTTON_DPAD_UP), _key(KEY_R)])
+	_add_action("bait", [_button(JOY_BUTTON_DPAD_RIGHT), _key(KEY_Q)])
 	load_from_disk()
 	apply_graphics()
 	apply_volume()

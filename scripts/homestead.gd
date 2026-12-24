@@ -379,15 +379,15 @@ func why_not(job: String, i := 0) -> String:
 		"smoke":
 			if not made.has("rack") and not is_built("smokehouse"):
 				return "That takes a smoking rack or a smokehouse."
-			if journey.count("venison") < 1:
-				return "You have no fresh meat to smoke."
+			if journey.count("venison") + journey.count("fish") < 1:
+				return "You have no fresh meat or fish to smoke."
 			if wood < 1:
 				return "There is no wood for the smoke."
 		"salt":
 			if not made.has("barrel"):
 				return "That takes a salting barrel, from the workbench."
-			if journey.count("venison") < 1:
-				return "You have no fresh meat to salt."
+			if journey.count("venison") + journey.count("fish") < 1:
+				return "You have no fresh meat or fish to salt."
 			if journey.count("salt") < 1:
 				return "You have no salt. The store sells it."
 		"dry":
@@ -507,14 +507,20 @@ func work(job: String, i := 0) -> String:
 			strips[i]["mulched"] = true
 			words = "You spread straw between the rows. It holds the soil, and it takes the edge off a frost."
 		"smoke", "salt":
-			var fresh := mini(journey.count("venison"), 4 if job == "salt" else (8 if is_built("smokehouse") else 2))
+			var room := 4 if job == "salt" else (8 if is_built("smokehouse") else 2)
+			var fresh := mini(journey.count("venison"), room)
+			# Fish go in wherever the meat leaves room.
+			var fish := mini(journey.count("fish"), (room - fresh) * 25)
+			journey.stock["fish"] = journey.count("fish") - fish
+			journey.stock["cured_fish"] = journey.count("cured_fish") + fish
 			journey.stock["venison"] = journey.count("venison") - fresh
 			journey.stock["cured"] = journey.count("cured") + fresh
 			if job == "salt":
 				journey.stock["salt"] = journey.count("salt") - 1
 			else:
 				wood -= 1
-			words = "%d lb of meat is %s, and it will keep." % [fresh * 25, "down in salt" if job == "salt" else "hung in the smoke"]
+			var what := " and ".join((["%d lb of meat" % (fresh * 25)] if fresh > 0 else []) + (["%d lb of fish" % fish] if fish > 0 else []))
+			words = "%s %s %s, and it will keep." % [what, "are" if fresh > 0 and fish > 0 else "is", "down in salt" if job == "salt" else "hung in the smoke"]
 		"dry":
 			var pumpkins := mini(journey.count("pumpkins"), 4)
 			var potatoes := mini(journey.count("potatoes"), 1) if pumpkins < 2 else 0
@@ -757,6 +763,8 @@ func _eat() -> float:
 func _spoil_stores() -> void:
 	var at := Almanac.day_of_year(journey.day)
 	var cellar := is_built("cellar")
+	if journey.spoil_fish(7, warmth()) > 0:
+		news.append("The fresh fish did not last the week. Smoked or salted, it would have kept.")
 	if warmth() > 10.0 and _lose_some("venison", 0.5) > 0:
 		news.append("Fresh meat turned in the warm weather. Smoked or salted, it would have kept.")
 	if warmth() < 0.0 and not cellar and _lose_some("potatoes", 0.25) > 0:
@@ -772,6 +780,10 @@ func keeping_text() -> String:
 		lines.append("%d lb of fresh meat. %s" % [journey.count("venison") * 25, "It will turn in this warmth." if warmth() > 10.0 else "The cold is keeping it, for now."])
 	if journey.count("cured") > 0:
 		lines.append("%d lb of meat smoked or salted. It keeps." % (journey.count("cured") * 25))
+	if journey.count("fish") > 0:
+		lines.append("%d lb of fresh fish. It will not last the week." % journey.count("fish"))
+	if journey.count("cured_fish") > 0:
+		lines.append("%d lb of fish smoked or salted. It keeps." % journey.count("cured_fish"))
 	if journey.count("dried") > 0:
 		lines.append("%d lb dried. It keeps." % (journey.count("dried") * 20))
 	for what: String in ["potatoes", "pumpkins"]:
@@ -1225,6 +1237,8 @@ func todo() -> String:
 		return "Fence the field against the deer"
 	if journey.count("venison") > 1 and warmth() > 8.0:
 		return "Smoke or salt the meat before it turns"
+	if journey.count("fish") > 9 and (made.has("rack") or made.has("barrel") or is_built("smokehouse")):
+		return "Smoke or salt the fish before it turns"
 	if journey.count("potatoes") + journey.count("pumpkins") > 2 and at < 60 and not is_built("cellar"):
 		return "Dig a root cellar before the hard frosts"
 	if at > 243 and not is_built("barn"):

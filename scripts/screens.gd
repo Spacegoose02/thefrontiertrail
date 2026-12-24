@@ -4,6 +4,10 @@ extends CanvasLayer
 ## They only show the journey and call its functions. All work with a controller alone.
 
 const NAME_LENGTH := 16
+## Goods a shop shows at once, and how tall each is with the gap below it. The
+## half row at the end shows that there are more.
+const ROWS_SHOWN := 8.5
+const ROW_TALL := 58.0
 
 var is_open := false
 
@@ -229,8 +233,21 @@ func trade(journey: Journey, shop: String, title: String, words: String, leave :
 	_text(words)
 	var purse := _text("", Look.GOLD)
 	var rows: Array[Dictionary] = []
-	for entry in journey.sold_at(shop):
-		rows.append(_trade_row(journey, shop, entry))
+	var goods := journey.sold_at(shop)
+	var holder: Container = _list
+	if goods.size() > ROWS_SHOWN:
+		# A long list scrolls, and follows whichever button is chosen.
+		var scroll := ScrollContainer.new()
+		scroll.follow_focus = true
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size.y = ROWS_SHOWN * ROW_TALL
+		_list.add_child(scroll)
+		holder = VBoxContainer.new()
+		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		holder.add_theme_constant_override("separation", 10)
+		scroll.add_child(holder)
+	for entry in goods:
+		rows.append(_trade_row(journey, shop, entry, holder))
 	var note := _text("", Look.FAINT, 20)
 	note.custom_minimum_size.y = 30.0
 	for row in rows:
@@ -304,10 +321,10 @@ func journal(journey: Journey, where: String, todo: String, more := "") -> void:
 	_button(_list, "Close", close).grab_focus()
 
 
-func _trade_row(journey: Journey, shop: String, entry: Dictionary) -> Dictionary:
+func _trade_row(journey: Journey, shop: String, entry: Dictionary, holder: Container) -> Dictionary:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	_list.add_child(row)
+	holder.add_child(row)
 	var title := Label.new()
 	title.text = entry["name"]
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL

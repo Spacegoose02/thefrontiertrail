@@ -1,0 +1,32 @@
+{
+  "about": "Every fish you can catch. 'waters' says how common it is in each kind of water, 'pounds' is the smallest and the largest, 'inches' is how long a one pound fish is, 'warm' is the water it feeds in, in degrees Celsius: from, best from, best until, until. 'hours' is how well it bites by day, at dawn and dusk, and at night. 'window' is how many seconds it holds the bait before it lets go.",
+  "fish": [
+    {"id": "brook_trout", "name": "brook trout", "form": "trout", "waters": {"creek": 1.0, "james": 0.35}, "pounds": [0.2, 3.0], "inches": 13.5,
+      "warm": [1, 7, 15, 21], "hours": [0.7, 1.3, 0.3], "bait": {"worms": 1.0, "crayfish": 0.35, "dough": 0.08}, "window": 0.75, "fight": 1.25, "shy": 1.0,
+      "words": "Its back is marked like worm tracks, and its belly is the color of a coal.", "basis": "The only trout native to Virginia (Virginia Cooperative Extension)."},
+    {"id": "chub", "name": "chub", "form": "chub", "waters": {"creek": 0.7, "new": 0.4}, "pounds": [0.2, 1.4], "inches": 13.5,
+      "warm": [2, 9, 24, 30], "hours": [1.0, 1.0, 0.2], "bait": {"worms": 0.8, "crayfish": 0.4, "dough": 0.8}, "window": 1.0, "fight": 0.8, "shy": 0.4,
+      "words": "Bony, but nobody at your table will turn it down.", "basis": "River chub and bigmouth chub are native (Virginia DWR list)."},
+    {"id": "sucker", "name": "white sucker", "form": "sucker", "waters": {"creek": 0.25, "james": 0.5, "new": 0.4}, "pounds": [0.5, 4.5], "inches": 14.0,
+      "warm": [1, 5, 20, 27], "hours": [1.0, 1.0, 0.7], "bait": {"worms": 0.9, "crayfish": 0.1, "dough": 0.9}, "window": 1.3, "fight": 0.65, "shy": 0.3,
+      "words": "Slow and heavy, with a mouth made for the bottom.", "basis": "Native (Virginia DWR list)."},
+    {"id": "redbreast", "name": "redbreast sunfish", "form": "sunfish", "waters": {"james": 1.0}, "pounds": [0.15, 1.1], "inches": 10.5,
+      "warm": [10, 17, 28, 33], "hours": [1.2, 1.1, 0.1], "bait": {"worms": 1.0, "crayfish": 0.4, "dough": 0.4}, "window": 0.9, "fight": 1.1, "shy": 0.4,
+      "words": "No bigger than your hand, and it fought as if it were three times that.", "basis": "Native to parts of Virginia (Virginia DWR list). The James is a guess."},
+    {"id": "fallfish", "name": "fallfish", "form": "chub", "waters": {"james": 0.9}, "pounds": [0.3, 3.0], "inches": 14.0,
+      "warm": [2, 9, 23, 29], "hours": [1.0, 1.2, 0.2], "bait": {"worms": 0.9, "crayfish": 0.6, "dough": 0.6}, "window": 0.8, "fight": 1.0, "shy": 0.6,
+      "words": "Bright as a new tin plate.", "basis": "Native (Virginia Cooperative Extension)."},
+    {"id": "eel", "name": "eel", "form": "eel", "waters": {"james": 0.6}, "pounds": [0.4, 4.0], "inches": 26.0,
+      "warm": [6, 13, 26, 31], "hours": [0.15, 0.9, 1.7], "bait": {"worms": 1.0, "crayfish": 0.8, "dough": 0.2}, "window": 1.2, "fight": 1.0, "shy": 0.2,
+      "words": "It ties itself in a knot around the line. It has come up all the way from the sea.", "basis": "Native. Born at sea and grown in rivers (Virginia Cooperative Extension)."},
+    {"id": "green_sunfish", "name": "green sunfish", "form": "sunfish", "waters": {"new": 0.8}, "pounds": [0.15, 1.0], "inches": 10.5,
+      "warm": [9, 16, 29, 34], "hours": [1.2, 1.1, 0.1], "bait": {"worms": 1.0, "crayfish": 0.6, "dough": 0.4}, "window": 0.9, "fight": 1.0, "shy": 0.3,
+      "words": "All mouth and temper.", "basis": "One of three game fish native to the New River (National Park Service)."},
+    {"id": "channel_catfish", "name": "channel catfish", "form": "catfish", "waters": {"new": 1.0}, "pounds": [0.8, 16.0], "inches": 14.5,
+      "warm": [5, 15, 28, 33], "hours": [0.6, 1.2, 1.5], "bait": {"worms": 0.9, "crayfish": 0.8, "dough": 0.9}, "window": 1.3, "fight": 1.0, "shy": 0.2,
+      "words": "Mind the spines behind its head.", "basis": "One of three game fish native to the New River (National Park Service)."},
+    {"id": "flathead_catfish", "name": "flathead catfish", "form": "flathead", "waters": {"new": 0.45}, "pounds": [2.0, 38.0], "inches": 14.0,
+      "warm": [7, 17, 29, 33], "hours": [0.3, 1.0, 1.7], "bait": {"worms": 0.3, "crayfish": 1.3, "dough": 0.05}, "window": 1.4, "fight": 1.1, "shy": 0.2,
+      "words": "An old one, from the bottom of the deepest hole in the river.", "basis": "One of three game fish native to the New River (National Park Service)."}
+  ]
+}

@@ -201,7 +201,7 @@ func _shelves(x: float, long: float, goods: String, z := INF) -> void:
 		var y := 0.12 + shelf * 0.46
 		_box(Vector3(long, 0.035, 0.36), x, y, z, WOOD)
 		var at := x - long * 0.5 + 0.16
-		while at < x + long * 0.5 - 0.14 and shelf < 5:
+		while at < x + long * 0.5 - 0.42:
 			at += _thing(at, y + 0.018, z, goods) + 0.025
 
 

@@ -32,6 +32,10 @@ The road west had to cross Alleghany Mountain between Salem and Christiansburg. 
 
 Invented: the toll, which is set high enough to make the choice matter, the ford, how the river rises and falls, and the toll keeper.
 
+## People and rooms
+
+The faces, the clothes and the insides of the buildings are invented, in a general style of the 1840s. None is copied from a portrait or a surviving room.
+
 ## Home sites
 
 The valley, the land for sale, its prices and the farmer are invented, and so is the lot at Clifton Forge. The dangers are ones settlers knew: bad water, floods, hunger, cold and bears. How likely each is, and how much food a winter takes, are game rules.

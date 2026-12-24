@@ -411,10 +411,17 @@ func _make_head(kit: MeshKit) -> void:
 	var bare: Color = _look.get("skin", SKIN)
 	var woman: bool = _look.get("woman", false)
 	var hair: Color = _look.get("hair", Color(0.24, 0.17, 0.12))
+	# No two faces are quite alike: width, length, nose and jaw.
+	var luck := RandomNumberGenerator.new()
+	luck.seed = hash(str(_look))
+	var traits := Vector4(
+		luck.randf_range(0.95, 1.06), luck.randf_range(0.96, 1.03), luck.randf_range(0.72, 1.05),
+		luck.randf_range(0.93, 1.05)
+	)
 	for r in UP + 1:
 		var row := PackedVector3Array()
 		for i in AROUND:
-			row.append(_sculpt(_angle(i), r, woman))
+			row.append(_sculpt(_angle(i), r, woman, traits))
 		_face.append(row)
 	var blush := bare.lerp(Color(0.72, 0.30, 0.24), 0.22)
 	kit.skin(_face, bare, true, false, func(p: Vector3) -> Color:
@@ -447,18 +454,18 @@ static func _angle(i: int) -> float:
 
 
 ## One point of a bare head, measured from between the ears.
-static func _sculpt(a: float, r: int, woman: bool) -> Vector3:
+static func _sculpt(a: float, r: int, woman: bool, traits: Vector4) -> Vector3:
 	var t := float(r) / UP
 	# Rows are closer together from the chin to the brow.
 	var polar := PI * (t + 0.055 * sin(TAU * t))
 	var level := sin(polar)
 	var d := Vector3(sin(a) * level, -cos(polar), -cos(a) * level)
-	var p := Vector3(d.x * 0.079, d.y * 0.124, d.z * 0.095)
+	var p := Vector3(d.x * 0.079 * traits.x, d.y * 0.124 * traits.y, d.z * 0.095)
 	var front := clampf(-d.z, 0.0, 1.0)
 	var low := clampf(-d.y, 0.0, 1.0)
 	# The skull is widest behind the temples and the jaw narrows to the chin.
 	p.x *= 1.0 + 0.07 * clampf(d.z + 0.3, 0.0, 1.0) * clampf(d.y + 0.4, 0.0, 1.0)
-	p.x *= lerpf(1.0, 0.80 if woman else 0.92, pow(low, 1.6))
+	p.x *= lerpf(1.0, (0.80 if woman else 0.92) * traits.w, pow(low, 1.6))
 	if d.z > 0.0:
 		p.z *= lerpf(1.10, 0.50, smoothstep(0.0, 0.9, low))
 	else:
@@ -478,7 +485,7 @@ static func _sculpt(a: float, r: int, woman: bool) -> Vector3:
 		# A nose that rises from the brow and ends at a rounded tip.
 		var down := smoothstep(0.026, -0.024, p.y) * smoothstep(-0.043, -0.031, p.y)
 		var width := lerpf(0.0075, 0.0135, smoothstep(0.02, -0.026, p.y))
-		p.z -= exp(-pow(x / width, 2.0)) * (0.006 + 0.019 * down) * smoothstep(-0.044, -0.03, p.y) * smoothstep(0.05, 0.02, p.y) * (0.88 if woman else 1.05)
+		p.z -= exp(-pow(x / width, 2.0)) * (0.006 + 0.019 * down * traits.z) * smoothstep(-0.044, -0.03, p.y) * smoothstep(0.05, 0.02, p.y) * (0.88 if woman else 1.05)
 	return p
 
 
@@ -511,7 +518,7 @@ func _features(kit: MeshKit, bare: Color, hair: Color, woman: bool) -> void:
 		kit.ball(Vector3(0.0155, 0.0070, 0.0112), eye + Vector3(0, -0.0108, 0.0012), bare.darkened(0.04))
 		closed.ball(Vector3(0.0160, 0.0125, 0.0142), eye + Vector3(0, -0.0005, -0.0002), bare.darkened(0.08))
 		var brow: Array[Vector3] = []
-		for spot: Vector2 in [Vector2(0.014, 0.0255), Vector2(0.032, 0.0305), Vector2(0.050, 0.0240)]:
+		for spot: Vector2 in [Vector2(0.014, 0.0290 if woman else 0.0265), Vector2(0.032, 0.0315), Vector2(0.050, 0.0245)]:
 			brow.append(Vector3(side * spot.x, spot.y, _surface(side * spot.x, spot.y) - 0.0006))
 		var bold := 0.7 if woman else 1.0
 		kit.limb(brow, [0.0040 * bold, 0.0044 * bold, 0.0020 * bold], hair.darkened(0.1), 6)

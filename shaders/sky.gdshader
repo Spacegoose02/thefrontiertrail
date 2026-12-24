@@ -61,6 +61,11 @@ void sky() {
 		float streak = smoothstep(0.50, 0.95, texture(clouds, high).g) * smoothstep(0.02, 0.25, way.y);
 		color = mix(color, mix(vec3(0.80, 0.84, 0.90), sunlight, 0.4), streak * 0.42 * clear);
 
+		// Under a full overcast no blue shows between the clouds.
+		vec3 sheet = mix(vec3(0.62, 0.65, 0.69), vec3(0.34, 0.37, 0.41), gloom) * mix(1.0, 0.62, low);
+		sheet *= 0.85 + 0.3 * texture(clouds, high * 0.7).r;
+		color = mix(color, sheet, smoothstep(0.80, 0.97, cover));
+
 		// Heaped clouds, lit from the sun's side and dark beneath.
 		vec2 p = way.xz / (way.y + 0.075) * 0.085 + drift;
 		float level = mix(0.82, 0.14, cover);

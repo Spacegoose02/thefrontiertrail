@@ -30,6 +30,9 @@ var scenery: Builder
 ## to its right. Set before building.
 var meetings: Array[Vector2] = []
 
+## Trees that someone planted: [kind, x, z, size].
+var planted: Array[Array] = []
+
 ## Circles kept free of trees and rocks: x, z and radius.
 var _clear: Array[Vector3] = []
 var _air: Air
@@ -65,6 +68,8 @@ func build(where: Place, sites: Array[HomeSite] = [], home: Homestead = null) ->
 			scenery = Alleghany.new(self)
 		"clifton_forge":
 			scenery = CliftonForge.new(self, home)
+		"country":
+			scenery = Country.new(self)
 	if scenery != null:
 		add_child(scenery)
 	for one in meetings:
@@ -108,13 +113,13 @@ func lightning() -> void:
 ## With [param much] below 1 it is only cut short.
 func mow(middle: Vector3, size: Vector2, turn := 0.0, much := 1.0) -> void:
 	var reach := size.length() * 0.5
-	var side := _mown.get_width()
-	var from := Vector2i(((Vector2(middle.x, middle.z) + Vector2.ONE * (Land.INNER - reach)) / MOWN_DOT).floor())
+	var inner := place.inner()
+	var from := Vector2i(((Vector2(middle.x, middle.z) + inner - Vector2.ONE * reach) / MOWN_DOT).floor())
 	var dots := int(ceilf(reach * 2.0 / MOWN_DOT)) + 1
-	for row in range(maxi(from.y, 0), mini(from.y + dots, side)):
-		for column in range(maxi(from.x, 0), mini(from.x + dots, side)):
-			var x := (column + 0.5) * MOWN_DOT - Land.INNER - middle.x
-			var z := (row + 0.5) * MOWN_DOT - Land.INNER - middle.z
+	for row in range(maxi(from.y, 0), mini(from.y + dots, _mown.get_height())):
+		for column in range(maxi(from.x, 0), mini(from.x + dots, _mown.get_width())):
+			var x := (column + 0.5) * MOWN_DOT - inner.x - middle.x
+			var z := (row + 0.5) * MOWN_DOT - inner.y - middle.z
 			var inside := Vector3(x, 0.0, z).rotated(Vector3.UP, -turn)
 			if absf(inside.x) <= size.x * 0.5 and absf(inside.z) <= size.y * 0.5:
 				_mown.set_pixel(column, row, Color(maxf(much, _mown.get_pixel(column, row).r), 0.0, 0.0))
@@ -163,23 +168,20 @@ func spawn_yaw() -> float:
 
 
 func _add_ground() -> void:
-	var lines := _grid_lines()
+	var lines := _grid_lines(place.inner().x)
+	var rows := _grid_lines(place.inner().y)
 	var side := lines.size()
-	var heights := PackedFloat32Array()
-	heights.resize(side * side)
 	var vertices := PackedVector3Array()
-	vertices.resize(side * side)
-	for row in side:
+	vertices.resize(side * rows.size())
+	for row in rows.size():
 		for column in side:
-			var i := row * side + column
-			heights[i] = land.height(lines[column], lines[row])
-			vertices[i] = Vector3(lines[column], heights[i], lines[row])
+			vertices[row * side + column] = Vector3(lines[column], land.height(lines[column], rows[row]), rows[row])
 
 	var normals := PackedVector3Array()
-	normals.resize(side * side)
-	for row in side:
+	normals.resize(vertices.size())
+	for row in rows.size():
 		var up := maxi(row - 1, 0)
-		var down := mini(row + 1, side - 1)
+		var down := mini(row + 1, rows.size() - 1)
 		for column in side:
 			var left := maxi(column - 1, 0)
 			var right := mini(column + 1, side - 1)
@@ -187,21 +189,36 @@ func _add_ground() -> void:
 			var along := vertices[down * side + column] - vertices[up * side + column]
 			normals[row * side + column] = along.cross(across).normalized()
 
-	var indices := PackedInt32Array()
+	# A long stretch is drawn in pieces, so that those behind you are skipped.
+	var material := _land_material(preload("res://shaders/ground.gdshader"))
 	var walls := PackedVector3Array()
-	var solid := WALK_RADIUS + 10.0
-	for row in side - 1:
-		for column in side - 1:
-			var a := row * side + column
-			var b := a + 1
-			var c := a + side
-			var d := c + 1
-			indices.append_array([a, b, d, a, d, c])
-			if absf(lines[column]) <= solid and absf(lines[row]) <= solid:
-				walls.append_array([
-					vertices[a], vertices[b], vertices[d], vertices[a], vertices[d], vertices[c],
-				])
+	var solid := Vector2(WALK_RADIUS, WALK_RADIUS) + Vector2.ONE * 10.0
+	if place.long > 0.0:
+		solid = Vector2(Land.ROAM + 45.0, place.long + 20.0)
+	var piece := rows.size() if place.long == 0.0 else 90
+	for first in range(0, rows.size() - 1, piece):
+		var last := mini(first + piece, rows.size() - 1)
+		var indices := PackedInt32Array()
+		for row in range(first, last):
+			for column in side - 1:
+				var a := row * side + column
+				var b := a + 1
+				var c := a + side
+				var d := c + 1
+				var from := first * side
+				indices.append_array([a - from, b - from, d - from, a - from, d - from, c - from])
+				if absf(lines[column]) <= solid.x and absf(rows[row]) <= solid.y:
+					walls.append_array([
+						vertices[a], vertices[b], vertices[d], vertices[a], vertices[d], vertices[c],
+					])
+		_add_ground_piece(vertices.slice(first * side, (last + 1) * side), normals.slice(first * side, (last + 1) * side), indices, material)
 
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(walls)
+	_add_solid(shape, Transform3D.IDENTITY, _new_body("GroundBody"))
+
+
+func _add_ground_piece(vertices: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array, material: Material) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -209,32 +226,29 @@ func _add_ground() -> void:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, _land_material(preload("res://shaders/ground.gdshader")))
+	mesh.surface_set_material(0, material)
 	var ground := MeshInstance3D.new()
 	ground.name = "Ground"
 	ground.mesh = mesh
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
 
-	var shape := ConcavePolygonShape3D.new()
-	shape.set_faces(walls)
-	_add_solid(shape, Transform3D.IDENTITY, _new_body("GroundBody"))
 
-
-## Even spacing where the player walks, then wider and wider out to the ridges.
-func _grid_lines() -> PackedFloat32Array:
+## Even spacing out to [param inner], where the player walks, then wider and
+## wider out to the ridges.
+func _grid_lines(inner: float) -> PackedFloat32Array:
 	var outer := PackedFloat32Array()
-	var at := Land.INNER
+	var at := inner
 	var step := Land.STEP
-	while at < 1500.0:
+	while at < inner + 1260.0:
 		step *= 1.09
 		at += step
 		outer.append(at)
 	var lines := PackedFloat32Array()
 	for i in range(outer.size() - 1, -1, -1):
 		lines.append(-outer[i])
-	for i in int(Land.INNER * 2.0 / Land.STEP) + 1:
-		lines.append(-Land.INNER + i * Land.STEP)
+	for i in int(inner * 2.0 / Land.STEP) + 1:
+		lines.append(-inner + i * Land.STEP)
 	lines.append_array(outer)
 	return lines
 
@@ -242,23 +256,24 @@ func _grid_lines() -> PackedFloat32Array:
 ## One patch of grass that the shader keeps wrapped around the camera, so the
 ## field looks endless for the cost of a single draw.
 func _add_grass() -> void:
-	var side := int(Land.INNER * 2.0 / Land.STEP) + 1
-	var heights := Image.create_empty(side, side, false, Image.FORMAT_RF)
-	for row in side:
-		for column in side:
-			var x := -Land.INNER + column * Land.STEP
-			var z := -Land.INNER + row * Land.STEP
+	var inner := place.inner()
+	var side := Vector2i(inner * 2.0 / Land.STEP) + Vector2i.ONE
+	var heights := Image.create_empty(side.x, side.y, false, Image.FORMAT_RF)
+	for row in side.y:
+		for column in side.x:
+			var x := -inner.x + column * Land.STEP
+			var z := -inner.y + row * Land.STEP
 			heights.set_pixel(column, row, Color(land.height(x, z), 0.0, 0.0))
 
 	var height_map := ImageTexture.create_from_image(heights)
-	var dots := int(Land.INNER * 2.0 / MOWN_DOT)
-	_mown = Image.create_empty(dots, dots, false, Image.FORMAT_R8)
+	var dots := Vector2i(inner * 2.0 / MOWN_DOT)
+	_mown = Image.create_empty(dots.x, dots.y, false, Image.FORMAT_R8)
 	_mown_map = ImageTexture.create_from_image(_mown)
 	for i in 2:
 		var tile := GRASS_TILES[i]
 		var material := _land_material(preload("res://shaders/grass.gdshader"))
 		material.set_shader_parameter("ground_height", height_map)
-		material.set_shader_parameter("inner", Land.INNER)
+		material.set_shader_parameter("inner", inner)
 		material.set_shader_parameter("step_size", Land.STEP)
 		material.set_shader_parameter("tile", tile)
 		material.set_shader_parameter("mown", _mown_map)
@@ -298,9 +313,10 @@ func _add_river() -> void:
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	var half := place.river_width * 0.5 + 6.0
-	var rows := 240
+	var reach := 720.0 + (0.0 if place.river_crosses else place.long)
+	var rows := int(reach / 3.0)
 	for row in rows + 1:
-		var along := lerpf(-720.0, 720.0, float(row) / rows)
+		var along := lerpf(-reach, reach, float(row) / rows)
 		for side: float in [-1.0, 1.0]:
 			if place.river_crosses:
 				vertices.append(Vector3(along, place.river_level, land.river_z(along) - side * half))
@@ -324,7 +340,10 @@ func _add_river() -> void:
 	material.set_shader_parameter("ripples", preload("res://art/textures/water.png"))
 	material.set_shader_parameter("half_width", place.river_width * 0.5)
 	material.set_shader_parameter("creek", place.river_depth < 1.0)
-	if place.river_crosses:
+	if place.river_crosses and not place.bridged:
+		material.set_shader_parameter("ford_at", land.road_x(place.river_at))
+		material.set_shader_parameter("ford_strength", 0.8)
+	elif place.river_crosses:
 		material.set_shader_parameter("ford_at", Land.FORD)
 		material.set_shader_parameter("ford_strength", 1.0 - place.ford_depth * 0.6)
 	mesh.surface_set_material(0, material)
@@ -387,10 +406,16 @@ func _add_woods() -> void:
 	stands.seed = place.land_seed + 10
 	stands.frequency = 0.02
 
-	_scatter(6.4, NEAR_TREES_END, func(x: float, z: float, away: float) -> void:
-		var edge := place.forest_start + clearing.get_noise_2d(x, z) * 34.0
+	var way := -1.0 if place.turned else 1.0
+	for one in planted:
+		woods.add(one[0], one[1], one[2], one[3])
+		_add_solid(trunk, Transform3D(Basis.IDENTITY, land.on_ground(one[1], one[2]) + Vector3.UP * 2.0), trunks)
+	# Only pictures of trees can be seen past here.
+	var near := NEAR_TREES_END if place.long == 0.0 else 150.0
+	_scatter(6.4, near, func(x: float, z: float, away: float) -> void:
+		var edge := land.forest_edge(z) + clearing.get_noise_2d(x * way, z * way) * 34.0
 		var alone := away < edge and not _on_ridge(x, z)
-		if alone and (_rng.randf() > 0.012 or away < 25.0):
+		if alone and (_rng.randf() > (0.012 if place.long == 0.0 else 0.035) or away < (25.0 if place.long == 0.0 else 9.0)):
 			return
 		if absf(x - land.road_x(z)) < 5.5 * place.road_spread or not is_clear(x, z):
 			return
@@ -400,7 +425,7 @@ func _add_woods() -> void:
 		if not alone and _rng.randf() < 0.16:
 			size *= 0.55
 		woods.add(kind, x, z, size)
-		if away < WALK_RADIUS + 6.0:
+		if land.outside(x, z) < 6.0:
 			_add_solid(trunk, Transform3D(Basis.IDENTITY, land.on_ground(x, z) + Vector3.UP * 2.0), trunks)
 	)
 	# Young trees fill the gaps you see between the others on a steep slope.
@@ -408,8 +433,8 @@ func _add_woods() -> void:
 		if _on_ridge(x, z) and is_clear(x, z):
 			woods.add(woods.pick(stands.get_noise_2d(x, z), 0.15), x, z, _rng.randf_range(0.36, 0.58))
 	)
-	_scatter(10.5, FAR_TREES_END, func(x: float, z: float, away: float) -> void:
-		if away < NEAR_TREES_END or absf(x - land.road_x(z)) < 6.0 or not is_clear(x, z):
+	_scatter(10.5, FAR_TREES_END if place.long == 0.0 else 420.0, func(x: float, z: float, away: float) -> void:
+		if away < near or absf(x - land.road_x(z)) < 6.0 or not is_clear(x, z):
 			return
 		woods.add(woods.pick(stands.get_noise_2d(x, z), 0.25), x, z, _rng.randf_range(0.8, 1.25), true)
 	)
@@ -421,14 +446,17 @@ static func oak_kinds() -> Array[ArrayMesh]:
 	return [Woods.whole(0), Woods.whole(1), Woods.whole(2)]
 
 
-## Calls [param plant] with one random spot in each square of a grid.
+## Calls [param plant] with one random spot in each square of a grid, as far as
+## [param radius] from the middle or the road.
 func _scatter(spacing: float, radius: float, plant: Callable) -> void:
 	var count := int(radius / spacing)
-	for row in range(-count, count + 1):
+	var rows := int((radius + place.long) / spacing)
+	var way := -1.0 if place.turned else 1.0
+	for row in range(-rows, rows + 1):
 		for column in range(-count, count + 1):
-			var x := (column + _rng.randf_range(-0.45, 0.45)) * spacing
-			var z := (row + _rng.randf_range(-0.45, 0.45)) * spacing
-			var away := sqrt(x * x + z * z)
+			var x := (column + _rng.randf_range(-0.45, 0.45)) * spacing * way
+			var z := (row + _rng.randf_range(-0.45, 0.45)) * spacing * way
+			var away := land.away(x, z)
 			if away <= radius:
 				plant.call(x, z, away)
 
@@ -453,9 +481,11 @@ func _add_rocks() -> void:
 	var shape := mesh.create_convex_shape()
 	var body := _new_body("Rocks")
 	var placed := 0
-	while placed < 26:
-		var x := _rng.randf_range(-150.0, 150.0)
-		var z := _rng.randf_range(-150.0, 150.0)
+	var way := -1.0 if place.turned else 1.0
+	var reach := Vector2(150.0, 150.0) if place.long == 0.0 else Vector2(100.0, place.long)
+	while placed < (26 if place.long == 0.0 else 60):
+		var x := _rng.randf_range(-reach.x, reach.x) * way
+		var z := _rng.randf_range(-reach.y, reach.y) * way
 		if absf(x - land.road_x(z)) < 9.0 or not is_clear(x, z):
 			continue
 		var size := _rng.randf_range(0.35, 1.3)
@@ -472,14 +502,21 @@ func _add_rocks() -> void:
 ## A zigzag "worm" fence of split rails, stacked without posts or nails. These
 ## were the usual farm fence in Virginia at the time.
 func _add_fence() -> void:
-	var rails: Array[Transform3D] = []
-	var body := _new_body("Fence")
-	var panel := 2.7
+	var panels: Array[PackedVector3Array] = []
 	for i in 46:
 		if i in [17, 18]:
 			continue  # A gap to walk through.
-		var from := _fence_corner(i, panel)
-		var to := _fence_corner(i + 1, panel)
+		panels.append(PackedVector3Array([_fence_corner(i, 2.7), _fence_corner(i + 1, 2.7)]))
+	stack_rails(panels)
+
+
+## Six rails between the two ends of each panel.
+func stack_rails(panels: Array[PackedVector3Array]) -> void:
+	var rails: Array[Transform3D] = []
+	var body := _new_body("Fence")
+	for i in panels.size():
+		var from := panels[i][0]
+		var to := panels[i][1]
 		var facing := Basis.looking_at(to - from, Vector3.UP)
 		var long := from.distance_to(to) + 0.45
 		for rail in 6:
@@ -505,6 +542,7 @@ func _add_fence() -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = "Rails"
 	node.multimesh = group
+	node.visibility_range_end = 0.0 if place.long == 0.0 else 260.0
 	add_child(node)
 
 
@@ -523,6 +561,9 @@ func _land_material(shader: Shader) -> ShaderMaterial:
 	material.set_shader_parameter("river_offset", place.river_offset)
 	material.set_shader_parameter("river_width", place.river_width)
 	material.set_shader_parameter("river_crosses", place.river_crosses)
+	material.set_shader_parameter("river_at", place.river_at)
+	material.set_shader_parameter("place_long", place.long)
+	material.set_shader_parameter("glades", place.glades)
 	material.set_shader_parameter("bare", place.bare)
 	material.set_shader_parameter("ridge_start", place.ridge_start if place.near_ridge > 0.0 else 0.0)
 	material.set_shader_parameter("bench", Land.BENCH)

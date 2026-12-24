@@ -133,9 +133,9 @@ func _look_ahead() -> void:
 
 
 func _stay_in() -> void:
-	var flat := Vector2(global_position.x, global_position.z)
-	if flat.length() > World.WALK_RADIUS - 8.0:
-		_turn_to = atan2(flat.x, flat.y) + _luck.randf_range(-0.7, 0.7)
+	if land.outside(global_position.x, global_position.z) > -8.0:
+		var out := land.outward(global_position.x, global_position.z)
+		_turn_to = atan2(out.x, out.z) + _luck.randf_range(-0.7, 0.7)
 
 
 func scare(from: Vector3) -> void:

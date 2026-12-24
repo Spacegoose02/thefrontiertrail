@@ -5,7 +5,7 @@ extends Node
 ## The first word after the dashes is what to photograph, and any more pick single
 ## pictures by how their names begin. The places are: salem, clifton_forge, great_road, alleghany, new_river,
 ## valley, people, indoors, seasons, building, growing, weather, hunting,
-## townsfolk or happenings.
+## townsfolk, happenings, riding, country or back_country.
 
 const FOLDER := "res://build/screenshots"
 const SMALL := "res://build/small"
@@ -55,6 +55,12 @@ func _ready() -> void:
 			await _clifton_forge()
 		"valley":
 			await _valley()
+		"riding":
+			await _riding()
+		"country":
+			await _country([0, 1])
+		"back_country":
+			await _country([2, 3])
 		"new_river":
 			await _new_river()
 		"alleghany":
@@ -306,6 +312,79 @@ func _new_river() -> void:
 	_main.wagon.floating = false
 	_player.riding = false
 	await _from(-70.0, 3.0, 0.5, "37-far-bank")
+
+
+## In the saddle: a horse, an ox, and the wagon coming along behind.
+func _riding() -> void:
+	_load_wagon()
+	_main.journey.buy("saddle_horse", "livery")
+	_screens.close()
+	_main.riding.get_up("saddle_horse")
+	await _from(30.0, 0.0, 0.0, "01-riding-through-salem")
+	_player.spawn(_player.position, 0.0)
+	_player.pitch = -0.75
+	await _shoot("02-in-the-saddle")
+	_set_out("salem", "clifton_forge", 0)
+	await _from(560.0, 0.0, 0.0, "03-riding-out")
+	_main.riding.get_down()
+	_main.wagon.put(_player.position.z + 24.0)
+	await _wait(0.1)
+	var horse: Vector3 = _main.riding.steed.position
+	var from := horse + Vector3(-4.2, 0, -3.4)
+	var to := horse - from
+	_player.spawn(_main.world.land.on_ground(from.x, from.z), atan2(-to.x, -to.z))
+	await _shoot("04-saddle-horse")
+	_main.riding.stow()
+	_main.riding.get_up("oxen")
+	await _from(420.0, 0.0, 0.0, "05-riding-an-ox")
+	_main.riding.stow()
+	_main.wagon.put(400.0)
+	_main._climb_on_wagon()
+	_player.global_position = _main.wagon.seat()
+	_player.reset_physics_interpolation()
+	await _shoot("06-on-the-wagon")
+	_main._get_off_wagon()
+	_main._go("salem", 0, 0, "", "")
+	_screens.close()
+	_main._leave_salem()
+	_main._how_to_go("clifton_forge")
+	await _shoot("07-ride-or-quick-travel")
+
+
+func _set_out(from: String, to: String, leg: int) -> void:
+	_main.journey.ride = Route.start(from, to, false)
+	_main.journey.ride["leg"] = leg
+	_main.journey.mount = "saddle_horse"
+	_main.enter("country")
+
+
+## One of every sort of country and most of what stands in it, over several journeys.
+func _country(legs: Array[int]) -> void:
+	_load_wagon()
+	_main.journey.buy("saddle_horse", "livery")
+	_screens.close()
+	var seen := {}
+	for one in [1849, 1850, 1851]:
+		_main.journey.land_seed = one
+		for leg in legs:
+			_set_out("salem", "clifton_forge", leg)
+			var place: Place = _main.world.place
+			for sight: Array in (_main.world.scenery as Country).sights:
+				if seen.has(sight[0]):
+					continue
+				seen[sight[0]] = true
+				# From a little way back on the road, turned toward it.
+				var z: float = sight[1].z + 24.0
+				var at: Vector3 = _main.world.land.by_road(z, 0.0)
+				var to: Vector3 = sight[1] - at
+				_player.spawn(at, atan2(-to.x, -to.z) * 0.7)
+				await _shoot("%s-%s-%d" % [sight[0], place.kind, one])
+			if place.river_crosses and not seen.has("ford"):
+				seen["ford"] = true
+				await _from(place.river_at + 24.0, 0.0, 0.0, "ford")
+			if place.river_offset != 0.0 and not seen.has("river"):
+				seen["river"] = true
+				await _from(0.0, 0.0, -signf(place.river_offset) * 0.7, "river")
 
 
 func _valley() -> void:

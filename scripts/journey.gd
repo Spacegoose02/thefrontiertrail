@@ -22,7 +22,7 @@ const MONTHS := [
 const SAVED: Array[String] = [
 	"land_seed", "place", "day", "miles", "hours", "river_stage", "money", "plays_woman", "stock",
 	"_opened_food", "_opened_grain", "surname",
-	"heat", "wet", "sticks", "shots", "strikes", "strain", "ties",
+	"mount", "ride", "heat", "wet", "sticks", "shots", "strikes", "strain", "ties",
 ]
 const WOMEN: Array[String] = [
 	"Martha", "Sarah", "Eliza", "Hannah", "Lucy", "Nancy", "Rebecca", "Catherine", "Susan", "Jane",
@@ -65,6 +65,11 @@ var stock := {}
 ## Food eaten out of an opened sack or side, in pounds.
 var _opened_food := 0.0
 var _opened_grain := 0.0
+
+## The animal you are riding, or "" on foot.
+var mount := ""
+## The road you are on between towns, as [Route] keeps it. Empty anywhere else.
+var ride := {}
 
 ## How warm you are, from 0 to 1, and how wet.
 var heat := 1.0

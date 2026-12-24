@@ -14,6 +14,8 @@ const ROAD_END := 420.0
 const FORD := 40.0
 ## Height of the bridge deck above the water.
 const DECK := 3.25
+## How far you can go from the road in a long stretch of country.
+const ROAM := 80.0
 
 var place: Place
 
@@ -38,27 +40,65 @@ func _init(where: Place) -> void:
 	_ridges.fractal_octaves = 3
 
 
+## How far a spot is from the middle of a round place, or from the road in a
+## long stretch of country.
+func away(x: float, z: float) -> float:
+	if place.long == 0.0:
+		return sqrt(x * x + z * z)
+	return Vector2(x - road_x(z), maxf(absf(z) - place.long, 0.0)).length()
+
+
+## How far past the edge of where you can walk a spot is. Below 0 is inside.
+func outside(x: float, z: float) -> float:
+	if place.long == 0.0:
+		return sqrt(x * x + z * z) - World.WALK_RADIUS
+	return maxf(absf(x - road_x(z)) - ROAM, absf(z) - place.long)
+
+
+## The way out of the place from here.
+func outward(x: float, z: float) -> Vector3:
+	if place.long == 0.0:
+		return Vector3(x, 0.0, z).normalized()
+	var beside := x - road_x(z)
+	if absf(beside) - ROAM > absf(z) - place.long:
+		return Vector3(signf(beside), 0.0, 0.0)
+	return Vector3(0.0, 0.0, signf(z))
+
+
+## How far from the middle, or from the road, the open ground ends.
+func forest_edge(z: float) -> float:
+	return place.forest_start + place.glades.x * sin(z * place.glades.y + place.glades.z)
+
+
+## The lie of the hills, before the road, the rivers and the ridges change it.
+func lie(x: float, z: float) -> float:
+	var way := -1.0 if place.turned else 1.0
+	return _hills.get_noise_2d(x * way, z * way) * 6.5 * place.hills
+
+
 func height(x: float, z: float) -> float:
-	var ground := _hills.get_noise_2d(x, z) * 6.5 * place.hills
+	var ground := lie(x, z)
 	var smoothness := smoothstep(2.0, 9.0, absf(x - road_x(z)))
-	ground += _bumps.get_noise_2d(x, z) * 0.55 * smoothness * minf(place.hills * 2.0, 1.0)
+	var way := -1.0 if place.turned else 1.0
+	ground += _bumps.get_noise_2d(x * way, z * way) * 0.55 * smoothness * minf(place.hills * 2.0, 1.0)
 	if place.climb != 0.0:
 		# It levels off at the top.
 		ground -= place.climb * clampf(z, -122.0, INNER)
 		# The road is a shelf cut into the hillside.
 		var beside := x - road_x(z)
 		ground += place.side_slope * signf(beside) * clampf(absf(beside) - 4.0, 0.0, 75.0)
-	var away := sqrt(x * x + z * z)
+	var far := away(x, z)
 	var rise := 0.0
-	if away > 130.0:
-		rise = smoothstep(130.0, 1050.0, away) * (135.0 + _ridges.get_noise_2d(x, z) * 190.0)
+	if far > 130.0:
+		rise = smoothstep(130.0, 1050.0, far) * (135.0 + _ridges.get_noise_2d(x * way, z * way) * 190.0)
 	if place.river_crosses:
 		return _across_the_road(x, z, ground, rise)
 	if place.river_offset == 0.0:
 		return ground + rise
 
 	# The river cuts through the ridges, so its valley stays low all the way out.
-	var across := x - river_x(z)
+	var side := signf(place.river_offset)
+	var across := (x - river_x(z)) * side
 	var from_water := absf(across) - place.river_width * 0.5
 	ground += rise * smoothstep(25.0, 200.0, from_water)
 	var level_until := 6.0
@@ -66,7 +106,7 @@ func height(x: float, z: float) -> float:
 		ground += place.gorge * smoothstep(BENCH, 140.0, from_water)
 		level_until = BENCH
 	else:
-		var beside := road_x(z) - x
+		var beside := (road_x(z) - x) * side
 		ground += place.near_ridge * smoothstep(place.ridge_start, 150.0, beside)
 	ground = lerpf(
 		place.river_level + 1.7, ground, smoothstep(level_until, level_until + 28.0, from_water)
@@ -80,6 +120,11 @@ func _across_the_road(x: float, z: float, ground: float, rise: float) -> float:
 	var from_water := absf(z - river_z(x)) - place.river_width * 0.5
 	var beside := x - road_x(z)
 	ground += rise * smoothstep(25.0, 220.0, from_water)
+	if not place.bridged:
+		# A creek runs shallow where the road goes through, and deeper to either side.
+		var banks := lerpf(place.river_level + 1.1, ground, smoothstep(6.0, 40.0, from_water))
+		var depth := lerpf(place.ford_depth, place.river_depth, smoothstep(5.0, 14.0, absf(beside)))
+		return lerpf(place.river_level - depth, banks, smoothstep(-2.6, 3.2, from_water))
 	var bank := place.river_level + lerpf(DECK - 0.05, 1.7, smoothstep(6.0, 22.0, absf(beside)))
 	ground = lerpf(bank, ground, smoothstep(8.0, 48.0, from_water))
 	var shallow := 1.0 - smoothstep(7.0, 13.0, absf(beside - FORD))
@@ -94,13 +139,13 @@ func road_x(z: float) -> float:
 
 ## The middle of a river that lies across the road.
 func river_z(x: float) -> float:
-	return 9.0 * sin(x * 0.009)
+	return place.river_at + 9.0 * sin(x * 0.009)
 
 
 ## What a wagon stands on: the ground, or the bridge where there is one.
 func surface(x: float, z: float) -> float:
 	var ground := height(x, z)
-	if place.river_crosses and absf(x - road_x(z)) < 2.8 and absf(z) < bridge_half():
+	if place.river_crosses and place.bridged and absf(x - road_x(z)) < 2.8 and absf(z) < bridge_half():
 		return maxf(ground, place.river_level + DECK)
 	return ground
 

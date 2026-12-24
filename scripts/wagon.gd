@@ -14,6 +14,8 @@ const PAIR_LENGTH := 2.9
 ## How close the lead animals come before they wait for you.
 const GAP := 2.6
 const CALL_DISTANCE := 45.0
+## How far a wagon with a driver goes on ahead before it waits for you.
+const DRIVES_ON := 60.0
 const ROLL_SPEED := 3.2
 const ROLL_LIMIT := 32.0
 ## How much breath the team gets back in each second of standing.
@@ -34,6 +36,13 @@ var lane := 0.0
 ## The front of the team will not pass this point along the road.
 var limit := -INF
 var floating := false
+## 1 when one of the lead pair has been taken out to ride.
+var spare := 0:
+	set(to):
+		spare = to
+		_show_team()
+## Somebody else holds the reins, so it comes along by itself.
+var driven := false
 ## Bogged down, or held for some other reason.
 var held := false
 
@@ -59,12 +68,13 @@ func _ready() -> void:
 	reset_physics_interpolation()
 
 
-## Somebody else's wagon, without a team and short of a wheel.
-static func stranded(land: Land) -> Node3D:
+## Somebody else's wagon without its team, and short of a wheel if it is [param broken].
+static func stranded(land: Land, broken := true) -> Node3D:
 	var whole := Wagon.new(land, 0.0)
 	var body := whole._body
 	whole.remove_child(body)
-	whole._wheels[1].free()
+	if broken:
+		whole._wheels[1].free()
 	whole.free()
 	return body
 
@@ -107,9 +117,20 @@ func hitch(kind: String, pairs: int) -> void:
 			kit.of(MeshKit.WOOD).box(Vector3(1.5, 0.07, 0.07), Vector3(0, 0.75, 1.42), wood)
 		pair.add_child(kit.node())
 		_add_box(pair, Vector3(1.7, 1.6, 2.4), Vector3(0, 0.8, 0))
+	_show_team()
 	if is_inside_tree():
 		_place_on_road()
 		reset_physics_interpolation()
+
+
+## Hides the animal you took out of the team.
+func _show_team() -> void:
+	for i in _pairs.size():
+		_pairs[i].get_child(0).visible = spare == 0 or i < _pairs.size() - 1
+
+
+func can_pull() -> bool:
+	return _pairs.size() > (1 if spare > 0 else 0)
 
 
 ## A collar, a back band and the traces that pull, on a horse standing at [param x].
@@ -147,8 +168,12 @@ func follow(leader: Vector3, delta: float) -> void:
 	var beside := absf(leader.x - path_x(leader.z)) < 25.0
 	var top := HORSE_SPEED if animal == "horses" else OX_SPEED
 	var target := 0.0
-	if not _pairs.is_empty() and beside and gap > GAP and gap < CALL_DISTANCE and not held:
+	if can_pull() and beside and gap > GAP and gap < CALL_DISTANCE and not held:
 		target = top * clampf((gap - GAP) / 1.5, 0.25, 1.0)
+	if driven:
+		# It keeps to its own pace, and waits rather than run over you or lose you.
+		var in_the_way := gap > -0.5 and gap < GAP and absf(leader.x - path_x(leader.z)) < 1.8
+		target = top if can_pull() and not in_the_way and gap > -DRIVES_ON else 0.0
 	if nose_z() <= limit:
 		target = 0.0
 		speed = 0.0
@@ -210,6 +235,14 @@ func _advance(distance: float) -> void:
 		wheel.rotation.x = -_stride / float(wheel.get_meta("radius"))
 	for i in _legs.size():
 		_legs[i].rotation.x = sin(_stride * 3.2 + float(_legs[i].get_meta("phase"))) * 0.42
+
+
+## Puts it somewhere else on the road at once.
+func put(at_z: float) -> void:
+	z = at_z
+	speed = 0.0
+	_place_on_road()
+	reset_physics_interpolation()
 
 
 func _place_on_road() -> void:
@@ -407,16 +440,19 @@ static func _horse(kit: MeshKit, back: float, coat: Color, hide: Callable) -> vo
 	for side: float in [-1.0, 1.0]:
 		kit.limb([up + Vector3(side * 0.055, 0.96, -1.13), up + Vector3(side * 0.068, 1.03, -1.13), up + Vector3(side * 0.06, 1.11, -1.14)],
 			[0.028, 0.032, 0.008], coat, 8, 0.6)
+		kit.limb([up + Vector3(side * 0.066, 0.985, -1.150), up + Vector3(side * 0.070, 1.03, -1.152), up + Vector3(side * 0.062, 1.085, -1.150)],
+			[0.012, 0.019, 0.004], dark, 7, 0.5)
 		kit.of(MeshKit.SMOOTH, 0.9).ball(Vector3(0.014, 0.020, 0.022), up + Vector3(side * 0.084, 0.835, -1.26), Color(0.02, 0.015, 0.01))
 		kit.of(MeshKit.SMOOTH).ball(Vector3(0.012, 0.016, 0.013), up + Vector3(side * 0.043, 0.50, -1.655), Color(0.02, 0.015, 0.015))
 	# The mane falls to one side, and the tail nearly to the hocks.
 	kit.of(MeshKit.STRAW)
-	for i in 15:
-		var part := i / 14.0
+	for i in 46:
+		var part := i / 45.0
 		var root := up + Vector3(0.0, lerpf(0.39, 0.97, part), lerpf(-0.60, -1.10, part))
-		var long := 0.24 - 0.10 * part
-		kit.limb([root, root + Vector3(0.09, -0.03 - 0.02 * (i % 2), 0.02), root + Vector3(0.12, -long, 0.045 + 0.02 * (i % 3))],
-			[0.028, 0.030, 0.007], dark.lightened(0.03 * (i % 3)), 6, 0.6)
+		var long := 0.25 - 0.10 * part + 0.05 * sin(i * 2.7)
+		var out := 0.085 + 0.018 * sin(i * 1.9)
+		kit.limb([root, root + Vector3(out, -0.03, 0.012 * sin(i * 3.1)), root + Vector3(out + 0.035, -long * 0.6, 0.02 + 0.02 * sin(i * 1.3)), root + Vector3(out + 0.03, -long, 0.035 + 0.03 * sin(i * 2.1))],
+			[0.015, 0.018, 0.013, 0.003], dark.lightened(0.025 + 0.025 * sin(i * 4.3)), 5, 0.7)
 	for i in 5:
 		var out := Vector3((i - 2) * 0.016, 0, 0)
 		kit.limb([up + Vector3(0, 0.20, 0.96), up + Vector3(0, 0.12, 1.09) + out, up + Vector3(0, -0.25, 1.15) + out * 2.0, up + Vector3(0, -0.68 - 0.04 * (i % 2), 1.12) + out * 2.4],

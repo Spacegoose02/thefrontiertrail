@@ -1,7 +1,7 @@
 extends Node
 ## Plays the game with a pretend controller and checks that it responds.
 ## Run: godot --headless --path . res://tests/smoke_test.tscn -- towns
-## The last word picks a part: towns, life, road, home, year or weather. Without one, all run.
+## The last word picks a part: towns, life, road, ride, home, year or weather. Without one, all run.
 
 var _failures := 0
 
@@ -21,7 +21,7 @@ func _ready() -> void:
 	await _wait(0.5)
 	var parts := OS.get_cmdline_user_args()
 	if parts.is_empty():
-		parts = ["towns", "life", "road", "home", "year", "weather"]
+		parts = ["towns", "life", "road", "ride", "home", "year", "weather"]
 	if parts.has("towns"):
 		await _play_salem(main)
 		_check_routes(main)
@@ -42,6 +42,12 @@ func _ready() -> void:
 		await _lead_to_camp(main)
 		await _climb_mountain(main)
 		await _cross_river(main)
+	if parts.has("ride"):
+		_check_country()
+		_outfit(main)
+		await _learn_to_ride(main)
+		await _ride_to_clifton_forge(main)
+		await _ride_from_home(main)
 	if parts.has("home"):
 		_outfit(main)
 		main.enter("valley")
@@ -282,6 +288,8 @@ func _visit_clifton_forge(main: Node3D) -> void:
 	await _use(main, "Choose your road")
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
 	await _wait(0.5)
 	_check(journey.place == "clifton_forge" and journey.day == 4, "the north road reaches Clifton Forge")
 	_check(journey.food_pounds() == 160.0, "four days of food are eaten")
@@ -329,10 +337,263 @@ func _visit_clifton_forge(main: Node3D) -> void:
 	await _press(JOY_BUTTON_B)
 
 	await _use(main, "Choose your road")
-	await _press(JOY_BUTTON_A)
+	await _pick(main, "South to Salem")
+	await _pick(main, "Quick travel")
 	await _wait(0.5)
 	await _press(JOY_BUTTON_A)
 	_check(journey.place == "salem" and journey.day == 8, "the road south goes back to Salem")
+
+
+## The same journey always has the same country, whichever end you come from.
+func _check_country() -> void:
+	var there := Route.start("salem", "clifton_forge", false)
+	var back := Route.start("clifton_forge", "salem", false)
+	var kinds := {}
+	for leg in Route.DAYS:
+		there["leg"] = leg
+		back["leg"] = Route.DAYS - 1 - leg
+		var one := Route.country(1849, there, 0)
+		var other := Route.country(1849, back, 0)
+		kinds[one.kind] = true
+		var land := Land.new(one)
+		var turned := Land.new(other)
+		var worst := 0.0
+		for i in 60:
+			var x := -75.0 + i * 2.5
+			var z := -600.0 + i * 21.0
+			worst = maxf(worst, absf(land.height(x, z) - turned.height(-x, -z)))
+			worst = maxf(worst, absf(land.forest_edge(z) - turned.forest_edge(-z)))
+		_check(worst < 0.01, "%s is the same from both ends (%.4f m)" % [one.kind, worst])
+		_check(Route.miles_today(there) == Route.miles_today(back), "and as long")
+		for z in range(-640, 641, 20):
+			var deep := land.water_depth(land.road_x(z), z)
+			if deep > 0.6:
+				_check(false, "the road is under %.1f m of water at %d in %s" % [deep, z, one.kind])
+	_check(kinds.size() == Route.DAYS, "every day's road is a different sort of country")
+	there["leg"] = 0
+	_check(Route.miles_left(there) == 50, "50 miles to Clifton Forge")
+	var same := Land.new(Route.country(1849, there, 0))
+	var new := Land.new(Route.country(1850, there, 0))
+	_check(absf(same.height(10.0, 40.0) - new.height(10.0, 40.0)) > 0.001, "a new journey has new country")
+
+
+func _learn_to_ride(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var journey: Journey = main.journey
+	var riding: Riding = main.riding
+	_check(journey.buy("saddle_horse", "livery") == "" and journey.buy("saddle_horse", "livery") != "", "the livery sells one saddle horse")
+	await _wait(0.2)
+	await _use(main, "Ride the horse")
+	_check(riding.is_up() and player.steed.kind == "saddle_horse", "X gets you up on the horse")
+	await _wait(0.5)
+	_check(player.camera.global_position.y - player.global_position.y > 2.2, "you sit higher than you stand")
+	player.spawn(main.world.land.by_road(60.0, 0.0) + Vector3.UP * 0.1, 0.0)
+	var start := player.position
+	_stick(JOY_AXIS_LEFT_Y, -0.55)
+	await _wait(2.0)
+	var walked := player.steed.speed
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	await _wait(2.0)
+	var trotted := player.steed.speed
+	await _press(JOY_BUTTON_LEFT_STICK)
+	await _wait(2.5)
+	_check(walked > 1.0 and trotted > walked + 1.5 and player.steed.speed > trotted + 3.0, "it walks, trots and runs (%.1f, %.1f, %.1f)" % [walked, trotted, player.steed.speed])
+	await _press(JOY_BUTTON_A)
+	await _wait(0.2)
+	_check(player.position.y > _ground(main, player) + 0.6, "A jumps the horse")
+	_stick(JOY_AXIS_LEFT_Y, 0.0)
+	await _wait(2.5)
+	_check(player.steed.speed < 0.1 and _flat_distance(start, player.position) > 20.0, "it stops when you let go")
+	var facing: float = player.steed.heading
+	player.yaw = wrapf(facing + 1.4, -PI, PI)
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	await _wait(1.6)
+	_stick(JOY_AXIS_LEFT_Y, 0.0)
+	_check(absf(wrapf(player.steed.heading - facing - 1.4, -PI, PI)) < 0.3, "it turns to go where you look")
+	player.steed.wind = 0.01
+	player.steed.breathe(true, 2.0)
+	_check(player.steed.blown, "it cannot run for ever")
+	await _press(JOY_BUTTON_B)
+	await _wait(0.4)
+	_check(not riding.is_up() and riding.steed != null and player.is_on_floor(), "B gets you down beside it")
+	_check(player.position.distance_to(riding.steed.position) < 3.0, "and it waits for you")
+	await _use(main, "See to the wagon")
+	await _pick(main, "Ride one of the oxen")
+	_check(riding.is_up() and player.steed.kind == "oxen" and not main.wagon.can_pull(), "you can ride an ox, and then the wagon has no pair")
+	await _use(main, "See to the wagon")
+	await _pick(main, "Put the ox back")
+	_check(not riding.is_up() and main.wagon.can_pull() and riding.steed.kind == "saddle_horse", "the ox goes back to the team")
+
+
+func _ride_to_clifton_forge(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	# Riding out along the street opens the same choice as the signpost.
+	player.spawn(main.world.land.by_road(-(World.WALK_RADIUS - 2.0), 0.0) + Vector3.UP * 0.1, 0.0)
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	await _wait(1.2)
+	_stick(JOY_AXIS_LEFT_Y, 0.0)
+	_check(screens.is_open and _reading(main).contains("Salem"), "the end of the street is a way out")
+	await _pick(main, "North to Clifton Forge")
+	await _pick(main, "Take the road yourself")
+	await _wait(0.5)
+	var day := journey.day
+	_check(journey.place == "country" and main.riding.is_up() and player.is_on_floor(), "you ride out into the country")
+	var wagon: Wagon = main.wagon
+	var began := wagon.z
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	Engine.time_scale = 4.0
+	await _wait(12.0)
+	_check(began - wagon.z > 10.0, "the wagon follows by itself (%.0f m)" % (began - wagon.z))
+	_stick(JOY_AXIS_LEFT_Y, 0.0)
+	Engine.time_scale = 1.0
+	await _use(main, "See to the wagon")
+	await _pick(main, "Climb up and ride")
+	began = wagon.z
+	await _wait(3.0)
+	_check(player.riding and began - wagon.z > 2.0 and player.position.distance_to(wagon.seat()) < 0.5, "you can sit up on the wagon")
+	await _press(JOY_BUTTON_B)
+	await _wait(0.4)
+	_check(not player.riding and player.is_on_floor(), "and climb down")
+
+	# Every day's road can be ridden from one end to the other.
+	for leg in Route.DAYS:
+		await _ride_the_road(main)
+		if leg == Route.DAYS - 1:
+			break
+		_check(screens.is_open and journey.day == day + leg + 1 and _reading(main).contains("Camp"), "day %d ends in camp" % (leg + 1))
+		if leg == 0:
+			await _press(JOY_BUTTON_B)
+			main._go_hunting()
+			if main.hunt != null:
+				main._end_hunt(wagon.z)
+			_check(main._camped and main.wagon.nose_z() < -500.0, "camp is still there after a hunt")
+			main.riding.get_up("saddle_horse")
+			await _use(main, "Break camp and go on")
+		else:
+			await _press(JOY_BUTTON_A)
+		_check(journey.ride["leg"] == leg + 1 and journey.place == "country", "the road goes on")
+	_check(journey.place == "clifton_forge" and journey.day == day + 4, "the fourth day ends in Clifton Forge")
+	await _press(JOY_BUTTON_A)
+	_check(main.riding.is_up(), "still in the saddle")
+
+	await _use(main, "Choose your road")
+	await _pick(main, "South to Salem")
+	await _pick(main, "Take the road yourself")
+	main.save()
+	var title: String = main.world.place.title
+	main.load_from(SaveGame.read())
+	await _wait(0.3)
+	journey = main.journey
+	_check(main.world.place.title == title and main.riding.is_up(), "a ride is saved where it began: " + title)
+	_check(not screens.is_open, "nothing is in the way")
+	player.spawn(main.world.land.by_road(main.world.place.long - 1.0, 0.0) + Vector3.UP * 0.1, PI)
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	await _wait(1.0)
+	_stick(JOY_AXIS_LEFT_Y, 0.0)
+	await _pick(main, "Turn back")
+	_check(journey.place == "clifton_forge", "you can turn back")
+	main._set_out("salem")
+	await _press(JOY_BUTTON_Y)
+	await _pick(main, "Quick travel")
+	if not _reading(main).contains("Salem"):
+		screens.close()
+	_check(journey.place == "salem", "the journal skips the rest of the road")
+	screens.close()
+	_check(not main._been().has("valley"), "you have not been to the valley")
+
+
+## Trots and runs along the road by itself, steering by looking ahead.
+func _ride_the_road(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var land: Land = main.world.land
+	if not main.riding.is_up():
+		main.riding.get_up("saddle_horse")
+	# From in front of the wagon, where a day begins.
+	player.spawn(land.by_road(minf(player.position.z, main.wagon.nose_z() - 5.0), 0.0) + Vector3.UP * 0.1, 0.0)
+	Engine.time_scale = 5.0
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	var stuck := 0
+	var last := player.position.z
+	var lowest := 0.0
+	for i in 700:
+		if screens.is_open:
+			break
+		var to := land.by_road(player.position.z - 9.0, 0.0) - player.position
+		player.yaw = atan2(-to.x, -to.z)
+		if i % 20 == 0:
+			_button(JOY_BUTTON_LEFT_STICK, true)
+		elif i % 20 == 2:
+			_button(JOY_BUTTON_LEFT_STICK, false)
+		await _wait(0.25)
+		stuck = stuck + 1 if last - player.position.z < 0.1 and not screens.is_open else 0
+		last = player.position.z
+		lowest = minf(lowest, player.position.y - land.height(player.position.x, player.position.z))
+		if stuck > 12:
+			break
+	_stick(JOY_AXIS_LEFT_Y, 0.0)
+	Engine.time_scale = 1.0
+	_check(stuck <= 12 and lowest > -0.6, "%s can be ridden all the way (%.2f m)" % [main.world.place.kind if screens.is_open else "stuck at %.0f:" % last, lowest])
+
+
+## Visits a town from a home of your own, and gets back the same day.
+func _ride_from_home(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	main.start_over(1849)
+	screens.close()
+	var journey: Journey = main.journey
+	journey.buy("oxen", "livery")
+	journey.buy("flour", "store")
+	main.enter("valley")
+	screens.close()
+	main._settle(main._sites[1])
+	await _pick(main, "Get to work")
+	var home: Homestead = main.homestead
+	home.hour = Almanac.sunrise(journey.day)
+	_check(not main.riding.is_up() and main.at_home(), "at home on foot")
+	await _use(main, "See to the wagon")
+	await _pick(main, "Ride out")
+	await _pick(main, "To a town")
+	await _pick(main, "Ride to Salem")
+	await _wait(0.4)
+	_check(journey.place == "country" and player.steed.kind == "oxen" and main.wagon == null, "an ox will do to ride to Salem")
+	var hour := home.hour
+	player.spawn(main.world.land.by_road(-(main.world.place.long - 30.0), 0.0) + Vector3.UP * 0.1, 0.0)
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	await _wait(5.0)
+	_stick(JOY_AXIS_LEFT_Y, 0.0)
+	_check(journey.place == "salem" and home.hour > hour + 1.4 and journey.home != null, "you reach Salem the same day")
+	await _talk(main, "tuck")
+	_check(screens.is_open, "and can talk to people there")
+	screens.close()
+	journey.money += 6000
+	journey.buy("saddle_horse", "livery")
+	main.save()
+	main.load_from(SaveGame.read())
+	await _wait(0.3)
+	journey = main.journey
+	home = main.homestead
+	_check(journey.place == "salem" and home != null and not main.at_home(), "a visit is saved")
+	await _use(main, "Choose your road")
+	await _pick(main, "Quick travel home")
+	await _wait(0.4)
+	_check(main.at_home() and main.riding.is_up() and player.is_on_floor(), "you ride in at your own gate")
+	await _press(JOY_BUTTON_B)
+	await _wait(0.3)
+	_check(not main.riding.is_up(), "and get down")
+	await _use(main, "See to the wagon")
+	_check(screens.is_open, "everything is where you left it")
+	screens.close()
+	main._sleep(false)
+	await _pick(main, "Get up")
+	home.hour = Almanac.sunset(journey.day)
+	main._ride_from_here()
+	await _pick(main, "Quick travel to Clifton Forge")
+	_check(main.at_home() and _reading(main).contains("too late"), "nobody sets out in the dark")
+	screens.close()
 
 
 func _lead_to_camp(main: Node3D) -> void:
@@ -1331,6 +1592,17 @@ func _meet_on_the_road(main: Node3D) -> void:
 			await _pick(main, "Go on" if one[0] != "peddler" else "See what else")
 			screens.close()
 			_check(Happenings.has_happened(main.journey, one[0]), "and it is done")
+	_outfit(main)
+	for leg in [1, 2]:
+		main.journey.ride = Route.start("salem", "clifton_forge", false)
+		main.journey.ride["leg"] = leg
+		main.enter("country")
+		await _wait(0.3)
+		var met := Happenings.on_road(main.journey)
+		_check(met.size() == 1, "someone waits beside the country road")
+		await _use(main, Happenings.ALL[met[0][0]]["prompt"])
+		_check(_reading(main).contains(Happenings.ALL[met[0][0]]["title"]), "you can talk to " + met[0][0])
+		screens.close()
 	# Every trouble on the long days ends with you arriving.
 	for id: String in Happenings.ALL:
 		if Happenings.ALL[id]["where"] == "leg":

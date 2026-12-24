@@ -147,7 +147,7 @@ static func _mark(journey: Journey, id: String) -> void:
 ## Whom you meet on this stretch of road: [id, how far along it]. The same
 ## journey always meets the same people, and nobody twice.
 static func on_road(journey: Journey) -> Array:
-	if quiet or not journey.place in ["great_road", "alleghany"]:
+	if quiet or not journey.place in ["great_road", "alleghany", "country"]:
 		return []
 	var order := ["stroud", "nuts", "peddler", "drover", "hunter"]
 	var luck := _luck(journey, "road")
@@ -156,6 +156,10 @@ static func on_road(journey: Journey) -> Array:
 		var kept: String = order[i]
 		order[i] = order[j]
 		order[j] = kept
+	if journey.place == "country":
+		# Two of them are left for the roads between the towns.
+		var leg: int = journey.ride.get("leg", 0)
+		return [] if not leg in [1, 2] or has_happened(journey, order[2 + leg]) else [[order[2 + leg], Country.MEETING_Z]]
 	var here := [["kesslers", -62.0], [order[0], 14.0]] if journey.place == "great_road" else [[order[1], 52.0], [order[2], -70.0]]
 	return here.filter(func(one: Array) -> bool: return not has_happened(journey, one[0]))
 

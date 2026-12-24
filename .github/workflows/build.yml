@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [towns, life, road, home, year, weather]
+        part: [towns, life, road, ride, home, year, weather]
     steps:
       - uses: actions/checkout@v4
       - name: Get Godot
@@ -42,7 +42,7 @@ jobs:
       - name: Play it with a pretend controller
         run: |
           set -o pipefail
-          timeout 300 godot --headless --path . res://tests/smoke_test.tscn -- ${{ matrix.part }} 2>&1 | tee smoke.log
+          timeout 300 godot --headless --fixed-fps 60 --path . res://tests/smoke_test.tscn -- ${{ matrix.part }} 2>&1 | tee smoke.log
           ! grep -E "SCRIPT ERROR" smoke.log
 
   pictures:
@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        place: [townsfolk, happenings, salem, clifton_forge, great_road, alleghany, new_river, valley, people, indoors, seasons, building, growing, weather, hunting]
+        place: [riding, country, back_country, townsfolk, happenings, salem, clifton_forge, great_road, alleghany, new_river, valley, people, indoors, seasons, building, growing, weather, hunting]
     steps:
       - uses: actions/checkout@v4
       - name: Get Godot

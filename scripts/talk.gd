@@ -13,7 +13,29 @@ const NIGHTS: Array[String] = [
 	"Mrs. Crane beats three men at checkers and bars the door on a fourth. You hear rain in the night, or dream it, and it does not matter which, because there is a roof.",
 ]
 
+## What people beside the road between towns have to say.
+const WAYSIDE: Array[String] = [
+	"\"You will know when you are getting close to {to}. The road gets worse and the people get curious.\"",
+	"\"That is a good way of traveling, up there. I have done the other kind. I have done it in these boots.\"",
+	"\"{to}? {miles} miles from here, more or less. My brother says less. My brother has never walked it.\"",
+	"\"Let your animal blow when it wants to. A fast hour and a dead stop is no quicker than a trot, and harder on everyone.\"",
+	"\"There was a deer in my corn this morning. We looked at each other. I believe he thought it was his corn.\"",
+	"\"If you see a gray mule with one ear, she is mine, and I do not want her back.\"",
+	"\"We came through here in thirty-one to look for something better. We are still looking. You can see it all from the porch.\"",
+	"\"Rain by Thursday. My knee says so, and it was right about the bank.\"",
+	"\"Folks go by every day now, all going to {to} or coming away from it. I never saw one that could tell me which was right.\"",
+	"\"Keep on past the fields, and do not mind the dog. There has not been a dog for years, but people like to be told.\"",
+]
+
 const LINES := {
+	"roadside_spring": [
+		"A spring",
+		"It comes out from under a rock and is cold enough to hurt your teeth. Everybody drinks, and then the animals do, and then everybody stands about for a minute as if there were nowhere to be.",
+	],
+	"ruin": [
+		"An old chimney",
+		"There was a house around it once. Lilacs are growing where the door must have been, and somebody has scratched a height on the stone for every year from 1809 to 1817.\n\nThe last mark is about as high as your chest.",
+	],
 	"teamster": [
 		"A teamster",
 		"\"First time up Alleghany? Then hear me. Watch your team, not the view. When they blow hard, stop, and let them stand till they are fresh.\n\nPush a spent team and the wagon will take them back down with it. If that happens, run for a wheel and get a rock behind it.\n\nThere is a spring half way up. A light wagon hardly needs it. A heavy one needs everything.\"",

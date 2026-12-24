@@ -100,7 +100,7 @@ func warmth() -> float:
 
 
 func _feel(delta: float, fire: float) -> void:
-	if homestead == null and TOWNS.has(journey.place):
+	if camping.home == null and TOWNS.has(world.place.id):
 		hud.show_cold("", 0.0)
 		return
 	var pace := Vector2(player.velocity.x, player.velocity.z).length()

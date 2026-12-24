@@ -5,7 +5,7 @@ extends Node
 ## The first word after the dashes is what to photograph, and any more pick single
 ## pictures by how their names begin. The places are: salem, clifton_forge, great_road, alleghany, new_river,
 ## valley, people, indoors, seasons, building, growing, weather, hunting,
-## townsfolk, happenings, riding or country.
+## townsfolk, happenings, riding, country or back_country.
 
 const FOLDER := "res://build/screenshots"
 const SMALL := "res://build/small"
@@ -58,7 +58,9 @@ func _ready() -> void:
 		"riding":
 			await _riding()
 		"country":
-			await _country()
+			await _country([0, 1])
+		"back_country":
+			await _country([2, 3])
 		"new_river":
 			await _new_river()
 		"alleghany":
@@ -325,7 +327,7 @@ func _riding() -> void:
 	_set_out("salem", "clifton_forge", 0)
 	await _from(560.0, 0.0, 0.0, "03-riding-out")
 	_main.riding.get_down()
-	_main.wagon.put(_player.position.z + 7.0)
+	_main.wagon.put(_player.position.z + 24.0)
 	await _wait(0.1)
 	var horse: Vector3 = _main.riding.steed.position
 	var from := horse + Vector3(-4.2, 0, -3.4)
@@ -357,14 +359,14 @@ func _set_out(from: String, to: String, leg: int) -> void:
 
 
 ## One of every sort of country and most of what stands in it, over several journeys.
-func _country() -> void:
+func _country(legs: Array[int]) -> void:
 	_load_wagon()
 	_main.journey.buy("saddle_horse", "livery")
 	_screens.close()
 	var seen := {}
-	for one in [1849, 1850, 1851, 1852]:
+	for one in [1849, 1850, 1851]:
 		_main.journey.land_seed = one
-		for leg in Route.DAYS:
+		for leg in legs:
 			_set_out("salem", "clifton_forge", leg)
 			var place: Place = _main.world.place
 			for sight: Array in (_main.world.scenery as Country).sights:

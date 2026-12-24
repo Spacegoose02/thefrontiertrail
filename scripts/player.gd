@@ -62,8 +62,23 @@ func spawn(at: Vector3, facing: float) -> void:
 	if steed != null:
 		steed.heading = facing
 		steed.speed = 0.0
+	settle()
+
+
+## Puts your eyes, and the animal under you, where they belong at once. Until
+## the next step of the physics, the smoothed position is still the old one.
+func settle() -> void:
 	reset_physics_interpolation()
-	_place_camera()
+	_eye = _eye_height()
+	if steed != null:
+		steed.place(global_position, 1000.0)
+	camera.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), global_position + Vector3.UP * _eye)
+
+
+func _eye_height() -> float:
+	if steed != null:
+		return float(steed.about("seat")) + EYE_ABOVE_SEAT
+	return LOW_EYE_HEIGHT if crouching else EYE_HEIGHT
 
 
 ## Shows something held in both arms, or nothing. [param pace] is how fast you
@@ -102,10 +117,7 @@ func _process(delta: float) -> void:
 		stick = stick.normalized() * pow(stick.length(), STICK_CURVE)
 		var turn := stick * STICK_LOOK_SPEED * Settings.look_sensitivity * delta
 		_turn(turn.x, turn.y)
-	var stands := LOW_EYE_HEIGHT if crouching else EYE_HEIGHT
-	if steed != null:
-		stands = float(steed.about("seat")) + EYE_ABOVE_SEAT
-	_eye = lerpf(_eye, stands, 1.0 - exp(-9.0 * delta))
+	_eye = lerpf(_eye, _eye_height(), 1.0 - exp(-9.0 * delta))
 	if steed != null:
 		_carry_on(delta)
 		return

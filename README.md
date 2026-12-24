@@ -14,6 +14,8 @@ Both towns are full of people with names, and days of their own. They open up sh
 - **Stop on the road.** A family with a broken wheel, a peddler, a drover with his cattle all over the road. What you do for some of them comes back to you later.
 - **Stay the night.** Sleep at the tavern or in your wagon.
 
+**Ride from town to town.** Buy a saddle horse at the livery stable, or ride one of your own oxen or draft horses. Salem, Clifton Forge and the valley never change, but the country between them is made fresh for every new journey: farms, creeks, deep woods, river bottoms and high hills. Within a journey it stays the same, whichever way you ride. Your family brings the wagon along behind, and you camp each night. Whenever you would rather skip the road, choose **Quick travel**. Once you have a home, you can ride out to a town and be back the same day.
+
 The weather finds you on either road. At camp you can gather sticks, strike a fire and sleep warm, or take the rifle into the woods for meat.
 
 Then you live on it. Each day at home stands for a week, and each job takes some of the daylight. When you sleep, the week goes by.
@@ -62,6 +64,9 @@ The game picks a level the first time it runs. Change it under **Graphics** in t
 | Look | Right stick | Mouse |
 | Run | Click the left stick | Hold Shift |
 | Jump | A | Space |
+| Get up on an animal | X beside it, or at the wagon | E |
+| Ride, and run | The same as walking and running | The same |
+| Get down | B | C |
 | Use, talk, trade | X | E |
 | Lay a fire | D-pad down | F |
 | Crouch | B | C |
@@ -90,6 +95,9 @@ The game picks a level the first time it runs. Change it under **Graphics** in t
 | `scripts/errands.gd`, `scripts/chores.gd` | The jobs you can take on: the rules, and the things to do |
 | `scripts/happenings.gd`, `scripts/meeting.gd` | What happens on the road and who comes to the gate |
 | `scripts/kinfolk.gd` | What your family says and wishes for |
+| `scripts/route.gd` | The roads between the towns, and what sort of country each day runs through |
+| `scripts/country.gd` | What stands beside those roads: farms, fields, mills, churches, deer |
+| `scripts/steed.gd`, `scripts/riding.gd` | Animals you can ride, and getting up and down |
 | `scripts/room.gd` | The insides of the buildings you can enter |
 | `scripts/home_site.gd` | What a piece of land is like |
 | `scripts/homestead.gd` | Every rule of living at home: jobs, crafting, building, crops, winter, health |

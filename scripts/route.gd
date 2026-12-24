@@ -78,12 +78,19 @@ static func miles_left(ride: Dictionary) -> int:
 	return left
 
 
+## Journeys whose numbers are close together would draw much the same luck, so
+## the numbers are stirred first.
+static func _luck(what: Array) -> RandomNumberGenerator:
+	var luck := RandomNumberGenerator.new()
+	luck.seed = str(what).sha256_text().left(15).hex_to_int()
+	return luck
+
+
 ## The country that a day's road runs through.
 static func country(journey_seed: int, ride: Dictionary, day: int) -> Place:
 	var key := _key(ride["from"], ride["to"])
 	var part := _part(ride)
-	var luck := RandomNumberGenerator.new()
-	luck.seed = hash([journey_seed, key, "order"])
+	var luck := _luck([journey_seed, key, "order"])
 	# Each day looks unlike the one before.
 	var order := KINDS.duplicate()
 	for i in range(order.size() - 1, 0, -1):
@@ -91,7 +98,7 @@ static func country(journey_seed: int, ride: Dictionary, day: int) -> Place:
 		var kept: String = order[i]
 		order[i] = order[j]
 		order[j] = kept
-	luck.seed = hash([journey_seed, key, part, ride["legs"]])
+	luck = _luck([journey_seed, key, part, ride["legs"]])
 	var place := Place.new()
 	place.id = "country"
 	place.kind = order[part]

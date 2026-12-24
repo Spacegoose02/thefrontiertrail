@@ -158,18 +158,17 @@ func get_up(kind: String) -> void:
 	if steed == null or steed.kind != kind:
 		_bring(kind)
 		steed.heading = player.yaw
-		steed.global_position = player.global_position
 	elif _spot != null:
 		world.spots.erase(_spot)
 		_spot = null
 		player.global_position = steed.global_position + Vector3.UP * 0.05
 		player.yaw = steed.heading
-		player.reset_physics_interpolation()
 	_tied = false
 	steed.take_rider()
 	player.crouching = false
 	player.carry(null)
 	player.steed = steed
+	player.settle()
 	journey.mount = kind
 	_spare()
 	hud.show_riding(true)

@@ -26,6 +26,8 @@ const REACH: Array[float] = [34.0, 62.0, 95.0]
 const PICTURES_END: Array[float] = [420.0, 650.0, 900.0]
 ## Trees are drawn in squares this wide, so the ones behind you are skipped.
 const CELL := 32.0
+## Wider in a long stretch of country, where so many more are in view.
+const LONG_CELL := 48.0
 const FAR_CELL := 220.0
 
 static var _meshes: Array[ArrayMesh] = []
@@ -106,7 +108,7 @@ func add(kind: int, x: float, z: float, size: float, far := false) -> void:
 		Vector3(size, size * _rng.randf_range(0.9, 1.15), size)
 	)
 	var stand := Transform3D(turned, _land.on_ground(x, z) + Vector3.DOWN * (1.2 if far else 0.15))
-	var area := FAR_CELL if far else CELL
+	var area := FAR_CELL if far else (CELL if _land.place.long == 0.0 else LONG_CELL)
 	var key := [kind, far, floori(x / area), floori(z / area)]
 	if not _queue.has(key):
 		_queue[key] = []

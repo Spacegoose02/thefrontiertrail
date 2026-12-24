@@ -1,9 +1,10 @@
 shader_type spatial;
-render_mode cull_disabled, alpha_to_coverage;
+render_mode cull_disabled, alpha_to_coverage, shadows_disabled;
 
-// A picture of a whole tree on two crossed cards, for the distance.
+// A picture of a whole tree on a card that turns to you, for the distance. It
+// takes no shadows, because a flat card would show them as straight cuts.
 // tools/picture_trees.gd takes the pictures: red is brightness, green how much
-// is wood, with each kind in leaf on the top row and bare on the bottom one.
+// is wood, blue which way it faces, with each kind in leaf on the top row and bare on the bottom one.
 
 #include "foliage.gdshaderinc"
 
@@ -17,6 +18,7 @@ uniform bool pictured = true;
 varying vec3 leaf_color;
 varying float tree_luck;
 varying vec3 crown;
+varying vec3 across;
 varying float away;
 
 void vertex() {
@@ -33,6 +35,7 @@ void vertex() {
 	vec3 at = side * VERTEX.x * flip * size + vec3(0.0, VERTEX.y * tall, 0.0);
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(root + at, 1.0)).xyz;
 	vec3 out_way = normalize(side * (UV.x - 0.5) * flip * 1.7 + vec3(0.0, 0.75 - UV.y * 1.1, 0.0) + normalize(to_eye) * 0.75);
+	across = (VIEW_MATRIX * vec4(side * flip, 0.0)).xyz;
 	crown = normalize((VIEW_MATRIX * vec4(out_way, 0.0)).xyz);
 }
 
@@ -52,12 +55,14 @@ void fragment() {
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = at * vec2(textureSize(pictures, 0));
 
-	vec3 color = mix(leaf_color * seen.r * 1.55 * mix(1.15, 0.55, UV.y), vec3(0.105, 0.088, 0.075) * (0.5 + seen.r), seen.g);
+	vec3 color = mix(leaf_color * seen.r * 1.32 * mix(1.15, 0.55, UV.y), vec3(0.105, 0.088, 0.075) * (0.5 + seen.r), seen.g);
 	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	float held = smoothstep(-0.1, 0.8, dot(crown, up)) * season_snow * (evergreen ? 0.6 : 0.35);
-	ALBEDO = mix(color, SNOW, held);
-	NORMAL = crown;
-	BACKLIGHT = leaf_color * (1.0 - seen.g) * (1.0 - held) * 0.35;
+	// It lies on the boughs, not in the hollows under them.
+	held *= mix(0.25, 1.5, smoothstep(0.20, 0.40, seen.r));
+	ALBEDO = mix(color, SNOW, clamp(held, 0.0, 1.0));
+	NORMAL = normalize(crown + across * (seen.b - 0.5) * 2.2);
+	BACKLIGHT = leaf_color * (1.0 - seen.g) * clamp(1.0 - held, 0.0, 1.0) * 0.35;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.05;
 }

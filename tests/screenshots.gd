@@ -21,6 +21,7 @@ func _ready() -> void:
 	SaveGame.forget()
 	_main = load("res://scenes/main.tscn").instantiate()
 	add_child(_main)
+	get_viewport().disable_3d = true
 	_main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_player = _main.get_node("Player")
 	_menu = _main.get_node("PauseMenu")
@@ -397,8 +398,11 @@ func _from(z: float, aside: float, yaw: float, title: String) -> void:
 
 
 func _shoot(title: String) -> void:
+	# Drawing the land is slow without a graphics card, so it is only drawn here.
+	get_viewport().disable_3d = false
 	for i in 3:
 		await RenderingServer.frame_post_draw
+	get_viewport().disable_3d = true
 	var picture := get_viewport().get_texture().get_image()
 	picture.save_png("%s/%s.png" % [FOLDER, title])
 	picture.resize(800, 500, Image.INTERPOLATE_LANCZOS)

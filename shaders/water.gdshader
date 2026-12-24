@@ -36,7 +36,7 @@ void fragment() {
 	float quick = creek ? 0.42 : 0.30;
 	vec3 wide = moving(UV * vec2(0.13, 0.085), quick * 0.55);
 	vec3 fine = moving(UV * vec2(0.42, 0.30) + 0.4, quick);
-	vec2 slope = (wide.rg - 0.5) * 0.75 + (fine.rg - 0.5) * 0.75;
+	vec2 slope = (wide.rg - 0.5) * 0.75 + (fine.rg - 0.5) * (creek ? 0.75 : 0.4);
 	float rough_water = 0.50 + bar * 1.2 + (creek ? 0.45 : 0.0) + 0.5 * season_wet;
 	slope *= rough_water * mix(1.0, 0.35, smoothstep(15.0, 160.0, away));
 	vec3 normal = normalize(vec3(slope.x, 1.0, slope.y));
@@ -59,10 +59,11 @@ void fragment() {
 	vec3 murk = vec3(0.020, 0.040, 0.032);
 
 	// White water on the shallows, over stones and at the edge.
-	float stones = smoothstep(0.55, 0.80, texture(ripples, UV * vec2(0.021, 0.008)).b) * (creek ? 1.0 : 0.6);
+	float stones = smoothstep(0.55, 0.80, texture(ripples, UV * vec2(0.021, 0.008)).b) * (creek ? 1.0 : 0.0);
 	float edge = 1.0 - smoothstep(0.0, 0.35, deep);
-	float broken = clamp(bar * 0.75 + stones * 0.55 + edge * 0.35, 0.0, 1.0);
-	float foam = smoothstep(1.02 - broken * 0.75, 1.30 - broken * 0.75, wide.b * 0.55 + fine.b * 0.75);
+	float broken = clamp(bar * 0.75 + stones * 0.55 + edge * (creek ? 0.35 : 0.2), 0.0, 1.0);
+	float foam = smoothstep(1.00 - broken * 0.6, 1.45 - broken * 0.6, wide.b * 0.8 + fine.b * 0.5);
+	foam *= smoothstep(0.02, 0.3, broken) * mix(1.0, 0.7, smoothstep(10.0, 60.0, away));
 
 	// Ice reaches out from the banks in deep winter.
 	float rim = smoothstep(half_width - 4.5, half_width + 0.5, abs(UV.x) + (wide.b - 0.5) * 3.0);

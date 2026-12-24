@@ -6,7 +6,7 @@ const SKY_WORDS := {
 	# Gloom, cloud cover, fog, wet and wind.
 	"clear": [0.0, 0.40, 0.00055, 0.0, 0.8],
 	"cloudy": [0.62, 0.86, 0.0010, 0.0, 1.1],
-	"fog": [0.72, 0.90, 0.017, 0.25, 0.25],
+	"fog": [0.42, 0.90, 0.017, 0.25, 0.25],
 	"rain": [0.88, 1.0, 0.0038, 0.85, 1.4],
 	"downpour": [0.97, 1.0, 0.0085, 1.0, 2.4],
 	"thunder": [1.0, 1.0, 0.0060, 1.0, 2.6],
@@ -169,7 +169,7 @@ func _light_the_land() -> void:
 	_air.fog_light_color = Color(0.012, 0.017, 0.032).lerp(haze, day_part)
 	_air.fog_density = _now[2]
 	_air.fog_sun_scatter = lerpf(0.16, 0.0, gloom)
-	_air.fog_sky_affect = clampf(_now[2] * 28.0 - 0.12, 0.0, 0.95)
+	_air.fog_sky_affect = clampf(_now[2] * 50.0 - 0.12, 0.0, 0.95)
 	RenderingServer.global_shader_parameter_set("season_wet", _now[3])
 	RenderingServer.global_shader_parameter_set("season_wind", Vector2(0.93, 0.36) * _now[4])
 

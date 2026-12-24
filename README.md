@@ -36,6 +36,16 @@ The game saves when you arrive somewhere, after each job and each night, and whe
 
 On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Desktop Mode, mark the file as executable, then add it to Steam as a non-Steam game.
 
+## Graphics
+
+The game picks a level the first time it runs. Change it under **Graphics** in the pause menu.
+
+| Level | For | What changes |
+| --- | --- | --- |
+| Handheld | Steam Deck and built-in graphics | Thinner grass, whole trees only close by, simpler shadows, and a picture sharpened up from a smaller size |
+| Balanced | Most computers | Soft shading in corners, fuller grass and longer shadows |
+| Best | A graphics card | The thickest grass, drifting clouds, light that bounces, and the smoothest edges |
+
 ## Controls
 
 | Action | Controller | Keyboard and mouse |
@@ -58,7 +68,11 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | Path | What it does |
 | --- | --- |
 | `scripts/land.gd` | The shape of the ground, from one seed |
-| `scripts/world.gd` | Builds a stretch of land: woods, grass, road, river, sky |
+| `scripts/world.gd` | Builds a stretch of land: ground, grass, road and river |
+| `scripts/woods.gd` | Every tree, near and far |
+| `scripts/air.gd` | Sky, sun, moon, clouds, rain, snow and lightning |
+| `scripts/flames.gd` | Fire, embers and smoke |
+| `scripts/mesh_kit.gd` | Builds shapes and covers them in wood, brick, stone, cloth and so on |
 | `scripts/place.gd` | The settings for each place |
 | `scripts/salem.gd`, `scripts/clifton_forge.gd`, `scripts/alleghany.gd`, `scripts/new_river.gd`, `scripts/valley.gd` | What stands in each place, made with `scripts/builder.gd` |
 | `scripts/people.gd` | Everyone you meet: faces, clothes and how they move |
@@ -66,6 +80,7 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | `scripts/home_site.gd` | What a piece of land is like |
 | `scripts/homestead.gd` | Every rule of living at home: jobs, crafting, building, crops, winter, health |
 | `scripts/homeplace.gd` | Draws the homestead and offers the jobs on it |
+| `scripts/crops.gd` | The shapes of the corn, wheat, pumpkins and garden plants |
 | `scripts/almanac.gd` | The seasons: daylight, warmth, weather and how the land looks |
 | `scripts/outdoors.gd` | The sky over you, cold and wet, storms and fires near you |
 | `scripts/exposure.gd` | How fast weather chills and soaks you |
@@ -81,7 +96,9 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | `docs/history.md` | What is real and what is invented |
 | `scripts/player.gd` | Walking and looking |
 | `scripts/settings.gd`, `scripts/pause_menu.gd`, `scripts/hud.gd` | Settings, menu and on-screen text |
-| `shaders/` | Ground, grass, tree and sky looks |
+| `shaders/` | How the ground, grass, trees, sky, water, skin and buildings are drawn |
+| `art/` | Pictures and shapes. `art/CREDITS.md` says where each came from |
+| `tools/` | The scripts that made what is in `art/`. You do not need them to play or build |
 | `tests/` | An automatic play test with a pretend controller, a screenshot tool, and `balance.gd`, which lives a year on 100 pieces of land to check the odds |
 
 To see different land, reach the first camp and choose **Start a new journey on new land**.

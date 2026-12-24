@@ -77,11 +77,11 @@ float road_strength(vec2 p) {
 }
 
 vec3 meadow_color(vec2 p) {
-	vec3 gold = vec3(0.41, 0.30, 0.095);
-	vec3 green = vec3(0.17, 0.205, 0.055);
+	vec3 gold = vec3(0.30, 0.225, 0.10);
+	vec3 green = vec3(0.115, 0.125, 0.045);
 	float patches = value_noise(p * 0.045) * 0.65 + value_noise(p * 0.19) * 0.35;
 	vec3 fall = mix(green, gold, smoothstep(0.25, 0.72, patches));
-	vec3 summer = mix(vec3(0.085, 0.17, 0.035), vec3(0.20, 0.27, 0.06), patches);
-	vec3 winter = mix(vec3(0.24, 0.19, 0.11), vec3(0.35, 0.28, 0.16), patches);
+	vec3 summer = mix(vec3(0.055, 0.098, 0.022), vec3(0.120, 0.160, 0.042), patches);
+	vec3 winter = mix(vec3(0.185, 0.145, 0.088), vec3(0.27, 0.215, 0.135), patches);
 	return mix(mix(fall, summer, season_green), winter, season_dead);
 }

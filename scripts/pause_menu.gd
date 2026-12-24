@@ -97,10 +97,20 @@ func _build() -> void:
 	_toggle(list, "Full screen", Settings.fullscreen, func(on: bool) -> void:
 		Settings.fullscreen = on
 		Settings.apply_fullscreen())
+	var picture := _button(list, _graphics_words(), func() -> void: pass)
+	picture.tooltip_text = "Handheld runs fastest. Best looks finest."
+	picture.pressed.connect(func() -> void:
+		Settings.graphics = (Settings.graphics + 1) % Settings.GRAPHICS_WORDS.size()
+		Settings.apply_graphics()
+		picture.text = _graphics_words())
 	_button(list, "Save and quit", func() -> void:
 		Settings.save_to_disk()
 		quitting.emit()
 		get_tree().quit())
+
+
+func _graphics_words() -> String:
+	return "Graphics: %s" % Settings.GRAPHICS_WORDS[Settings.graphics]
 
 
 func _button(list: Control, text: String, pressed: Callable) -> Button:

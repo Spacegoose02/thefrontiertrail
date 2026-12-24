@@ -3,7 +3,7 @@ extends Builder
 ## The ironworks on the Jackson River in October 1849, before the railroad.
 ##
 ## From the record: the furnace of 1846 with its base 34 feet square, the forge
-## in the gorge, the arched rock, the turnpike, and the Williamson family's
+## in the gorge, the rock in the gorge, the turnpike, and the Williamson family's
 ## settlement upriver on the flat where the town and rail yard came later. The
 ## two sat about two miles apart, and are brought together here. The buildings'
 ## looks and the people are invented. Sources are listed in docs/history.md.
@@ -20,7 +20,7 @@ var _time := 0.0
 func _init(into: World, home: Homestead = null) -> void:
 	super(into)
 	name = "CliftonForge"
-	_rainbow_rock()
+	_rocks()
 	_settlement()
 	_furnace(-8.0, -19.0)
 	_forge(-22.0, 16.5)
@@ -44,27 +44,28 @@ func _process(delta: float) -> void:
 	_hammer.rotation.x = -0.32 * (beat / 0.85 if beat < 0.85 else (1.0 - beat) / 0.15)
 
 
-## Bands of sandstone bent into an arch, in the bluff across the river.
-func _rainbow_rock() -> void:
-	var kit := MeshKit.new()
-	var bands: Array[Color] = [
-		Color("8f6f55"), Color("a8907a"), Color("7d5a45"), Color("9c826a"), Color("6e5a4c"),
-	]
-	for i in 9:
-		var tone: Color = bands[(i * 2) % bands.size()].darkened(0.05 * (i % 3))
-		kit.ring(1.5 + i * 3.6, 6.1 + i * 3.6, Vector3(0.35 * i, 0, 0), tone, 34, 0.4)
-	# The rock face the bands stand out from.
-	var sideways := Basis(Vector3.BACK, PI / 2.0)
-	kit.cone(37.0, 35.0, 8.0, 30, Vector3(5.5, 0, 0), Color("6b5344"), sideways)
-	var z := -30.0
-	var at := land.by_road(z, land.place.river_offset + place_half() + 27.0)
-	at.y = place_level() + 1.0
-	var rock := kit.node()
-	rock.position = at
-	rock.rotation.y = land.heading(z)
-	rock.scale = Vector3(0.9, 0.66, 1.15)
-	add_child(rock)
-	world.keep_clear(at + Vector3(-4, 0, 0), 25.0)
+## Pale, broken sandstone standing out of the woods across the river: one tall fin
+## that climbs the ridge, and a cliff in pieces along the slope on either side.
+## tools/make_crags.py carved them to fit this land.
+func _rocks() -> void:
+	for which: String in ["fin", "north_cliff", "south_cliff"]:
+		var rock := MeshInstance3D.new()
+		rock.mesh = load("res://art/rocks/%s.res" % which)
+		rock.material_override = MeshKit.painted()
+		add_child(rock)
+		if which == "fin":
+			wall(rock.mesh.create_trimesh_shape(), Transform3D.IDENTITY)
+	_make_room(-4.0, -74.0, 24.0, 88.0)
+	_make_room(122.0, 0.0, 58.0, 74.0)
+	_make_room(-86.0, -180.0, 72.0, 60.0)
+
+
+## Trees crowd in close to a rock, but do not hide it from the road. These are the
+## same places along the road and distances from the water as in tools/pack_crags.gd.
+func _make_room(from_z: float, to_z: float, from_water: float, to_water: float) -> void:
+	for i in 25:
+		var aside := land.place.river_offset + place_half() + lerpf(from_water, to_water, i / 24.0)
+		world.keep_clear(land.by_road(lerpf(from_z, to_z, i / 24.0), aside - 4.0), 5.5)
 
 
 func place_half() -> float:
@@ -107,15 +108,16 @@ func _furnace(z: float, aside: float) -> void:
 	var base := 10.4
 	var tall := 10.5
 	var courses := 9
+	kit.surface = MeshKit.RUBBLE
 	for i in courses:
 		var wide := lerpf(base, base * 0.68, float(i) / (courses - 1))
 		var tone := STONE.lightened(0.05 * ((i * 2) % 3)).darkened(0.05)
 		kit.box(Vector3(wide, tall / courses + 0.02, wide), Vector3(0, (i + 0.5) * tall / courses, 0), tone)
-	kit.box(Vector3(base, 3.0, base), Vector3(0, -1.2, 0), STONE)
+	kit.box(Vector3(base + 0.16, 3.0, base + 0.16), Vector3(0, -1.2, 0), STONE)
 	var face := base * 0.5
-	kit.box(Vector3(3.2, 3.4, 0.3), Vector3(0, 1.7, face), Color(0.09, 0.07, 0.06))
-	kit.box(Vector3(4.2, 0.5, 0.5), Vector3(0, 3.6, face), STONE.lightened(0.12))
-	kit.box(Vector3(2.6, 0.3, 9.0), Vector3(0, tall - 0.1, -face - 3.0), BOARD)
+	kit.of(MeshKit.SMOOTH).box(Vector3(3.2, 3.4, 0.3), Vector3(0, 1.7, face), Color(0.09, 0.07, 0.06))
+	kit.of(MeshKit.ROCK).box(Vector3(4.2, 0.5, 0.5), Vector3(0, 3.6, face), STONE.lightened(0.12))
+	kit.of(MeshKit.HEWN).box(Vector3(2.6, 0.3, 9.0), Vector3(0, tall - 0.1, -face - 3.0), BOARD)
 	for s: float in [-1.0, 1.0]:
 		kit.box(Vector3(0.25, tall + 3.0, 0.25), Vector3(s, tall * 0.5 - 1.5, -face - 6.5), BOARD)
 	# Casting shed: a roof on posts, open to the road.
@@ -144,14 +146,15 @@ func _forge(z: float, aside: float) -> void:
 	add_child(node)
 	world.keep_clear(at, 13.0)
 	var kit := MeshKit.new()
-	kit.box(Vector3(8.0, 2.4, 14.0), Vector3(0, -1.05, 0), STONE)
+	kit.of(MeshKit.RUBBLE).box(Vector3(8.0, 2.4, 14.0), Vector3(0, -1.05, 0), STONE)
+	kit.of(MeshKit.HEWN)
 	for x: float in [-3.8, 3.8]:
 		for along: float in [-6.7, -2.3, 2.3, 6.7]:
 			kit.box(Vector3(0.3, 3.6, 0.3), Vector3(x, 1.8, along), BOARD)
-	kit.box(Vector3(0.2, 3.4, 14.0), Vector3(3.9, 1.8, 0), BOARD.darkened(0.15))
-	kit.box(Vector3(2.6, 1.0, 2.6), Vector3(1.9, 0.6, 4.2), STONE)
+	kit.of(MeshKit.BOARDS).box(Vector3(0.2, 3.4, 14.0), Vector3(3.9, 1.8, 0), BOARD.darkened(0.15))
+	kit.of(MeshKit.RUBBLE).box(Vector3(2.6, 1.0, 2.6), Vector3(1.9, 0.6, 4.2), STONE)
 	kit.box(Vector3(1.8, 7.2, 1.8), Vector3(2.4, 4.4, 4.2), STONE.darkened(0.08))
-	kit.box(Vector3(0.8, 0.8, 0.8), Vector3(0.4, 0.5, -1.0), Color(0.20, 0.20, 0.21))
+	kit.of(MeshKit.GUESS).box(Vector3(0.8, 0.8, 0.8), Vector3(0.4, 0.5, -1.0), Color(0.20, 0.20, 0.21))
 	for s: float in [-1.0, 1.0]:
 		kit.box(Vector3(0.3, 1.9, 0.3), Vector3(0.4 + s * 0.5, 1.0, -4.0), BOARD.darkened(0.2))
 	node.add_child(kit.node())

@@ -9,18 +9,15 @@ signal used(what: String)
 ## How far from the middle the player can walk.
 const WALK_RADIUS := 168.0
 
-const GRASS_TILE := 84.0
-const GRASS_COUNT := 42000
+## Fine grass close to you, and wider tufts beyond it.
+const GRASS_TILES: Array[float] = [34.0, 96.0]
+## Tufts of each, at each level of graphics.
+const GRASS_COUNTS: Array[Array] = [[11000, 26000, 42000], [13000, 26000, 40000]]
 const NEAR_TREES_END := 235.0
 const FAR_TREES_END := 540.0
 ## Size in meters of one dot in the map of places without grass.
 const MOWN_DOT := 0.4
 
-const OAK_LEAVES: Array[Color] = [
-	Color("a5532a"), Color("b8742c"), Color("c99a3a"), Color("8c4326"), Color("8f8a3c"),
-	Color("7a7a38"), Color("a86a30"),
-]
-const PINE_NEEDLES: Array[Color] = [Color("3f5a3a"), Color("4a6340"), Color("385238")]
 
 var land: Land
 var place: Place
@@ -31,15 +28,8 @@ var scenery: Builder
 
 ## Circles kept free of trees and rocks: x, z and radius.
 var _clear: Array[Vector3] = []
-var _air: Environment
-var _sun: DirectionalLight3D
-var _sky: ShaderMaterial
-var _falling: GPUParticles3D
-var _falling_kind := ""
-## How much light the open sky gives, before any roof.
-var _daylight := 1.0
-## How bright the sky itself is drawn. Storm clouds are dark.
-var _sky_light := 1.0
+var _air: Air
+var _grass: Array[MultiMeshInstance3D] = []
 var _mown: Image
 var _mown_map: ImageTexture
 var _mown_changed := false
@@ -52,7 +42,8 @@ func build(where: Place, sites: Array[HomeSite] = [], home: Homestead = null) ->
 	place = where
 	land = Land.new(place)
 	_rng.seed = place.land_seed
-	_add_sky_and_sun()
+	_air = Air.new(place)
+	add_child(_air)
 	_add_ground()
 	_add_grass()
 	if place.river_offset != 0.0 or place.river_crosses:
@@ -86,12 +77,7 @@ func keep_clear(at: Vector3, radius: float) -> void:
 ## Open sky lights everything evenly, so it is turned down while you are indoors.
 func shade(at: Vector3, delta: float) -> void:
 	var indoors := scenery != null and scenery.room_at(at) != null
-	_air.ambient_light_energy = lerpf(
-		_air.ambient_light_energy, _daylight * (0.42 if indoors else 1.0), 1.0 - exp(-5.0 * delta)
-	)
-	if _falling != null:
-		_falling.visible = not indoors
-		_falling.global_position = at + Vector3.UP * 9.0
+	_air.shade(at, indoors, delta)
 
 
 ## Turns the land to a day of the year. The same for everything outdoors.
@@ -102,90 +88,19 @@ static func set_season(day: int, snow := 0.0) -> void:
 	RenderingServer.global_shader_parameter_set("season_snow", snow)
 
 
-## Moves the sun, and darkens the sky for the weather. The road runs west, so
-## the sun comes up behind someone setting out.
+## Moves the sun, and changes the sky for the weather. [Air] lists the words.
 func set_time(day: int, hour: float, weather: String) -> void:
-	var half := Almanac.light_hours(day) * 0.5
-	var height := maxf(Almanac.noon_height(day), place.sun_height * 0.8) * cos((hour - 12.0) / half * PI * 0.5)
-	var gloom: float = {"clear": 0.0, "cloudy": 0.65, "fog": 0.8, "rain": 0.9, "downpour": 1.0, "thunder": 1.0, "snow": 0.85, "blizzard": 0.95}[weather]
-	var day_part := smoothstep(-9.0, 5.0, height)
-	var turn := deg_to_rad((hour - 12.0) * 15.0)
-	var up := deg_to_rad(maxf(height, 2.0))
-	if height < -1.0:
-		# The moon takes over, high in the south.
-		turn = -0.5
-		up = 0.9
-	var from := Vector3(-cos(turn) * cos(up), sin(up), -sin(turn) * cos(up))
-	_sun.basis = Basis.looking_at(-from, Vector3.UP)
-	if height < -1.0:
-		_sun.light_color = Color(0.62, 0.72, 1.0)
-		_sun.light_energy = 0.22 * (1.0 - gloom * 0.8) * smoothstep(-1.0, -8.0, height)
-	else:
-		_sun.light_color = Color(1.0, 0.58, 0.34).lerp(Color(1.0, 0.90, 0.75), smoothstep(2.0, 34.0, height))
-		_sun.light_energy = 1.75 * (1.0 - gloom * 0.85) * smoothstep(-1.0, 10.0, height)
-	_sky.set_shader_parameter("gloom", gloom)
-	_sky.set_shader_parameter("night", 1.0 - day_part)
-	_daylight = lerpf(1.6, 1.0, day_part)
-	_air.fog_light_color = Color(0.03, 0.04, 0.07).lerp(Color(0.56, 0.66, 0.80).lerp(Color(0.62, 0.65, 0.69), gloom), day_part)
-	_air.fog_density = {"fog": 0.016, "snow": 0.007, "rain": 0.004, "downpour": 0.010, "thunder": 0.006, "blizzard": 0.045}.get(weather, 0.0011)
-	var dark: float = {"thunder": 0.5, "downpour": 0.65, "blizzard": 0.8}.get(weather, 1.0)
-	if dark != _sky_light:
-		_sky_light = dark
-		_air.background_energy_multiplier = dark
-	_air.fog_light_color *= dark
-	_fall(weather)
+	_air.set_time(day, hour, weather)
 
 
-## The whole sky flashes, twice in quick succession.
+## One stroke of lightning, somewhere over the hills.
 func lightning() -> void:
-	var flash := create_tween()
-	for strength: float in [3.4, _sky_light, 2.6, _sky_light]:
-		flash.tween_property(_air, "background_energy_multiplier", strength, 0.05 if strength > 1.0 else 0.16)
-
-
-## Rain or snow around the player.
-func _fall(weather: String) -> void:
-	var kind := weather
-	if kind == _falling_kind:
-		return
-	_falling_kind = kind
-	if _falling != null:
-		_falling.queue_free()
-		_falling = null
-	if not Almanac.is_wet(kind) and kind != "snow" and kind != "blizzard":
-		return
-	var snow := kind == "snow" or kind == "blizzard"
-	var hard := kind == "blizzard" or kind == "downpour" or kind == "thunder"
-	var moves := ParticleProcessMaterial.new()
-	moves.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	moves.emission_box_extents = Vector3(15, 1.5, 15)
-	moves.direction = Vector3(2.2, -1.0, 0.9) if kind == "blizzard" else Vector3(0.18, -1.0, 0.08)
-	moves.spread = 14.0 if snow else 1.5
-	moves.gravity = Vector3.ZERO
-	var fast := 5.0 if kind == "blizzard" else 1.0
-	moves.initial_velocity_min = 1.3 * fast if snow else 15.0
-	moves.initial_velocity_max = 2.1 * fast if snow else 18.0
-	var paint := StandardMaterial3D.new()
-	paint.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-	paint.albedo_color = Color(0.95, 0.97, 1.0, 0.9) if snow else Color(0.75, 0.82, 0.92, 0.28)
-	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var drop := BoxMesh.new()
-	drop.size = Vector3(0.035, 0.035, 0.035) if snow else Vector3(0.012, 0.5, 0.012)
-	drop.material = paint
-	_falling = GPUParticles3D.new()
-	_falling.process_material = moves
-	_falling.draw_pass_1 = drop
-	_falling.amount = (2200 if snow else 1100) * (2 if hard else 1)
-	_falling.lifetime = (3.0 if hard else 7.0) if snow else 0.75
-	_falling.preprocess = _falling.lifetime
-	_falling.local_coords = false
-	_falling.visibility_aabb = AABB(Vector3(-20, -20, -20), Vector3(40, 40, 40))
-	_falling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_falling)
+	_air.lightning()
 
 
 ## Keeps grass out of a rectangle, turned by [param turn] around the vertical.
-func mow(middle: Vector3, size: Vector2, turn := 0.0) -> void:
+## With [param much] below 1 it is only cut short.
+func mow(middle: Vector3, size: Vector2, turn := 0.0, much := 1.0) -> void:
 	var reach := size.length() * 0.5
 	var side := _mown.get_width()
 	var from := Vector2i(((Vector2(middle.x, middle.z) + Vector2.ONE * (Land.INNER - reach)) / MOWN_DOT).floor())
@@ -196,7 +111,7 @@ func mow(middle: Vector3, size: Vector2, turn := 0.0) -> void:
 			var z := (row + 0.5) * MOWN_DOT - Land.INNER - middle.z
 			var inside := Vector3(x, 0.0, z).rotated(Vector3.UP, -turn)
 			if absf(inside.x) <= size.x * 0.5 and absf(inside.z) <= size.y * 0.5:
-				_mown.set_pixel(column, row, Color.WHITE)
+				_mown.set_pixel(column, row, Color(maxf(much, _mown.get_pixel(column, row).r), 0.0, 0.0))
 	if not _mown_changed:
 		_mown_changed = true
 		_show_mown.call_deferred()
@@ -239,42 +154,6 @@ func spawn_yaw() -> float:
 	var from := Vector2(land.road_x(z), z)
 	var to := Vector2(land.road_x(z - 27.0), z - 27.0)
 	return atan2(from.x - to.x, from.y - to.y)
-
-
-func _add_sky_and_sun() -> void:
-	var sky_material := ShaderMaterial.new()
-	sky_material.shader = preload("res://shaders/sky.gdshader")
-	var sky := Sky.new()
-	sky.sky_material = sky_material
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
-	_sky = sky_material
-
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 1.0
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_white = 4.0
-	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.56, 0.66, 0.80)
-	environment.fog_density = 0.0011
-	environment.fog_sky_affect = 0.0
-	environment.fog_sun_scatter = 0.12
-	var holder := WorldEnvironment.new()
-	holder.environment = environment
-	_air = environment
-	add_child(holder)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-place.sun_height), deg_to_rad(-52.0), 0.0)
-	sun.light_color = Color(1.0, 0.86, 0.66)
-	sun.light_energy = 1.7
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.3
-	sun.directional_shadow_max_distance = 110.0
-	add_child(sun)
-	_sun = sun
 
 
 func _add_ground() -> void:
@@ -365,35 +244,45 @@ func _add_grass() -> void:
 			var z := -Land.INNER + row * Land.STEP
 			heights.set_pixel(column, row, Color(land.height(x, z), 0.0, 0.0))
 
-	var material := _land_material(preload("res://shaders/grass.gdshader"))
-	material.set_shader_parameter("ground_height", ImageTexture.create_from_image(heights))
-	material.set_shader_parameter("inner", Land.INNER)
-	material.set_shader_parameter("step_size", Land.STEP)
-	material.set_shader_parameter("tile", GRASS_TILE)
+	var height_map := ImageTexture.create_from_image(heights)
 	var dots := int(Land.INNER * 2.0 / MOWN_DOT)
 	_mown = Image.create_empty(dots, dots, false, Image.FORMAT_R8)
 	_mown_map = ImageTexture.create_from_image(_mown)
-	material.set_shader_parameter("mown", _mown_map)
+	for i in 2:
+		var tile := GRASS_TILES[i]
+		var material := _land_material(preload("res://shaders/grass.gdshader"))
+		material.set_shader_parameter("ground_height", height_map)
+		material.set_shader_parameter("inner", Land.INNER)
+		material.set_shader_parameter("step_size", Land.STEP)
+		material.set_shader_parameter("tile", tile)
+		material.set_shader_parameter("mown", _mown_map)
+		material.set_shader_parameter("from_reach", GRASS_TILES[0] * 0.44 * i)
+		var patch := MultiMesh.new()
+		patch.transform_format = MultiMesh.TRANSFORM_3D
+		patch.use_custom_data = true
+		patch.mesh = _grass_tuft(material, i == 1)
+		patch.instance_count = GRASS_COUNTS[i][Settings.HIGH]
+		for k in patch.instance_count:
+			var size := _rng.randf_range(0.55, 1.25)
+			var turned := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size)
+			var at := Vector3(_rng.randf(), 0.0, _rng.randf()) * tile
+			patch.set_instance_transform(k, Transform3D(turned, at))
+			patch.set_instance_custom_data(k, Color(_rng.randf(), _rng.randf(), 0.0, 0.0))
+		var grass := MultiMeshInstance3D.new()
+		grass.name = "Grass%d" % i
+		grass.multimesh = patch
+		grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# The shader moves the blades, so the engine cannot work out where they are.
+		grass.custom_aabb = AABB(Vector3(-1000, -200, -1000), Vector3(2000, 600, 2000))
+		add_child(grass)
+		_grass.append(grass)
+	_thin_grass()
+	Settings.graphics_changed.connect(_thin_grass)
 
-	var patch := MultiMesh.new()
-	patch.transform_format = MultiMesh.TRANSFORM_3D
-	patch.use_custom_data = true
-	patch.mesh = _grass_tuft(material)
-	patch.instance_count = GRASS_COUNT
-	for i in GRASS_COUNT:
-		var size := _rng.randf_range(0.65, 1.25)
-		var turned := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size)
-		var at := Vector3(_rng.randf(), 0.0, _rng.randf()) * GRASS_TILE
-		patch.set_instance_transform(i, Transform3D(turned, at))
-		patch.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), 0.0, 0.0))
 
-	var grass := MultiMeshInstance3D.new()
-	grass.name = "Grass"
-	grass.multimesh = patch
-	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# The shader moves the blades, so the engine cannot work out where they are.
-	grass.custom_aabb = AABB(Vector3(-1000, -200, -1000), Vector3(2000, 600, 2000))
-	add_child(grass)
+func _thin_grass() -> void:
+	for i in _grass.size():
+		_grass[i].multimesh.visible_instance_count = GRASS_COUNTS[i][Settings.graphics]
 
 
 ## A ribbon of water that follows the bed. The banks hide its edges.
@@ -426,6 +315,7 @@ func _add_river() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/water.gdshader")
+	material.set_shader_parameter("ripples", preload("res://art/textures/water.png"))
 	material.set_shader_parameter("half_width", place.river_width * 0.5)
 	material.set_shader_parameter("creek", place.river_depth < 1.0)
 	if place.river_crosses:
@@ -439,25 +329,32 @@ func _add_river() -> void:
 	add_child(water)
 
 
-func _grass_tuft(material: Material) -> ArrayMesh:
+## Blades that bend outward. The far tuft has fewer and wider ones.
+func _grass_tuft(material: Material, far: bool) -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	for blade in 4:
-		var angle := blade * TAU / 4.0 + 0.4 * blade
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 3
+	var blades := 5 if far else 7
+	for blade in blades:
+		var angle := blade * TAU / blades + luck.randf_range(-0.4, 0.4)
 		var out := Vector3(cos(angle), 0.0, sin(angle))
-		var side := Vector3(-out.z, 0.0, out.x) * 0.022
-		var root := out * 0.07
-		var middle := root + out * 0.05 + Vector3.UP * 0.26
-		var tip := root + out * (0.14 + 0.03 * blade) + Vector3.UP * (0.46 + 0.05 * blade)
+		var wide := (0.020 if far else 0.0085) * luck.randf_range(0.8, 1.3)
+		var side := Vector3(-out.z, 0.0, out.x).rotated(Vector3.UP, luck.randf_range(-0.7, 0.7)) * wide
+		var root := out * luck.randf_range(0.01, 0.15 if far else 0.09)
+		var tall := luck.randf_range(0.26, 0.56)
+		var lean := luck.randf_range(0.05, 0.24)
+		var middle := root + out * lean * 0.32 + Vector3.UP * tall * 0.58
+		var tip := root + out * lean + Vector3.UP * tall
 		vertices.append_array([
-			root - side, root + side, middle + side * 0.8,
-			root - side, middle + side * 0.8, middle - side * 0.8,
-			middle - side * 0.8, middle + side * 0.8, tip,
+			root - side, root + side, middle + side * 0.75,
+			root - side, middle + side * 0.75, middle - side * 0.75,
+			middle - side * 0.75, middle + side * 0.75, tip,
 		])
-		for y: float in [0.0, 0.0, 0.5, 0.0, 0.5, 0.5, 0.5, 0.5, 1.0]:
-			uvs.append(Vector2(0.5, y))
-			normals.append(Vector3.UP)
+		for y: float in [0.0, 0.0, 0.58, 0.0, 0.58, 0.58, 0.58, 0.58, 1.0]:
+			uvs.append(Vector2(blade / float(blades), y))
+			normals.append(out)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -470,20 +367,19 @@ func _grass_tuft(material: Material) -> ArrayMesh:
 
 
 func _add_woods() -> void:
-	var needles := _tree_material("evergreen")
-	var oaks := oak_kinds()
-	var pine := _pine(needles, 5)
-	var far_oak := _far_oak(_tree_material("far"))
-	var far_pine := _pine(needles, 2)
+	var woods := Woods.new(land, _rng)
+	add_child(woods)
 	var trunks := _new_body("TreeTrunks")
 	var trunk := CylinderShape3D.new()
 	trunk.radius = 0.36
 	trunk.height = 5.0
 
-	var groups := {}
 	var clearing := FastNoiseLite.new()
 	clearing.seed = place.land_seed + 9
 	clearing.frequency = 0.012
+	var stands := FastNoiseLite.new()
+	stands.seed = place.land_seed + 10
+	stands.frequency = 0.02
 
 	_scatter(6.4, NEAR_TREES_END, func(x: float, z: float, away: float) -> void:
 		var edge := place.forest_start + clearing.get_noise_2d(x, z) * 34.0
@@ -492,36 +388,31 @@ func _add_woods() -> void:
 			return
 		if absf(x - land.road_x(z)) < 5.5 * place.road_spread or not is_clear(x, z):
 			return
-		var is_pine := _rng.randf() < 0.22 and not alone
-		var kind: ArrayMesh = pine if is_pine else oaks[_rng.randi() % oaks.size()]
-		var size := _rng.randf_range(0.8, 1.3) * (1.15 if alone else 1.0)
-		_queue_tree(groups, kind, x, z, size, is_pine, 80.0, 0.15)
+		var kind := woods.pick(stands.get_noise_2d(x, z), 0.0 if alone else 0.22)
+		# A wood holds young trees as well as old ones.
+		var size := _rng.randf_range(0.85, 1.05) if alone else _rng.randf_range(0.62, 1.05)
+		if not alone and _rng.randf() < 0.16:
+			size *= 0.55
+		woods.add(kind, x, z, size)
 		if away < WALK_RADIUS + 6.0:
 			_add_solid(trunk, Transform3D(Basis.IDENTITY, land.on_ground(x, z) + Vector3.UP * 2.0), trunks)
 	)
-	_scatter(11.5, FAR_TREES_END, func(x: float, z: float, away: float) -> void:
+	# Young trees fill the gaps you see between the others on a steep slope.
+	_scatter(7.6, NEAR_TREES_END, func(x: float, z: float, _away: float) -> void:
+		if _on_ridge(x, z) and is_clear(x, z):
+			woods.add(woods.pick(stands.get_noise_2d(x, z), 0.15), x, z, _rng.randf_range(0.36, 0.58))
+	)
+	_scatter(10.5, FAR_TREES_END, func(x: float, z: float, away: float) -> void:
 		if away < NEAR_TREES_END or absf(x - land.road_x(z)) < 6.0 or not is_clear(x, z):
 			return
-		var is_pine := _rng.randf() < 0.25
-		var kind := far_pine if is_pine else far_oak
-		_queue_tree(groups, kind, x, z, _rng.randf_range(1.0, 1.6), is_pine, 220.0, 1.2)
+		woods.add(woods.pick(stands.get_noise_2d(x, z), 0.25), x, z, _rng.randf_range(0.8, 1.25), true)
 	)
-	for key: Array in groups:
-		_plant(key[0], groups[key])
+	woods.plant()
 
 
-## Three shapes of broad-leaved tree.
+## Three broad-leaved trees, for those that stand alone.
 static func oak_kinds() -> Array[ArrayMesh]:
-	var material := _tree_material()
-	return [_oak(material, 1), _oak(material, 2), _oak(material, 3)]
-
-
-static func _tree_material(trait_name := "") -> ShaderMaterial:
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://shaders/tree.gdshader")
-	if trait_name != "":
-		material.set_shader_parameter(trait_name, true)
-	return material
+	return [Woods.whole(0), Woods.whole(1), Woods.whole(2)]
 
 
 ## Calls [param plant] with one random spot in each square of a grid.
@@ -536,121 +427,6 @@ func _scatter(spacing: float, radius: float, plant: Callable) -> void:
 				plant.call(x, z, away)
 
 
-## Trees are grouped by area so the ones behind you are never drawn.
-func _queue_tree(
-	groups: Dictionary, kind: ArrayMesh, x: float, z: float, size: float, is_pine: bool,
-	area: float, sink: float
-) -> void:
-	var colors := PINE_NEEDLES if is_pine else OAK_LEAVES
-	var leaves := colors[_rng.randi() % colors.size()].lerp(
-		colors[_rng.randi() % colors.size()], _rng.randf()
-	)
-	leaves.a = _rng.randf()
-	var turned := Basis(Vector3.UP, _rng.randf() * TAU).scaled(
-		Vector3(size, size * _rng.randf_range(0.9, 1.15), size)
-	)
-	var stand := Transform3D(turned, land.on_ground(x, z) + Vector3.DOWN * sink)
-	var key := [kind, floori(x / area), floori(z / area)]
-	if not groups.has(key):
-		groups[key] = []
-	groups[key].append([stand, leaves])
-
-
-func _plant(kind: ArrayMesh, trees: Array) -> void:
-	# Placed at the middle of its trees, so its bounds and sorting are sensible.
-	var middle: Vector3 = trees[0][0].origin
-	var group := MultiMesh.new()
-	group.transform_format = MultiMesh.TRANSFORM_3D
-	group.use_custom_data = true
-	group.mesh = kind
-	group.instance_count = trees.size()
-	for i in trees.size():
-		var stand: Transform3D = trees[i][0]
-		stand.origin -= middle
-		group.set_instance_transform(i, stand)
-		group.set_instance_custom_data(i, trees[i][1])
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = group
-	node.position = middle
-	add_child(node)
-
-
-static func _oak(material: Material, variant: int) -> ArrayMesh:
-	var shape_rng := RandomNumberGenerator.new()
-	shape_rng.seed = variant * 77
-	var kit := MeshKit.new()
-	var bark := Color(0.33, 0.26, 0.20, 0.0)
-	kit.add(_cone(0.34, 0.20, 4.4, 7), Transform3D(Basis.IDENTITY, Vector3(0, 2.0, 0)), bark)
-	for i in 3:
-		var angle := i * TAU / 3.0 + shape_rng.randf()
-		var lean := Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, 0.75)
-		kit.add(_cone(0.13, 0.06, 2.6, 5), Transform3D(lean, Vector3(0, 3.7, 0) + lean.y * 1.2), bark)
-	var ball := _ball(8, 5)
-	for i in 6:
-		var angle := i * TAU / 5.0 + shape_rng.randf_range(-0.3, 0.3)
-		var out := 0.0 if i == 5 else shape_rng.randf_range(1.2, 1.9)
-		var high := 7.4 if i == 5 else shape_rng.randf_range(4.9, 6.4)
-		var size := shape_rng.randf_range(1.5, 2.1)
-		var at := Vector3(cos(angle) * out, high, sin(angle) * out)
-		var shade := remap(high, 4.8, 7.4, 0.78, 1.12)
-		kit.add(
-			ball,
-			Transform3D(Basis(Vector3.UP, angle).scaled(Vector3(size, size * 0.8, size)), at),
-			Color(shade, shade, shade, 1.0),
-			0.11
-		)
-	# Twigs, hidden by the leaves until they fall.
-	for i in 11:
-		var turn := i * 2.4 + shape_rng.randf_range(-0.3, 0.3)
-		var lean := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, shape_rng.randf_range(0.25, 0.95))
-		var from := Vector3(0, 3.9 + 0.09 * i, 0) + lean.y * (0.5 if i > 5 else 1.7)
-		var long := shape_rng.randf_range(2.0, 3.1)
-		kit.add(_cone(0.055, 0.012, long, 3), Transform3D(lean, from + lean.y * long * 0.45), bark)
-	return kit.build(material)
-
-
-func _far_oak(material: Material) -> ArrayMesh:
-	var kit := MeshKit.new()
-	kit.add(
-		_ball(6, 3),
-		Transform3D(Basis.from_scale(Vector3(3.3, 3.4, 3.3)), Vector3(0, 5.2, 0)),
-		Color.WHITE,
-		0.13
-	)
-	return kit.build(material)
-
-
-func _pine(material: Material, tiers: int) -> ArrayMesh:
-	var kit := MeshKit.new()
-	kit.add(
-		_cone(0.26, 0.12, 4.0, 6),
-		Transform3D(Basis.IDENTITY, Vector3(0, 1.8, 0)),
-		Color(0.30, 0.22, 0.17, 0.0)
-	)
-	for i in tiers:
-		var t := float(i) / tiers
-		var tall := 9.5 / tiers + 1.1
-		var wide := lerpf(2.3, 0.7, t)
-		var shade := lerpf(0.8, 1.15, t)
-		kit.add(
-			_cone(wide, 0.0, tall, 7),
-			Transform3D(Basis(Vector3.UP, i * 1.1), Vector3(0, 2.0 + 9.5 * t + tall * 0.5, 0)),
-			Color(shade, shade, shade, 1.0),
-			0.07
-		)
-	return kit.build(material)
-
-
-static func _cone(bottom: float, top: float, tall: float, sides: int) -> CylinderMesh:
-	var shape := CylinderMesh.new()
-	shape.bottom_radius = bottom
-	shape.top_radius = top
-	shape.height = tall
-	shape.radial_segments = sides
-	shape.rings = 0
-	return shape
-
-
 static func _ball(sides: int, rings: int) -> SphereMesh:
 	var shape := SphereMesh.new()
 	shape.radius = 1.0
@@ -662,9 +438,10 @@ static func _ball(sides: int, rings: int) -> SphereMesh:
 
 func _add_rocks() -> void:
 	var kit := MeshKit.new()
+	kit.surface = MeshKit.ROCK
 	kit.add(
-		_ball(7, 4), Transform3D(Basis.from_scale(Vector3(1.0, 0.7, 0.85)), Vector3.ZERO),
-		Color(0.47, 0.46, 0.43), 0.14
+		_ball(14, 9), Transform3D(Basis.from_scale(Vector3(1.0, 0.7, 0.85)), Vector3.ZERO),
+		MeshKit.snowy(Color(0.47, 0.46, 0.43)), 0.075
 	)
 	var mesh := kit.build(MeshKit.painted())
 	var shape := mesh.create_convex_shape()
@@ -743,6 +520,9 @@ func _land_material(shader: Shader) -> ShaderMaterial:
 	material.set_shader_parameter("bare", place.bare)
 	material.set_shader_parameter("ridge_start", place.ridge_start if place.near_ridge > 0.0 else 0.0)
 	material.set_shader_parameter("bench", Land.BENCH)
+	if shader == preload("res://shaders/ground.gdshader"):
+		material.set_shader_parameter("colors", preload("res://art/textures/ground_color.jpg"))
+		material.set_shader_parameter("details", preload("res://art/textures/ground_detail.jpg"))
 	return material
 
 

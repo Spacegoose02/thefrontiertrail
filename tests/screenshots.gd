@@ -21,6 +21,7 @@ func _ready() -> void:
 	SaveGame.forget()
 	_main = load("res://scenes/main.tscn").instantiate()
 	add_child(_main)
+	get_viewport().disable_3d = true
 	_main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_player = _main.get_node("Player")
 	_menu = _main.get_node("PauseMenu")
@@ -139,7 +140,7 @@ func _clifton_forge() -> void:
 	await _from(70.0, 50.0, 0.1, "19-river-path")
 	await _from(12.0, 2.0, 0.55, "11-furnace")
 	await _from(-4.0, 4.0, -0.75, "12-forge")
-	await _from(-10.0, 3.0, -1.35, "13-rainbow-rock")
+	await _from(-10.0, 3.0, -1.35, "13-rock-in-the-gorge")
 	_main.use("hammerman")
 	await _shoot("14-hammerman")
 
@@ -397,8 +398,17 @@ func _from(z: float, aside: float, yaw: float, title: String) -> void:
 
 
 func _shoot(title: String) -> void:
-	for i in 3:
+	# Drawing the land is slow without a graphics card, so it is only drawn here,
+	# and at full size only once everything has settled.
+	var view := get_viewport()
+	var sharpness := view.scaling_3d_scale
+	view.scaling_3d_scale = 0.25
+	view.disable_3d = false
+	for i in 2:
 		await RenderingServer.frame_post_draw
+	view.scaling_3d_scale = sharpness
+	await RenderingServer.frame_post_draw
+	view.disable_3d = true
 	var picture := get_viewport().get_texture().get_image()
 	picture.save_png("%s/%s.png" % [FOLDER, title])
 	picture.resize(800, 500, Image.INTERPOLATE_LANCZOS)

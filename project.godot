@@ -98,6 +98,7 @@ common/physics_interpolation=true
 
 anti_aliasing/quality/msaa_3d=1
 lights_and_shadows/directional_shadow/size=2048
+textures/default_filters/anisotropic_filtering_level=3
 
 [shader_globals]
 
@@ -124,4 +125,12 @@ season_dead={
 season_snow={
 "type": "float",
 "value": 0.0
+}
+season_wet={
+"type": "float",
+"value": 0.0
+}
+season_wind={
+"type": "vec2",
+"value": Vector2(0.9, 0.35)
 }

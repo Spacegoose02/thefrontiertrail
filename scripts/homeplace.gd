@@ -15,7 +15,7 @@ const GROWTH := 2.6
 const BARN := Vector2(8.0, 7.0)
 const TREES := 24
 const ROCKS := 14
-const SOIL := Color(0.25, 0.165, 0.105)
+const SOIL := Color(0.235, 0.178, 0.130)
 
 var home: Homestead
 var wagon_at := Vector3.ZERO
@@ -229,7 +229,7 @@ func _tree(kind: ArrayMesh, i: int) -> Node3D:
 	one.instance_count = 1
 	var size := luck.randf_range(0.72, 0.95)
 	one.set_instance_transform(0, Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3.ONE * size), Vector3.ZERO))
-	var leaves: Color = World.OAK_LEAVES[luck.randi() % World.OAK_LEAVES.size()]
+	var leaves: Color = Woods.FALL[0][luck.randi() % Woods.FALL[0].size()]
 	leaves.a = luck.randf()
 	one.set_instance_custom_data(0, leaves)
 	var node := MultiMeshInstance3D.new()
@@ -346,10 +346,10 @@ func _draw_cabin() -> void:
 		for i in 5:
 			for back: float in [-1.0, 1.0]:
 				var x := (i - 2) * CABIN.x * 0.245
-				kit.box(Vector3(0.7, 1.4, 0.5), Vector3(x, -0.45, back * CABIN.y * 0.5), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
+				kit.box(Vector3(0.7, 1.4 - 0.01 * (i % 3), 0.5 + 0.03 * (i % 3)), Vector3(x, -0.45, back * CABIN.y * 0.5), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
 		for x: float in [-1.0, 1.0]:
 			for i in 3:
-				kit.box(Vector3(0.5, 1.4, 0.7), Vector3(x * CABIN.x * 0.5, -0.45, (i - 1) * 1.9), MeshKit.snowy(Builder.STONE.darkened(0.06)))
+				kit.box(Vector3(0.52, 1.37, 0.7), Vector3(x * CABIN.x * 0.5, -0.45, (i - 1) * 1.9), MeshKit.snowy(Builder.STONE.darkened(0.06)))
 	var rows: int = [0, 0, 2, 5, 8, 8][stage]
 	for i in rows:
 		var y := 0.43 + i * 0.36
@@ -395,9 +395,9 @@ func _draw_growth() -> void:
 	if what == "room":
 		for i in 4:
 			for back: float in [-1.0, 1.0]:
-				kit.box(Vector3(0.7, 1.4, 0.5), Vector3(end - 0.3 - i * 0.66, -0.45, back * front), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
+				kit.box(Vector3(0.7, 1.4 - 0.01 * (i % 3), 0.5 + 0.03 * (i % 3)), Vector3(end - 0.3 - i * 0.66, -0.45, back * front), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
 		for i in 6:
-			kit.box(Vector3(0.5, 1.4, 0.75), Vector3(left, -0.45, (i - 2.5) * 0.95), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
+			kit.box(Vector3(0.52 + 0.03 * (i % 3), 1.38 - 0.01 * (i % 3), 0.75), Vector3(left, -0.45, (i - 2.5) * 0.95), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
 		for i in (8 if stage > 1 else 0):
 			var tone := MeshKit.snowy(Builder.LOG.lightened(0.05 * (i % 3) + 0.06))
 			var stick := 0.35 if i % 2 == 0 else 0.1
@@ -417,8 +417,8 @@ func _draw_frame(kit: MeshKit, stage: int, left: float, right: float, back: floa
 	for i in 12:
 		kit.box(Vector3(wide / 12.0 - 0.04, 1.5, 0.5), Vector3(left + (i + 0.5) * wide / 12.0, -0.5, back), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
 	for i in 4:
-		kit.box(Vector3(0.5, 1.5, 0.62), Vector3(left, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
-		kit.box(Vector3(0.5, 1.5, 0.62), Vector3(right, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 2))))
+		kit.box(Vector3(0.52, 1.48, 0.62), Vector3(left, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
+		kit.box(Vector3(0.52, 1.48, 0.62), Vector3(right, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 2))))
 	if stage < 2:
 		return
 	var pine := Color(0.66, 0.52, 0.34)
@@ -507,7 +507,8 @@ func _draw_yard() -> void:
 	_draw_water(kit)
 	for i in home.journey.lost.size():
 		var grave := _at(-3.0 + i * 1.6, 15.5)
-		kit.ball(Vector3(0.45, 0.22, 0.95), grave, SOIL.lightened(0.08), turned)
+		kit.of(MeshKit.EARTH).ball(Vector3(0.45, 0.22, 0.95), grave, SOIL.lightened(0.08), turned)
+		kit.of(MeshKit.GUESS)
 		kit.box(Vector3(0.09, 1.1, 0.09), grave + turned * Vector3(0, 0.5, -0.9), Builder.BOARD, turned)
 		kit.box(Vector3(0.55, 0.09, 0.07), grave + turned * Vector3(0, 0.75, -0.9), Builder.BOARD, turned)
 	_changing.add_child(kit.node(MeshKit.weathered()))
@@ -520,7 +521,7 @@ func _draw_water(kit: MeshKit) -> void:
 	var dug := home.is_fixed("well")
 	for i in 9:
 		var angle := i * TAU / 9.0
-		var high := 0.75 if dug else 0.2
+		var high := (0.75 if dug else 0.2) + 0.012 * (i % 3)
 		kit.box(Vector3(0.62, high, 0.3), at + Vector3(cos(angle) * 0.85, high * 0.5 - 0.05, sin(angle) * 0.85),
 			MeshKit.snowy(Builder.STONE.darkened(0.06 * (i % 3))), Basis(Vector3.UP, PI / 2.0 - angle))
 	kit.cone(0.75, 0.75, 0.04, 10, at + Vector3.UP * (0.3 if dug else 0.06), Color(0.15, 0.24, 0.27))
@@ -534,7 +535,7 @@ func _draw_water(kit: MeshKit) -> void:
 		_offer(_field(-1.3, 1.0), "Dig a ditch against floods", "ditch", 0, 2.4)
 	elif home.is_fixed("ditch"):
 		for i in 9:
-			kit.box(Vector3(0.7, 0.12, 1.6), _field(-0.9 + i * 0.95, 1.16), SOIL.darkened(0.25), Basis(Vector3.UP, _land.heading(_field_z)))
+			kit.of(MeshKit.EARTH).box(Vector3(0.7, 0.12, 1.6), _field(-0.9 + i * 0.95, 1.16), SOIL.darkened(0.25), Basis(Vector3.UP, _land.heading(_field_z)))
 
 
 ## The campfire everyone lives around until there is a hearth.
@@ -606,8 +607,8 @@ func _draw_field() -> void:
 				var at := _field(i + (ridge + 0.5) / 3.0, (part + 0.5) / 11.0)
 				var next := _field(i + (ridge + 0.5) / 3.0, (part + 1.5) / 11.0)
 				var facing := Basis.looking_at(next - at, Vector3.UP)
-				soil.box(Vector3(0.62, 0.22, 1.12), at, MeshKit.snowy(tone.darkened(0.07 * ((part * 5 + ridge) % 3))), facing)
-				soil.box(Vector3(0.28, 0.14, 1.12), at + Vector3.UP * 0.12, MeshKit.snowy(tone.lightened(0.05)), facing)
+				soil.of(MeshKit.EARTH).ball(Vector3(0.42, 0.21, 1.15), at - Vector3.UP * 0.01, MeshKit.snowy(tone.darkened(0.07 * ((part * 5 + ridge) % 3))), facing, 0.05)
+				soil.of(MeshKit.GUESS)
 				if stubble:
 					soil.cone(0.025, 0.02, 0.3, 5, at + Vector3.UP * 0.28, Color(0.68, 0.57, 0.34))
 		if stubble:
@@ -651,20 +652,19 @@ func _draw_field() -> void:
 			weeds.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3.ONE * luck.randf_range(0.6, 1.3)), at))
 	if any:
 		_changing.add_child(soil.node(MeshKit.weathered()))
-	_crowd(_corn(false), plants)
-	_crowd(_corn(true), ripe)
-	_crowd(_wheat(Color(0.36, 0.52, 0.20)), wheat)
-	_crowd(_wheat(Color(0.83, 0.67, 0.33)), wheat_ripe)
-	_crowd(_vine(), vines)
+	_crowd(Crops.corn(false), plants)
+	_crowd(Crops.corn(true), ripe)
+	_crowd(Crops.wheat(false), wheat)
+	_crowd(Crops.wheat(true), wheat_ripe)
+	_crowd(Crops.vine(), vines)
 	var pumpkin := MeshKit.new()
-	pumpkin.ball(Vector3(0.24, 0.17, 0.24), Vector3(0.22, 0.14, 0.1), Color(0.86, 0.44, 0.12), Basis.IDENTITY, 0.02)
+	# Ribbed all round, and dimpled at the stem.
+	for rib in 9:
+		var out := Basis(Vector3.UP, TAU * rib / 9.0)
+		pumpkin.ball(Vector3(0.10, 0.155, 0.135), Vector3(0.22, 0.15, 0.1) + out.z * 0.10, Color(0.74, 0.36, 0.10).darkened(0.05 * (rib % 2)), out, 0.004)
 	pumpkin.cone(0.03, 0.02, 0.1, 5, Vector3(0.22, 0.34, 0.1), Color(0.40, 0.42, 0.20))
 	_crowd(pumpkin.build(MeshKit.painted()), pumpkins)
-	var tuft := MeshKit.new()
-	for i in 5:
-		var lean := Basis(Vector3.UP, i * 1.26) * Basis(Vector3.RIGHT, 0.5)
-		tuft.cone(0.035, 0.0, 0.42, 3, lean.y * 0.2 + Vector3.UP * 0.1, Color(0.32, 0.45, 0.16).darkened(0.08 * (i % 3)), lean)
-	_crowd(tuft.build(MeshKit.painted()), weeds)
+	_crowd(Crops.bush(Crops.SPRIG_FINE, Color(0.36, 0.44, 0.19), 4), weeds)
 	var litter := MeshKit.new()
 	for i in 9:
 		litter.box(Vector3(0.016, 0.014, 0.42), Vector3(cos(i * 2.4) * 0.12, 0.01 * i, sin(i * 2.4) * 0.12), Color(0.80, 0.68, 0.40).darkened(0.07 * (i % 4)),
@@ -686,50 +686,6 @@ func _crowd(mesh: Mesh, stands: Array[Transform3D]) -> void:
 	_changing.add_child(node)
 
 
-## A tuft of wheat, a meter tall.
-static func _wheat(tone: Color) -> ArrayMesh:
-	var kit := MeshKit.new()
-	for i in 5:
-		var lean := Basis(Vector3.UP, i * 1.26) * Basis(Vector3.RIGHT, 0.10 + 0.04 * (i % 3))
-		var foot := Vector3(cos(i * 1.26), 0, sin(i * 1.26)) * 0.07
-		kit.cone(0.014, 0.008, 0.9, 3, foot + lean.y * 0.45, tone.darkened(0.12), lean)
-		kit.cone(0.024, 0.012, 0.17, 4, foot + lean.y * 0.95, tone.lightened(0.06 * (i % 2)), lean)
-	return kit.build(MeshKit.painted())
-
-
-static func _vine() -> ArrayMesh:
-	var kit := MeshKit.new()
-	for i in 6:
-		var turn := i * 1.05
-		kit.ball(Vector3(0.19, 0.025, 0.17), Vector3(cos(turn) * 0.32, 0.14 + 0.05 * (i % 3), sin(turn) * 0.32),
-			Color(0.27, 0.43, 0.16).lightened(0.05 * (i % 3)), Basis(Vector3.UP, turn) * Basis(Vector3.BACK, 0.25), 0.02)
-	return kit.build(MeshKit.painted())
-
-
-## One corn plant, two meters tall and a little more.
-static func _corn(ripe: bool) -> ArrayMesh:
-	var kit := MeshKit.new()
-	var green := Color(0.72, 0.60, 0.33) if ripe else Color(0.30, 0.48, 0.17)
-	kit.cone(0.032, 0.014, 2.1, 5, Vector3(0, 1.05, 0), green.darkened(0.1))
-	for i in 8:
-		var turn := i * 2.5
-		var y := 0.3 + i * 0.21
-		var out := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, 0.7 if not ripe else 0.95)
-		var rise := out.y * 0.42
-		var tone := green.lightened(0.05 * (i % 3))
-		kit.box(Vector3(0.085, 0.85, 0.008), Vector3(0, y, 0) + rise, tone, out)
-		var droop := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, 1.9 if not ripe else 2.5)
-		kit.box(Vector3(0.06, 0.45, 0.008), Vector3(0, y, 0) + out.y * 0.84 + droop.y * 0.2, tone.lightened(0.05), droop)
-	for i in 5:
-		var lean := Basis(Vector3.UP, i * 1.26) * Basis(Vector3.RIGHT, 0.4)
-		kit.cone(0.012, 0.004, 0.36, 3, Vector3(0, 2.05, 0) + lean.y * 0.18, Color(0.78, 0.66, 0.36), lean)
-	for side: float in [-1.0, 1.0]:
-		var lean := Basis(Vector3.BACK, side * 0.45)
-		kit.cone(0.05, 0.02, 0.3, 6, Vector3(-side * 0.07, 1.05 + 0.12 * side, 0) + lean.y * 0.1,
-			Color(0.86, 0.68, 0.28) if ripe else Color(0.45, 0.58, 0.24), lean)
-	return kit.build(MeshKit.painted())
-
-
 func _draw_garden() -> void:
 	var middle := _at(-11.5, 4.0)
 	var job := home.garden_job()
@@ -741,17 +697,22 @@ func _draw_garden() -> void:
 	var kit := MeshKit.new()
 	_world.mow(middle, Vector2(4.6, 4.2), _land.heading(_z))
 	var grown := clampf(home.garden / 9.0, 0.12, 1.0)
+	var rows: Array[Array] = []
 	for row in 4:
+		var stands: Array[Transform3D] = []
+		rows.append(stands)
 		for i in 7:
 			var at := _at(-13.2 + row * 1.1, 2.3 + i * 0.58)
-			kit.box(Vector3(0.62, 0.2, 0.62), at, SOIL.darkened(0.05 * ((i + row) % 3)), Basis(Vector3.UP, _land.heading(_z)))
+			kit.of(MeshKit.EARTH).ball(Vector3(0.46, 0.15, 0.46), at, SOIL.darkened(0.05 * ((i + row) % 3)), Basis(Vector3.UP, _land.heading(_z)), 0.05)
+			kit.of(MeshKit.GUESS)
 			if row == 3:
 				kit.box(Vector3(0.04, 1.5, 0.04), at + Vector3.UP * 0.7, Builder.BOARD)
-				for leaf in int(6.0 * grown):
-					kit.ball(Vector3(0.13, 0.12, 0.13), at + Vector3(sin(leaf * 2.0) * 0.1, 0.25 + leaf * 0.22, cos(leaf * 2.0) * 0.1), Color(0.28, 0.45, 0.17), Basis.IDENTITY, 0.02)
-			else:
-				var tone: Color = [Color(0.42, 0.56, 0.36), Color(0.26, 0.42, 0.16), Color(0.36, 0.50, 0.20)][row]
-				kit.ball(Vector3(0.27, 0.2, 0.27) * grown, at + Vector3.UP * (0.1 + 0.12 * grown), tone, Basis(Vector3.UP, i), 0.03)
+			var size := Vector3(1.0, grown, 1.0) if row == 3 else Vector3.ONE * lerpf(0.35, 1.0, grown)
+			stands.append(Transform3D(Basis(Vector3.UP, i * 2.1 + row).scaled(size), at + Vector3.UP * 0.09))
+	_crowd(Crops.cabbage(), rows[0])
+	_crowd(Crops.bush(Crops.SPRIG_BROAD, Color(0.26, 0.38, 0.17)), rows[1])
+	_crowd(Crops.bush(Crops.SPRIG_FINE, Color(0.33, 0.45, 0.19)), rows[2])
+	_crowd(Crops.climber(), rows[3])
 	_changing.add_child(kit.node())
 
 
@@ -886,9 +847,11 @@ func _draw_keeping() -> void:
 		if stage == 1:
 			kit.box(Vector3(2.4, 0.1, 1.8), mound + Vector3.UP * 0.04, Color(0.10, 0.07, 0.05), turned)
 			for i in 9:
-				kit.ball(Vector3(0.7, 0.42, 0.6), mound + turned * Vector3(-front * 1.5 + 0.3 * (i % 3 - 1), 0.12, (i - 4) * 0.36), SOIL.lightened(0.05 * (i % 3)), Basis(Vector3.UP, i), 0.06)
+				kit.of(MeshKit.EARTH).ball(Vector3(0.7, 0.42, 0.6), mound + turned * Vector3(-front * 1.5 + 0.3 * (i % 3 - 1), 0.12, (i - 4) * 0.36), SOIL.lightened(0.05 * (i % 3)), Basis(Vector3.UP, i), 0.06)
+			kit.of(MeshKit.GUESS)
 		else:
-			kit.ball(Vector3(2.3, 1.45, 2.0), mound + turned * Vector3(-front * 0.4, -0.05, 0), MeshKit.snowy(Color(0.34, 0.36, 0.20)), turned, 0.1)
+			kit.of(MeshKit.EARTH).ball(Vector3(2.3, 1.45, 2.0), mound + turned * Vector3(-front * 0.4, -0.05, 0), MeshKit.snowy(Color(0.34, 0.36, 0.20)), turned, 0.1)
+			kit.of(MeshKit.GUESS)
 			for z: float in [-0.75, 0.75]:
 				for i in 5:
 					kit.box(Vector3(0.7, 0.3, 0.45), mound + turned * Vector3(front * 1.6, 0.1 + i * 0.3, z), MeshKit.snowy(Builder.STONE.darkened(0.06 * ((i + int(z > 0.0)) % 3))), turned)

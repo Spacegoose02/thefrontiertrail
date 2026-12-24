@@ -228,27 +228,47 @@ func _make_deer() -> void:
 	var big := 1.08 if buck else 0.95
 	scale = Vector3.ONE * big
 	var kit := MeshKit.new()
-	kit.limb([Vector3(0, 1.0, 0.60), Vector3(0, 1.02, 0.42), Vector3(0, 0.97, 0.0), Vector3(0, 0.96, -0.34), Vector3(0, 1.04, -0.56)] as Array[Vector3],
-		[0.13, 0.20, 0.215, 0.215, 0.14] as Array[float], coat, 12, 1.2)
-	kit.limb([Vector3(0, 0.80, 0.30), Vector3(0, 0.77, 0.0), Vector3(0, 0.79, -0.28)] as Array[Vector3], [0.08, 0.10, 0.08] as Array[float], pale, 9, 0.8)
+	kit.surface = MeshKit.SMOOTH
+	var hide := func(at: Vector3) -> Color:
+		# White below, with a darker stripe down the back.
+		var under := coat.lerp(pale, smoothstep(0.86, 0.78, at.y + absf(at.x) * 0.25) * 0.85)
+		return under.darkened(0.30 * smoothstep(1.13, 1.20, at.y))
+	kit.body([
+		Vector3(0, 1.05, 0.66), Vector3(0, 1.03, 0.58), Vector3(0, 1.01, 0.42), Vector3(0, 0.99, 0.20), Vector3(0, 0.96, -0.05),
+		Vector3(0, 0.95, -0.28), Vector3(0, 0.99, -0.46), Vector3(0, 1.03, -0.58),
+	] as Array[Vector3], [
+		Vector2(0.06, 0.08), Vector2(0.12, 0.15), Vector2(0.155, 0.195), Vector2(0.15, 0.19), Vector2(0.165, 0.21),
+		Vector2(0.155, 0.225), Vector2(0.13, 0.19), Vector2(0.08, 0.12),
+	] as Array[Vector2], coat, 16, hide)
 	_body.add_child(kit.node())
 	for i in 4:
 		var x := 0.10 if i % 2 == 0 else -0.10
 		var front := i < 2
 		var leg := MeshKit.new()
-		if front:
-			leg.limb([Vector3(0, 0.08, 0), Vector3(0, -0.20, 0.02), Vector3(0, -0.42, 0.0), Vector3(0, -0.80, 0.02)] as Array[Vector3], [0.085, 0.058, 0.032, 0.022] as Array[float], coat, 8)
-		else:
-			leg.limb([Vector3(0, 0.12, 0), Vector3(0, -0.14, -0.05), Vector3(0, -0.40, 0.10), Vector3(0, -0.82, 0.04)] as Array[Vector3], [0.125, 0.095, 0.036, 0.024] as Array[float], coat, 8)
-		leg.cone(0.032, 0.024, 0.07, 7, Vector3(0, -0.85 if front else -0.87, 0.01 if front else 0.03), dark)
+		leg.surface = MeshKit.SMOOTH
+		var points: Array[Vector3] = [Vector3(0, 0.08, 0.02), Vector3(0, -0.14, 0.01), Vector3(0, -0.36, 0.0), Vector3(0, -0.42, 0.0), Vector3(0, -0.72, 0.015), Vector3(0, -0.77, 0.0), Vector3(0, -0.83, -0.015)]
+		var sizes: Array[Vector2] = [Vector2(0.055, 0.105), Vector2(0.045, 0.065), Vector2(0.027, 0.033), Vector2(0.027, 0.031), Vector2(0.017, 0.022), Vector2(0.021, 0.026), Vector2(0.018, 0.020)]
+		if not front:
+			points = [Vector3(0, 0.12, 0.0), Vector3(0, -0.10, -0.03), Vector3(0, -0.34, 0.09), Vector3(0, -0.42, 0.12), Vector3(0, -0.74, 0.06), Vector3(0, -0.79, 0.045), Vector3(0, -0.85, 0.03)]
+			sizes = [Vector2(0.070, 0.165), Vector2(0.065, 0.120), Vector2(0.030, 0.046), Vector2(0.026, 0.038), Vector2(0.019, 0.024), Vector2(0.022, 0.028), Vector2(0.019, 0.021)]
+		leg.body(points, sizes, coat, 10, func(at: Vector3) -> Color: return coat.lerp(coat.lightened(0.12), smoothstep(-0.3, -0.6, at.y)))
+		for toe: float in [-1.0, 1.0]:
+			leg.ball(Vector3(0.012, 0.030, 0.028), Vector3(toe * 0.011, points[-1].y - 0.025, points[-1].z - 0.008), dark)
 		_legs.append(_hinge(Vector3(x, 0.89 if front else 0.91, -0.38 if front else 0.42), leg))
 	var neck := MeshKit.new()
-	neck.limb([Vector3(0, -0.06, 0.08), Vector3(0, 0.18, -0.10), Vector3(0, 0.44, -0.20)] as Array[Vector3], [0.14, 0.095, 0.068] as Array[float], coat, 10)
-	neck.limb([Vector3(0, 0.47, -0.16), Vector3(0, 0.47, -0.27), Vector3(0, 0.42, -0.40), Vector3(0, 0.39, -0.50)] as Array[Vector3], [0.066, 0.075, 0.045, 0.032] as Array[float], coat.lightened(0.03), 10)
-	neck.ball(Vector3(0.024, 0.020, 0.018), Vector3(0, 0.395, -0.53), dark)
-	neck.limb([Vector3(0, 0.35, -0.24), Vector3(0, 0.36, -0.45)] as Array[Vector3], [0.032, 0.026] as Array[float], pale, 7)
+	neck.surface = MeshKit.SMOOTH
+	neck.body([Vector3(0, -0.10, 0.10), Vector3(0, 0.08, -0.04), Vector3(0, 0.26, -0.13), Vector3(0, 0.43, -0.19)] as Array[Vector3],
+		[Vector2(0.10, 0.17), Vector2(0.075, 0.125), Vector2(0.058, 0.088), Vector2(0.05, 0.066)] as Array[Vector2], coat, 14)
+	neck.body([
+		Vector3(0, 0.48, -0.15), Vector3(0, 0.485, -0.23), Vector3(0, 0.455, -0.33), Vector3(0, 0.425, -0.43), Vector3(0, 0.405, -0.50), Vector3(0, 0.40, -0.525),
+	] as Array[Vector3], [
+		Vector2(0.050, 0.052), Vector2(0.066, 0.075), Vector2(0.050, 0.060), Vector2(0.032, 0.040), Vector2(0.028, 0.032), Vector2(0.020, 0.022),
+	] as Array[Vector2], coat, 14, func(at: Vector3) -> Color:
+		var color := coat.lerp(pale, smoothstep(0.435, 0.40, at.y + (at.z + 0.45) * 0.25) * 0.8)
+		return color.lerp(dark, smoothstep(-0.505, -0.525, at.z)))
 	for side: float in [-1.0, 1.0]:
-		neck.ball(Vector3(0.013, 0.016, 0.018), Vector3(side * 0.062, 0.49, -0.30), dark)
+		neck.of(MeshKit.SMOOTH, 0.9).ball(Vector3(0.010, 0.015, 0.017), Vector3(side * 0.057, 0.492, -0.285), Color(0.03, 0.02, 0.015))
+		neck.of(MeshKit.SMOOTH)
 		var ear := Basis(Vector3.BACK, -side * 1.0) * Basis(Vector3.RIGHT, 0.25)
 		neck.ball(Vector3(0.036, 0.095, 0.014), Vector3(side * 0.12, 0.57, -0.17), coat.darkened(0.1), ear)
 		if buck:
@@ -269,9 +289,10 @@ func _make_deer() -> void:
 
 
 func _make_turkey() -> void:
-	var bronze := Color(0.20, 0.14, 0.10)
+	var bronze := Color(0.13, 0.095, 0.07)
 	var kit := MeshKit.new()
-	kit.limb([Vector3(0, 0.46, 0.24), Vector3(0, 0.44, 0.10), Vector3(0, 0.44, -0.10), Vector3(0, 0.50, -0.22)] as Array[Vector3], [0.08, 0.165, 0.17, 0.09] as Array[float], bronze, 11)
+	kit.of(MeshKit.STRAW, 0.25)
+	kit.limb([Vector3(0, 0.46, 0.24), Vector3(0, 0.44, 0.10), Vector3(0, 0.44, -0.10), Vector3(0, 0.50, -0.22)] as Array[Vector3], [0.08, 0.165, 0.17, 0.09] as Array[float], bronze, 18)
 	for i in 7:
 		var lean := Basis(Vector3.UP, (i - 3) * 0.09) * Basis(Vector3.RIGHT, 1.85)
 		kit.box(Vector3(0.055, 0.42, 0.01), Vector3((i - 3) * 0.018, 0.43, 0.26) + lean.y * 0.18, Color(0.30, 0.19, 0.12).lightened(0.05 * (i % 2)), lean)
@@ -284,7 +305,7 @@ func _make_turkey() -> void:
 		leg.box(Vector3(0.07, 0.012, 0.11), Vector3(0, -0.325, -0.03), Color(0.45, 0.27, 0.25))
 		_legs.append(_hinge(Vector3(side * 0.07, 0.34, 0.0), leg))
 	var neck := MeshKit.new()
-	neck.limb([Vector3(0, -0.03, 0.04), Vector3(0, 0.14, -0.03), Vector3(0, 0.29, -0.03)] as Array[Vector3], [0.065, 0.030, 0.022] as Array[float], Color(0.42, 0.22, 0.20), 8)
+	neck.limb([Vector3(0, -0.03, 0.04), Vector3(0, 0.14, -0.03), Vector3(0, 0.29, -0.03)] as Array[Vector3], [0.065, 0.030, 0.022] as Array[float], Color(0.36, 0.22, 0.21), 12)
 	neck.ball(Vector3(0.026, 0.030, 0.038), Vector3(0, 0.32, -0.045), Color(0.46, 0.42, 0.50))
 	neck.cone(0.010, 0.003, 0.045, 5, Vector3(0, 0.312, -0.095), Color(0.62, 0.52, 0.36), Basis(Vector3.RIGHT, -PI / 2.0))
 	neck.ball(Vector3(0.012, 0.034, 0.012), Vector3(0, 0.27, -0.072), Color(0.62, 0.14, 0.12))
@@ -296,7 +317,8 @@ func _make_turkey() -> void:
 func _make_rabbit() -> void:
 	var fur := Color(0.44, 0.36, 0.28)
 	var kit := MeshKit.new()
-	kit.limb([Vector3(0, 0.11, 0.13), Vector3(0, 0.13, 0.05), Vector3(0, 0.12, -0.06), Vector3(0, 0.12, -0.12)] as Array[Vector3], [0.06, 0.082, 0.066, 0.045] as Array[float], fur, 10)
+	kit.surface = MeshKit.SMOOTH
+	kit.limb([Vector3(0, 0.11, 0.13), Vector3(0, 0.13, 0.05), Vector3(0, 0.12, -0.06), Vector3(0, 0.12, -0.12)] as Array[Vector3], [0.06, 0.082, 0.066, 0.045] as Array[float], fur, 16)
 	kit.ball(Vector3(0.030, 0.030, 0.028), Vector3(0, 0.12, 0.19), Color(0.92, 0.90, 0.86))
 	_body.add_child(kit.node())
 	for i in 4:
@@ -305,9 +327,11 @@ func _make_rabbit() -> void:
 		leg.limb([Vector3.ZERO, Vector3(0, -0.05, 0.0), Vector3(0, -0.075, -0.035)] as Array[Vector3], [0.022 if front else 0.042, 0.016, 0.014] as Array[float], fur.darkened(0.06), 6)
 		_legs.append(_hinge(Vector3(0.04 if i % 2 == 0 else -0.04, 0.09, -0.08 if front else 0.09), leg))
 	var neck := MeshKit.new()
+	neck.surface = MeshKit.SMOOTH
 	neck.ball(Vector3(0.042, 0.044, 0.056), Vector3(0, 0.05, -0.05), fur)
 	for side: float in [-1.0, 1.0]:
-		neck.ball(Vector3(0.007, 0.008, 0.008), Vector3(side * 0.038, 0.06, -0.07), Color(0.08, 0.06, 0.05))
+		neck.of(MeshKit.SMOOTH, 0.9).ball(Vector3(0.007, 0.008, 0.008), Vector3(side * 0.038, 0.06, -0.07), Color(0.03, 0.02, 0.015))
+		neck.of(MeshKit.SMOOTH)
 		neck.ball(Vector3(0.015, 0.055, 0.010), Vector3(side * 0.022, 0.13, -0.02), fur.lightened(0.05), Basis(Vector3.BACK, -side * 0.18) * Basis(Vector3.RIGHT, 0.35))
 	_neck.position = Vector3(0, 0.13, -0.12)
 	_neck.add_child(neck.node())

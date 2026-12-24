@@ -51,7 +51,7 @@ func _init(where: Place) -> void:
 	_air.tonemap_exposure = 1.25
 	_air.adjustment_enabled = true
 	_air.adjustment_contrast = 1.10
-	_air.adjustment_saturation = 1.14
+	_air.adjustment_saturation = 1.05
 	_air.fog_enabled = true
 	_air.fog_aerial_perspective = 0.35
 	var holder := WorldEnvironment.new()

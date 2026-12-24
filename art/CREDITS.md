@@ -1,0 +1,36 @@
+# Where the pictures and shapes come from
+
+Everything here is free to use in this game, including if it is ever sold.
+
+| What | From | License |
+| --- | --- | --- |
+| Ground, wood, brick, stone, plaster, cloth and roofs in `textures/surfaces_*` and `textures/ground_*` | [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), by way of the npm package `aframe-enviropacks` | CC0, plus surfaces drawn by `tools/make_textures.py` |
+| Tree shapes in `trees/`, and `textures/leaves.png`, `bark_*` and `far_trees.png` | [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck | MIT, see below |
+| Clouds and ripples | Drawn by `tools/make_textures.py` | Part of this project |
+| Heads, hair, skin and eyes in `people/` | [MakeHuman](http://www.makehumancommunity.org) by Data Collection AB, Joel Palmius and Jonas Hauquier, by way of the npm package `ara3d-data`. The bun is by RehmanPolanski | CC0 |
+
+`tools/` holds the scripts that made these files, with how to run each one at its top.
+
+## EZ-Tree
+
+MIT License
+
+Copyright (c) 2024 Daniel Greenheck
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

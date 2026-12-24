@@ -31,9 +31,10 @@ func _ready() -> void:
 	var kit := MeshKit.new()
 	var walnut := Color(0.33, 0.20, 0.12)
 	var iron := Color(0.23, 0.23, 0.25)
-	kit.cone(0.013, 0.011, 1.02, 8, Vector3(0, 0.045, -0.50), iron, Basis(Vector3.RIGHT, -PI / 2.0))
-	kit.limb([Vector3(0, 0.022, -0.86), Vector3(0, 0.018, -0.4), Vector3(0, 0.008, 0.0), Vector3(0, -0.02, 0.10)] as Array[Vector3], [0.015, 0.018, 0.023, 0.022] as Array[float], walnut, 8)
-	kit.limb([Vector3(0, -0.02, 0.09), Vector3(0, -0.055, 0.22), Vector3(0, -0.085, 0.42)] as Array[Vector3], [0.021, 0.029, 0.045] as Array[float], walnut, 8, 1.35)
+	kit.of(MeshKit.SMOOTH, 0.55).cone(0.013, 0.011, 1.02, 12, Vector3(0, 0.045, -0.50), iron, Basis(Vector3.RIGHT, -PI / 2.0))
+	kit.of(MeshKit.WOOD, 0.3).limb([Vector3(0, 0.022, -0.86), Vector3(0, 0.018, -0.4), Vector3(0, 0.008, 0.0), Vector3(0, -0.02, 0.10)] as Array[Vector3], [0.015, 0.018, 0.023, 0.022] as Array[float], walnut, 8)
+	kit.limb([Vector3(0, -0.02, 0.09), Vector3(0, -0.055, 0.22), Vector3(0, -0.085, 0.42)] as Array[Vector3], [0.021, 0.029, 0.045] as Array[float], walnut, 14, 1.35)
+	kit.of(MeshKit.SMOOTH, 0.5)
 	kit.box(Vector3(0.008, 0.028, 0.10), Vector3(0.025, 0.018, 0.0), iron)
 	kit.box(Vector3(0.009, 0.034, 0.012), Vector3(0.030, 0.036, 0.035), iron.lightened(0.1), Basis(Vector3.RIGHT, -0.4))
 	kit.box(Vector3(0.006, 0.035, 0.008), Vector3(0, -0.045, 0.03), iron)
@@ -43,11 +44,12 @@ func _ready() -> void:
 	for side: float in [-1.0, 1.0]:
 		kit.box(Vector3(0.009, 0.014, 0.008), Vector3(side * 0.0085, 0.065, -0.22), iron)
 	kit.box(Vector3(0.026, 0.006, 0.008), Vector3(0, 0.0575, -0.22), iron)
+	kit.of(MeshKit.CLOTH)
 	var sleeve := Color(0.75, 0.70, 0.60)
-	kit.limb([Vector3(0.05, -0.27, 0.34), Vector3(0.035, -0.12, 0.17), Vector3(0.022, -0.05, 0.10)] as Array[Vector3], [0.055, 0.042, 0.034] as Array[float], sleeve, 9)
-	kit.ball(Vector3(0.034, 0.038, 0.045), Vector3(0.012, -0.032, 0.075), People.SKIN)
-	kit.limb([Vector3(-0.22, -0.30, 0.10), Vector3(-0.09, -0.12, -0.20), Vector3(-0.03, -0.04, -0.33)] as Array[Vector3], [0.055, 0.042, 0.032] as Array[float], sleeve, 9)
-	kit.ball(Vector3(0.040, 0.030, 0.050), Vector3(-0.004, -0.006, -0.36), People.SKIN)
+	kit.limb([Vector3(0.05, -0.27, 0.34), Vector3(0.035, -0.12, 0.17), Vector3(0.022, -0.05, 0.10)] as Array[Vector3], [0.055, 0.042, 0.034] as Array[float], sleeve, 14)
+	kit.of(MeshKit.SMOOTH).ball(Vector3(0.034, 0.038, 0.045), Vector3(0.012, -0.032, 0.075), People.SKIN)
+	kit.of(MeshKit.CLOTH).limb([Vector3(-0.22, -0.30, 0.10), Vector3(-0.09, -0.12, -0.20), Vector3(-0.03, -0.04, -0.33)] as Array[Vector3], [0.055, 0.042, 0.032] as Array[float], sleeve, 14)
+	kit.of(MeshKit.SMOOTH).ball(Vector3(0.040, 0.030, 0.050), Vector3(-0.004, -0.006, -0.36), People.SKIN)
 	var gun := kit.node()
 	gun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_body.add_child(gun)
@@ -115,19 +117,8 @@ func pull() -> void:
 
 
 func _puff() -> void:
-	var puff := SphereMesh.new()
-	puff.radius = 0.14
-	puff.height = 0.28
-	puff.radial_segments = 8
-	puff.rings = 4
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color(0.88, 0.87, 0.84, 0.35)
-	white.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	white.vertex_color_use_as_albedo = true
-	puff.material = white
-	var smoke := CPUParticles3D.new()
-	smoke.mesh = puff
-	smoke.amount = 22
+	var smoke := Flames.smoke(0.30, 22)
+	smoke.preprocess = 0.0
 	smoke.lifetime = 2.6
 	smoke.one_shot = true
 	smoke.explosiveness = 0.95

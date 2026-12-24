@@ -12,6 +12,7 @@ uniform sampler2DArray details : filter_linear_mipmap_anisotropic, repeat_enable
 
 const float WOOD = 0.0;
 const float RUBBLE = 5.0;
+const float CLOTH = 9.0;
 
 varying float upward;
 
@@ -30,6 +31,10 @@ void fragment() {
 	float outside = step(COLOR.a, 0.9);
 
 	vec3 color = pow(COLOR.rgb, vec3(2.2)) * picture;
+	if (layer == CLOTH) {
+		// Plant dyes are never bright.
+		color = mix(vec3(dot(color, vec3(0.25, 0.65, 0.10))), color, 0.66) * 0.80;
+	}
 	float rough = mix(detail.b, 0.06, UV2.y);
 	float wet = season_wet * outside * smoothstep(-0.2, 0.5, upward);
 	color *= 1.0 - 0.45 * wet;

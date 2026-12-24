@@ -3,7 +3,7 @@ extends Node3D
 ## The people you meet, dressed for 1849. They face along negative z, shift their
 ## weight a little, and turn their heads toward you when you come near.
 
-const SKIN := Color(0.80, 0.59, 0.46)
+const SKIN := Color(0.72, 0.53, 0.44)
 const BROWN_SKIN := Color(0.38, 0.24, 0.17)
 const LINEN := Color(0.84, 0.80, 0.71)
 const LEATHER := Color(0.17, 0.12, 0.09)
@@ -12,9 +12,19 @@ const NOTICES := 6.5
 const GREETS := 3.6
 const GREETING_TIME := 1.7
 const WALK_SPEED := 1.15
-## Points around the head, set closer together at the face.
+## Points around the head, set closer together at the face, that hats and beards
+## are fitted to. tools/make_people.py measures them.
 const AROUND := 36
 const UP := 32
+## The faces in art/people, and the color of each one's hands.
+const MEN: Array[String] = ["man1", "man2", "man3"]
+const WOMEN: Array[String] = ["woman1", "woman2"]
+const TONES: Array[Color] = [
+	Color("c4917a"), Color("b58873"), Color("b7876f"), Color("c08a6a"), Color("5e3d2b"), Color("693c28"),
+	Color("c59a83"), Color("bd9077"), Color("b88b73"), Color("6b3f2c"),
+]
+## Layers of a beard or of cropped hair.
+const FUR := 7
 
 var _look: Dictionary
 var _head := Node3D.new()
@@ -24,7 +34,7 @@ var _tilted := 0.0
 var _met := false
 var _greeting := 0.0
 var _body := Node3D.new()
-var _lids := Node3D.new()
+var _face_mesh := MeshInstance3D.new()
 var _skirt: Node3D
 var _hips: Array[Node3D] = []
 var _knees: Array[Node3D] = []
@@ -50,6 +60,7 @@ static func figure(look: Dictionary) -> People:
 func _init(look: Dictionary) -> void:
 	_look = look
 	add_child(_body)
+	_choose_face()
 	var kit := MeshKit.new()
 	if look.get("woman", false):
 		_dress(kit)
@@ -60,14 +71,10 @@ func _init(look: Dictionary) -> void:
 	_head.position.y = HEAD_AT - 0.10
 	_body.add_child(_head)
 	_head.scale = Vector3.ONE * float(look.get("head", 1.0))
-	var head_kit := MeshKit.new()
-	_make_head(head_kit)
-	var head_mesh := head_kit.node()
-	head_mesh.position.y = 0.10
-	_head.add_child(head_mesh)
-	_lids.position.y = 0.10
-	_lids.visible = false
-	_head.add_child(_lids)
+	var skull := Node3D.new()
+	skull.position.y = 0.10
+	_head.add_child(skull)
+	_make_head(skull)
 	scale = Vector3.ONE * float(look.get("tall", 0.94 if look.get("woman", false) else 1.0))
 	_time = absf(hash(str(look))) * 0.001
 
@@ -95,7 +102,9 @@ func _process(delta: float) -> void:
 	_turned = lerpf(_turned, turn, ease_in)
 	_tilted = lerpf(_tilted, tilt, ease_in)
 	_head.rotation = Vector3(_tilted - 0.16 * greet, _turned, 0.0)
-	_lids.visible = fmod(_time, 4.3) < 0.13
+	var blink := fmod(_time, 4.3)
+	_face_mesh.set_blend_shape_value(0, clampf(minf(blink, 0.20 - blink) * 12.0, 0.0, 1.0))
+	_face_mesh.set_blend_shape_value(1, 0.25 + 0.7 * greet)
 	_body.scale.z = 1.0 + 0.012 * sin(_time * 1.6)
 
 	var speed := 0.0
@@ -202,10 +211,12 @@ func _suit(kit: MeshKit) -> void:
 		var knee := Vector3(side * 0.108, 0.49, -0.014)
 		var hip := Vector3(side * 0.092, 0.92, 0.0)
 		var thigh := MeshKit.new()
+		thigh.surface = MeshKit.CLOTH
 		thigh.limb([Vector3(side * 0.088, 0.95, 0.0), Vector3(side * 0.10, 0.74, -0.008), knee],
 			[0.098, 0.090, 0.071], legs, 12)
 		_hips.append(_joint(thigh, _body, hip))
 		var shin := MeshKit.new()
+		shin.surface = MeshKit.CLOTH
 		shin.limb([knee + Vector3.UP * 0.02, Vector3(side * 0.112, 0.28, 0.006), Vector3(side * 0.114, 0.115, 0.012)],
 			[0.070, 0.067, 0.068], legs, 12)
 		_boot(shin, side * 0.114)
@@ -269,12 +280,14 @@ func _coat(kit: MeshKit, coat: Color) -> void:
 
 
 func _boot(kit: MeshKit, x: float) -> void:
+	kit.of(MeshKit.SMOOTH, 0.25)
 	kit.limb([Vector3(x, 0.05, 0.035), Vector3(x, 0.17, 0.018)], [0.046, 0.056], LEATHER, 10)
 	kit.limb([
 		Vector3(x, 0.045, 0.045), Vector3(x, 0.058, -0.03), Vector3(x, 0.046, -0.10),
 		Vector3(x, 0.036, -0.155),
 	], [0.040, 0.046, 0.045, 0.036], LEATHER, 10, 0.95)
 	kit.box(Vector3(0.082, 0.018, 0.24), Vector3(x, 0.009, -0.058), LEATHER.darkened(0.4))
+	kit.of(MeshKit.CLOTH)
 
 
 func _dress(kit: MeshKit) -> void:
@@ -282,6 +295,7 @@ func _dress(kit: MeshKit) -> void:
 	for side: float in [-1.0, 1.0]:
 		_boot(kit, side * 0.09)
 	var skirt := MeshKit.new()
+	skirt.surface = MeshKit.CLOTH
 	skirt.skin([
 		_slice(0.03, 0.435, 0.415, -0.03, 0.0, 78, 0.045), _slice(0.30, 0.375, 0.350, -0.025, 0.0, 78, 0.042),
 		_slice(0.60, 0.305, 0.275, -0.018, 0.0, 78, 0.036), _slice(0.86, 0.232, 0.200, -0.010, 0.0, 78, 0.028),
@@ -364,7 +378,9 @@ func _arms() -> void:
 			reach = Vector3(-side * 0.55, -0.45, -0.75)
 		var end := wrist
 		var upper := MeshKit.new()
+		upper.surface = MeshKit.CLOTH
 		var kit := MeshKit.new()
+		kit.surface = MeshKit.CLOTH
 		if rolled:
 			end = elbow.lerp(wrist, 0.22)
 			kit.limb([elbow, elbow.lerp(wrist, 0.45), wrist], [0.042, 0.041, 0.028], bare, 10)
@@ -379,6 +395,7 @@ func _arms() -> void:
 			kit.limb([elbow, elbow.lerp(end, 0.5), end], [0.055 * thick, 0.050 * thick, 0.045 * thick], cloth, 12)
 		if not rolled:
 			kit.limb([wrist, wrist + (wrist - elbow).normalized() * 0.016], [0.040 * thick, 0.036 * thick], LINEN, 10)
+		kit.of(MeshKit.SMOOTH)
 		_hand(kit, wrist + (wrist - elbow).normalized() * 0.018, reach.normalized(), side, bare, thick)
 		if side > 0.0 and _look.get("works", false):
 			# A hammer held across the palm.
@@ -408,45 +425,84 @@ func _hand(kit: MeshKit, wrist: Vector3, reach: Vector3, side: float, bare: Colo
 		[0.013 * size, 0.011 * size, 0.008 * size], bare, 7)
 
 
-func _make_head(kit: MeshKit) -> void:
-	var bare: Color = _look.get("skin", SKIN)
+## Picks one of the faces to suit the look, always the same one for each person.
+func _choose_face() -> void:
+	var woman: bool = _look.get("woman", false)
+	var skin: Color = _look.get("skin", SKIN)
+	var hair: Color = _look.get("hair", Color(0.24, 0.17, 0.12))
+	var pick := absi(hash(str(_look)))
+	var grey := hair.s < 0.22 and hair.v > 0.4
+	var who := ""
+	if float(_look.get("head", 1.0)) > 1.04:
+		who = "girl" if woman else "boy"
+	elif skin.v < 0.6:
+		who = "woman4" if woman else ("man6" if grey or pick % 2 else "man5")
+	elif woman:
+		who = "woman3" if grey else WOMEN[pick % WOMEN.size()]
+	else:
+		who = "man4" if grey else MEN[pick % MEN.size()]
+	_look["face"] = who
+	_face_mesh.mesh = load("res://art/people/%s.res" % who)
+	_look["skin"] = TONES[int(_face_mesh.mesh.get_meta("skin"))]
+
+
+func _make_head(skull: Node3D) -> void:
 	var woman: bool = _look.get("woman", false)
 	var hair: Color = _look.get("hair", Color(0.24, 0.17, 0.12))
-	# No two faces are quite alike: width, length, nose and jaw.
-	var luck := RandomNumberGenerator.new()
-	luck.seed = hash(str(_look))
-	var traits := Vector4(
-		luck.randf_range(0.95, 1.06), luck.randf_range(0.96, 1.03), luck.randf_range(0.72, 1.05),
-		luck.randf_range(0.93, 1.05)
-	)
+	var points: PackedVector3Array = _face_mesh.mesh.get_meta("around")
 	for r in UP + 1:
-		var row := PackedVector3Array()
-		for i in AROUND:
-			row.append(_sculpt(_angle(i), r, woman, traits))
-		_face.append(row)
-	var blush := bare.lerp(Color(0.72, 0.30, 0.24), 0.22)
-	kit.skin(_face, bare, true, false, func(p: Vector3) -> Color:
-		var tint := bare
-		if p.z < -0.03:
-			var cheek := Vector2((absf(p.x) - 0.046) / 0.020, (p.y + 0.028) / 0.018).length_squared()
-			var nose := Vector2(p.x / 0.016, (p.y + 0.024) / 0.014).length_squared()
-			tint = bare.lerp(blush, exp(-cheek) * 0.8 + exp(-nose) * 0.45)
-		return tint)
+		_face.append(points.slice(r * AROUND, (r + 1) * AROUND))
+	var skin := ShaderMaterial.new()
+	skin.shader = preload("res://shaders/skin.gdshader")
+	skin.set_shader_parameter("skins", preload("res://art/people/skins.jpg"))
+	skin.set_shader_parameter("layer", float(_face_mesh.mesh.get_meta("skin")))
+	var eyes := StandardMaterial3D.new()
+	eyes.albedo_texture = preload("res://art/people/eyes.png")
+	eyes.albedo_color = Color(0.86, 0.86, 0.86)
+	eyes.roughness = 0.12
+	_face_mesh.set_surface_override_material(0, skin)
+	_face_mesh.set_surface_override_material(1, eyes)
+	_face_mesh.set_surface_override_material(2, _locks("eyebrow001" if woman else "eyebrow010", hair.darkened(0.3) * 3.0))
+	_face_mesh.set_surface_override_material(3, _locks("eyelashes01", Color(0.10, 0.07, 0.05) * 3.0))
+	skull.add_child(_face_mesh)
+
+	# The rest of the neck, down inside the collar.
+	var neck := MeshKit.new()
 	var thin := 0.86 if woman else 1.0
-	kit.limb([Vector3(0, -0.20, 0.018), Vector3(0, -0.13, 0.016), Vector3(0, -0.06, 0.014)],
-		[0.062 * thin, 0.050 * thin, 0.052 * thin], bare, 14)
-	_features(kit, bare, hair, woman)
+	neck.limb([Vector3(0, -0.23, 0.022), Vector3(0, -0.115, 0.022)], [0.060 * thin, 0.050 * thin], _look["skin"], 16)
+	skull.add_child(neck.node())
+
+	var hat: bool = _look.has("hat")
+	var path := "res://art/people/%s_hair.res" % _look["face"]
+	if ResourceLoader.exists(path):
+		var locks := MeshInstance3D.new()
+		locks.mesh = load(path)
+		var paint := _locks(String(locks.mesh.get_meta("picture")).get_basename(), hair)
+		if hat:
+			# A hat covers the crown, and a bonnet all but the front.
+			paint.set_shader_parameter("hidden", Vector4(0, 0.35, 0.94, 0.012) if woman else Vector4(0, 1, 0, 0.060))
+		locks.material_override = paint
+		skull.add_child(locks)
+	else:
+		_grow(skull, hair, true, func(a: float, p: Vector3) -> float: return _hair(a, p, hat))
 	if _look.get("beard", false):
-		_grow(kit, hair, func(a: float, p: Vector3) -> float: return _beard(a, p))
-	_grow(kit, hair, func(a: float, p: Vector3) -> float: return _hair(a, p, woman, _look.get("curly", false)))
-	if woman and not _look.has("hat"):
-		kit.ball(Vector3(0.046, 0.043, 0.036), Vector3(0, 0.012, 0.128), hair.darkened(0.06))
-		kit.ball(Vector3(0.034, 0.032, 0.030), Vector3(0, 0.016, 0.146), hair)
-	if _look.has("hat"):
+		_grow(skull, hair, _look.get("curly", false), func(a: float, p: Vector3) -> float: return _beard(a, p))
+	if hat:
+		var kit := MeshKit.new()
+		kit.surface = MeshKit.CLOTH
 		if woman:
 			_bonnet(kit)
 		else:
 			_hat(kit)
+		skull.add_child(kit.node())
+
+
+static func _locks(picture: String, color: Color) -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://shaders/hair.gdshader")
+	paint.set_shader_parameter("locks", load("res://art/people/%s.png" % picture))
+	paint.set_shader_parameter("color", color)
+	return paint
 
 
 static func _angle(i: int) -> float:
@@ -454,139 +510,45 @@ static func _angle(i: int) -> float:
 	return even - 0.52 * sin(even)
 
 
-## One point of a bare head, measured from between the ears.
-static func _sculpt(a: float, r: int, woman: bool, traits: Vector4) -> Vector3:
-	var t := float(r) / UP
-	# Rows are closer together from the chin to the brow.
-	var polar := PI * (t + 0.055 * sin(TAU * t))
-	var level := sin(polar)
-	var d := Vector3(sin(a) * level, -cos(polar), -cos(a) * level)
-	var p := Vector3(d.x * 0.079 * traits.x, d.y * 0.124 * traits.y, d.z * 0.095)
-	var front := clampf(-d.z, 0.0, 1.0)
-	var low := clampf(-d.y, 0.0, 1.0)
-	# The skull is widest behind the temples and the jaw narrows to the chin.
-	p.x *= 1.0 + 0.07 * clampf(d.z + 0.3, 0.0, 1.0) * clampf(d.y + 0.4, 0.0, 1.0)
-	p.x *= lerpf(1.0, (0.80 if woman else 0.92) * traits.w, pow(low, 1.6))
-	if d.z > 0.0:
-		p.z *= lerpf(1.10, 0.50, smoothstep(0.0, 0.9, low))
-	else:
-		p.z *= lerpf(0.97, 1.10, smoothstep(0.35, 0.95, low))
-	if front > 0.0:
-		var x := absf(p.x)
-		var brow := exp(-pow((p.y - 0.028) / 0.012, 2.0)) * smoothstep(0.060, 0.030, x)
-		p.z -= brow * (0.002 if woman else 0.005) * front
-		var socket := Vector2((x - 0.031) / 0.017, (p.y - 0.010) / 0.012).length_squared()
-		p.z += exp(-socket) * 0.0095 * front
-		var cheek := Vector2((x - 0.044) / 0.022, (p.y + 0.020) / 0.020).length_squared()
-		p.z -= exp(-cheek) * 0.004 * front
-		var chin := Vector2(x / 0.022, (p.y + 0.104) / 0.018).length_squared()
-		p.z -= exp(-chin) * (0.006 if woman else 0.010) * front
-		var lips := Vector2(x / 0.024, (p.y + 0.063) / 0.011).length_squared()
-		p.z -= exp(-lips) * 0.0055 * front
-		# A nose that rises from the brow and ends at a rounded tip.
-		var down := smoothstep(0.026, -0.024, p.y) * smoothstep(-0.043, -0.031, p.y)
-		var width := lerpf(0.0075, 0.0135, smoothstep(0.02, -0.026, p.y))
-		p.z -= exp(-pow(x / width, 2.0)) * (0.006 + 0.019 * down * traits.z) * smoothstep(-0.044, -0.03, p.y) * smoothstep(0.05, 0.02, p.y) * (0.88 if woman else 1.05)
-	return p
-
-
-## How far forward the face reaches at a point, as a z position.
-func _surface(x: float, y: float) -> float:
-	var best := INF
-	var z := 0.0
-	for row in _face:
-		for p in row:
-			if p.z > 0.0:
-				continue
-			var away := Vector2(p.x - x, p.y - y).length_squared()
-			if away < best:
-				best = away
-				z = p.z
-	return z
-
-
-func _features(kit: MeshKit, bare: Color, hair: Color, woman: bool) -> void:
-	var lip := bare.lerp(Color(0.60, 0.22, 0.20), 0.42 if woman else 0.25)
-	var iris: Color = _look.get("eyes", Color(0.22, 0.14, 0.09))
-	var closed := MeshKit.new()
-	for side: float in [-1.0, 1.0]:
-		var eye := Vector3(side * 0.031, 0.008, 0.0)
-		eye.z = _surface(eye.x, eye.y) + 0.0075
-		kit.ball(Vector3(0.0145, 0.0115, 0.0115), eye, Color(0.88, 0.86, 0.81))
-		kit.ball(Vector3(0.0074, 0.0076, 0.0035), eye + Vector3(-side * 0.0006, -0.0004, -0.0098), iris)
-		kit.ball(Vector3(0.0034, 0.0036, 0.0025), eye + Vector3(-side * 0.0006, -0.0004, -0.0116), Color(0.03, 0.02, 0.02))
-		kit.ball(Vector3(0.0162, 0.0100, 0.0128), eye + Vector3(0, 0.0058, 0.0002), bare.darkened(0.08))
-		kit.ball(Vector3(0.0155, 0.0070, 0.0112), eye + Vector3(0, -0.0108, 0.0012), bare.darkened(0.04))
-		closed.ball(Vector3(0.0160, 0.0125, 0.0142), eye + Vector3(0, -0.0005, -0.0002), bare.darkened(0.08))
-		var brow: Array[Vector3] = []
-		for spot: Vector2 in [Vector2(0.014, 0.0290 if woman else 0.0265), Vector2(0.032, 0.0315), Vector2(0.050, 0.0245)]:
-			brow.append(Vector3(side * spot.x, spot.y, _surface(side * spot.x, spot.y) - 0.0006))
-		var bold := 0.7 if woman else 1.0
-		kit.limb(brow, [0.0040 * bold, 0.0044 * bold, 0.0020 * bold], hair.darkened(0.1), 6)
-		var ear := Basis(Vector3.UP, side * 0.35) * Basis(Vector3.RIGHT, -0.12)
-		kit.ball(Vector3(0.010, 0.030, 0.019), Vector3(side * (0.081 if woman else 0.087), -0.004, 0.012), bare.lerp(Color(0.72, 0.30, 0.24), 0.10), ear)
-		kit.ball(Vector3(0.0045, 0.0035, 0.004), Vector3(side * 0.0075, -0.0365, _surface(0.0, -0.034) + 0.012), bare.darkened(0.35))
-	_lids.add_child(closed.node())
-	var mouth: Array[Vector3] = []
-	var upper: Array[Vector3] = []
-	var lower: Array[Vector3] = []
-	for i in 7:
-		var x := lerpf(-0.024, 0.024, i / 6.0)
-		var curve := pow(absf(x) / 0.024, 2.0) * 0.0035
-		var z := _surface(x, -0.062)
-		mouth.append(Vector3(x, -0.0635 + curve, z - 0.0012))
-		upper.append(Vector3(x * 0.92, -0.0598 + curve * 0.7, z + 0.0006))
-		lower.append(Vector3(x * 0.80, -0.0684 + curve * 0.5, z + 0.0008))
-	kit.limb(upper, [0.0010, 0.0028, 0.0036, 0.0032, 0.0036, 0.0028, 0.0010], lip, 6)
-	kit.limb(lower, [0.0012, 0.0034, 0.0046, 0.0050, 0.0046, 0.0034, 0.0012], lip, 6)
-	kit.limb(mouth, [0.0008, 0.0014, 0.0016, 0.0016, 0.0016, 0.0014, 0.0008], bare.lerp(Color(0.22, 0.06, 0.06), 0.72), 5)
-
-
-## Covers part of the head. [param thickness] gives the depth of hair at an angle
-## and place, and wherever it is negative the hair stays hidden under the skin.
-func _grow(kit: MeshKit, hair: Color, thickness: Callable) -> void:
-	var rows: Array[PackedVector3Array] = []
-	for r in _face.size():
-		var row := PackedVector3Array()
-		for i in AROUND:
-			var p := _face[r][i]
-			var angle := _angle(i)
-			row.append(p + p.normalized() * float(thickness.call(angle if angle <= PI else TAU - angle, p)))
-		rows.append(row)
-	kit.skin(rows, hair, true, false, func(p: Vector3) -> Color:
-		return hair.lightened(0.07 * sin(p.x * 260.0 + p.y * 40.0) * sin(p.z * 190.0) + 0.05))
+## Covers part of the head with short hair. [param thickness] gives its depth at an
+## angle and place, and wherever that is negative it stays hidden under the skin.
+func _grow(skull: Node3D, hair: Color, curly: bool, thickness: Callable) -> void:
+	var kit := MeshKit.new()
+	for layer in FUR:
+		var part := (layer + 0.5) / FUR
+		var rows: Array[PackedVector3Array] = []
+		for r in _face.size():
+			var row := PackedVector3Array()
+			for i in AROUND:
+				var p := _face[r][i]
+				var angle := _angle(i)
+				var deep := float(thickness.call(angle if angle <= PI else TAU - angle, p))
+				row.append(p + p.normalized() * (deep * part if deep > 0.0 else deep))
+			rows.append(row)
+		kit.skin(rows, Color(hair, part))
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://shaders/fur.gdshader")
+	paint.set_shader_parameter("curl", 1.0 if curly else 0.0)
+	paint.set_shader_parameter("fine", 700.0 if curly else 1000.0)
+	skull.add_child(kit.node(paint))
 
 
 ## [param a] runs from 0 at the nose to half a turn at the back.
-static func _hair(a: float, p: Vector3, woman: bool, curly: bool) -> float:
+static func _hair(a: float, p: Vector3, hat: bool) -> float:
 	var line: float
 	if a < 0.95:
-		line = lerpf(0.080, 0.058, a / 0.95)
+		line = lerpf(0.078, 0.058, a / 0.95)
 	elif a < 1.35:
-		line = lerpf(0.058, -0.030, (a - 0.95) / 0.4)
+		line = lerpf(0.058, -0.022, (a - 0.95) / 0.4)
 	else:
-		line = lerpf(-0.030 if woman else -0.022, -0.088, clampf((a - 1.35) / 0.9, 0.0, 1.0))
-	if woman:
-		line -= 0.022 * smoothstep(0.5, 1.2, a)
-	var deep := 0.019 if woman else lerpf(0.007, 0.013, smoothstep(-0.01, 0.06, p.y))
-	if curly:
-		deep = lerpf(0.005, 0.012, smoothstep(-0.03, 0.07, p.y))
-		deep += 0.0016 * sin(a * 23.0) * sin(p.y * 260.0)
-	else:
-		deep += 0.0022 * sin(a * 14.0 + p.y * 60.0)
-		deep += 0.007 * smoothstep(0.05, 0.12, p.y)
-	if not woman:
-		if not curly:
-			# Combed over from a parting on one side.
-			deep += 0.007 * smoothstep(-0.045, 0.02, p.x) * smoothstep(0.055, 0.09, p.y) * smoothstep(1.7, 0.6, a)
-		# Cut clear of the ears.
-		var ear := Vector2((p.z - 0.010) / 0.026, (p.y + 0.006) / 0.034).length()
-		if a > 0.9 and a < 2.3:
-			deep = lerpf(-0.012, deep, smoothstep(0.8, 1.15, ear))
-	if woman:
-		# Parted in the middle and drawn back over the ears.
-		deep -= 0.011 * exp(-pow(p.x / 0.006, 2.0)) * smoothstep(0.04, 0.08, p.y)
-		deep += 0.008 * exp(-pow((a - 1.45) / 0.35, 2.0)) * smoothstep(-0.06, -0.01, p.y)
+		line = lerpf(-0.022, -0.080, clampf((a - 1.35) / 0.9, 0.0, 1.0))
+	var deep := lerpf(0.008, 0.020, smoothstep(-0.03, 0.07, p.y))
+	if hat and p.y > 0.045:
+		deep = minf(deep, 0.005)
+	# Cut clear of the ears.
+	var ear := Vector2((p.z - 0.010) / 0.028, (p.y + 0.004) / 0.036).length()
+	if a > 0.9 and a < 2.3:
+		deep = lerpf(-0.012, deep, smoothstep(0.85, 1.15, ear))
 	return lerpf(-0.012, deep, smoothstep(-0.007, 0.008, p.y - line))
 
 
@@ -597,7 +559,8 @@ static func _beard(a: float, p: Vector3) -> float:
 	var mouth := Vector2(p.x / 0.025, (p.y + 0.0635) / 0.0085).length()
 	if p.z < 0.0:
 		covered *= smoothstep(0.85, 1.25, mouth)
-	var deep := 0.007 + 0.016 * smoothstep(-0.06, -0.11, p.y) + 0.0018 * sin(a * 17.0 + p.y * 90.0)
+	covered *= smoothstep(-0.155, -0.125, p.y)
+	var deep := 0.007 + 0.022 * smoothstep(-0.05, -0.10, p.y)
 	return lerpf(-0.012, deep, covered)
 
 

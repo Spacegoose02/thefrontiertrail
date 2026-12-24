@@ -286,7 +286,8 @@ func lighten(journey: Journey) -> void:
 
 
 ## [param more] is anything else worth writing down, such as how the family is.
-func journal(journey: Journey, where: String, todo: String, more := "") -> void:
+## [param also] is one more thing you can do from here: [words, what to do].
+func journal(journey: Journey, where: String, todo: String, more := "", also := []) -> void:
 	_start("Journal", 820.0)
 	_text("%s\n%s" % [journey.date_text(), where], Look.GOLD)
 	_text("The %s family: %s." % [journey.surname, journey.party_text()])
@@ -302,6 +303,8 @@ func journal(journey: Journey, where: String, todo: String, more := "") -> void:
 	_text(todo, Look.GOLD)
 	_cancel = close
 	_button(_list, "Close", close).grab_focus()
+	if not also.is_empty():
+		_button(_list, also[0], also[1])
 
 
 func _trade_row(journey: Journey, shop: String, entry: Dictionary) -> Dictionary:

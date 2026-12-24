@@ -39,6 +39,8 @@ const SIGNS := {
 	],
 }
 
+const CLIFTON_LOT := "A lot at Clifton Forge"
+
 var title := ""
 var price := 0
 var quality := {}
@@ -69,11 +71,16 @@ static func in_valley(land_seed: int) -> Array[HomeSite]:
 
 
 static func in_clifton_forge() -> HomeSite:
-	var site := _make("A lot at Clifton Forge", 5500, {
+	var site := _make(CLIFTON_LOT, 5500, {
 		"water": 1, "soil": 1, "dry": 1, "shelter": 2, "neighbors": 2, "quiet": 2,
 	})
 	site.known.assign(QUALITIES)
 	return site
+
+
+## The name of the place this land is in.
+func where() -> String:
+	return "clifton_forge" if title == CLIFTON_LOT else "valley"
 
 
 static func _make(words: String, cents: int, qualities: Dictionary) -> HomeSite:

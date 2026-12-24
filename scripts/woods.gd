@@ -21,6 +21,9 @@ const FALL: Array[Array] = [
 ## trees go on past that before pictures take over.
 const FULL: Array[float] = [14.0, 24.0, 42.0]
 const REACH: Array[float] = [34.0, 62.0, 95.0]
+## How far off the pictures of trees near the road are still drawn, in a long
+## stretch of country. The ones on the hills are always there.
+const PICTURES_END: Array[float] = [420.0, 650.0, 900.0]
 ## Trees are drawn in squares this wide, so the ones behind you are skipped.
 const CELL := 32.0
 const FAR_CELL := 220.0
@@ -122,7 +125,7 @@ func plant() -> void:
 		pictured.custom_aabb = pictured.get_aabb().grow(6.0)
 		# When the sun is low their shadows are slow to draw, and too far off to miss.
 		pictured.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if key[1] or Vector2(middle.x, middle.z).length() > World.WALK_RADIUS + REACH[Settings.HIGH] + CELL:
+		if key[1] or _land.outside(middle.x, middle.z) > REACH[Settings.HIGH] + CELL:
 			continue
 		var near := _group(whole(key[0]), trees, middle)
 		var light := _group(_light[key[0]], trees, middle)
@@ -145,6 +148,8 @@ func _set_reach(copies: Array) -> void:
 	copies[1].visibility_range_end = reach
 	copies[2].visibility_range_end = reach * 1.4
 	copies[3].visibility_range_begin = reach
+	if _land.place.long > 0.0:
+		copies[3].visibility_range_end = PICTURES_END[Settings.graphics]
 
 
 func _group(mesh: Mesh, trees: Array, middle: Vector3) -> MultiMeshInstance3D:

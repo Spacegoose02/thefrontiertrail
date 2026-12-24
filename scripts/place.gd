@@ -39,6 +39,28 @@ var bare := Vector3.ZERO
 var sun_height := 27.0
 ## Where the player starts, as a distance along the road.
 var start_z := 62.0
+## Half the length of a stretch of country that runs along the road. 0 for the
+## round places, which you can walk all over.
+var long := 0.0
+## The same land, met from its other end.
+var turned := false
+## In a long stretch, how far the woods draw back and close in again as you go,
+## how often, and where they start.
+var glades := Vector3.ZERO
+## How far along the road a river crosses it.
+var river_at := 0.0
+## False for a creek that you ride through.
+var bridged := true
+## For the country between towns: what sort it is, and [Route] says the rest.
+var kind := ""
+var ride := {}
+## The day you are here, which decides what stands in the fields.
+var day := 0
+
+
+## Half the width and half the length of the finely detailed ground.
+func inner() -> Vector2:
+	return Vector2(Land.INNER, Land.INNER) if long == 0.0 else Vector2(150.0, long + 60.0)
 
 
 ## [param river_stage] is 0 for low water, 1 for middling and 2 for high.

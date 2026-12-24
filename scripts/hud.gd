@@ -7,6 +7,8 @@ const PAD_HINT := "Left stick  Walk        Right stick  Look        Click left s
 const KEY_HINT := "WASD  Walk        Mouse  Look        Shift  Run        E  Use        Tab  Journal        Esc  Pause"
 const PAD_HUNT := "Left trigger  Aim        Right trigger  Fire        B  Crouch        D-pad down  Lay a fire        X  Use"
 const KEY_HUNT := "Right mouse  Aim        Left mouse  Fire        C  Crouch        F  Lay a fire        E  Use"
+const PAD_RIDE := "Left stick  Ride        Click left stick  Run        A  Jump        B  Get down        X  Use        Y  Journal"
+const KEY_RIDE := "WASD  Ride        Shift  Run        Space  Jump        C  Get down        E  Use        Tab  Journal"
 const HINT_SECONDS := 14.0
 ## What each action is called on a controller and on a keyboard.
 const BUTTONS := {"lay_fire": ["D-pad down", "F"], "crouch": ["B", "C"], "interact": ["X", "E"]}
@@ -21,6 +23,7 @@ var _rifle := Label.new()
 ## White that closes in from the edges as you freeze.
 var _frost := TextureRect.new()
 var _hunting := false
+var _riding := false
 var _pad := false
 var _prompt_words := ""
 var _hint_left := HINT_SECONDS
@@ -96,6 +99,14 @@ func show_rifle(words: String) -> void:
 		_use_pad(_pad)
 
 
+## Changes the hints to the ones for riding, or back.
+func show_riding(up: bool) -> void:
+	if _riding != up:
+		_riding = up
+		_hint_left = HINT_SECONDS
+		_use_pad(_pad)
+
+
 func show_message(words: String, seconds := 2.5) -> void:
 	_message.text = words
 	_message_left = seconds
@@ -134,7 +145,11 @@ func _process(delta: float) -> void:
 
 func _use_pad(pad: bool) -> void:
 	_pad = pad
-	_hint.text = (PAD_HUNT if pad else KEY_HUNT) if _hunting else (PAD_HINT if pad else KEY_HINT)
+	_hint.text = PAD_HINT if pad else KEY_HINT
+	if _riding:
+		_hint.text = PAD_RIDE if pad else KEY_RIDE
+	elif _hunting:
+		_hint.text = PAD_HUNT if pad else KEY_HUNT
 	show_prompt(_prompt_words)
 
 

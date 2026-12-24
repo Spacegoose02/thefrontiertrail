@@ -110,7 +110,7 @@ func trade(journey: Journey, shop: String, title: String, words: String) -> void
 	for entry in journey.sold_at(shop):
 		rows.append(_trade_row(journey, shop, entry))
 	var note := _text("", Look.FAINT, 20)
-	note.custom_minimum_size.y = 56.0
+	note.custom_minimum_size.y = 30.0
 	for row in rows:
 		var entry: Dictionary = row["entry"]
 		var id: String = entry["id"]
@@ -125,9 +125,12 @@ func trade(journey: Journey, shop: String, title: String, words: String) -> void
 		var team := "No team yet"
 		if journey.team() != "":
 			team = "your team can haul %d lb" % journey.can_haul()
-		purse.text = "You have %s.   Wagon load %d lb, %s." % [
-			Journey.dollars(journey.money), journey.load_pounds(), team
-		]
+		if shop == "country":
+			purse.text = "You have %s." % Journey.dollars(journey.money)
+		else:
+			purse.text = "You have %s.   Wagon load %d lb, %s." % [
+				Journey.dollars(journey.money), journey.load_pounds(), team
+			]
 		for row in rows:
 			row["count"].text = str(journey.count(row["entry"]["id"]))
 	_watch(journey)
@@ -160,7 +163,8 @@ func lighten(journey: Journey) -> void:
 	done.grab_focus()
 
 
-func journal(journey: Journey, where: String, todo: String) -> void:
+## [param more] is anything else worth writing down, such as how the family is.
+func journal(journey: Journey, where: String, todo: String, more := "") -> void:
 	_start("Journal", 820.0)
 	_text("%s\n%s" % [journey.date_text(), where], Look.GOLD)
 	_text("Your party: %s." % journey.party_text())
@@ -169,6 +173,9 @@ func journal(journey: Journey, where: String, todo: String) -> void:
 	])
 	_gap()
 	_text(journey.supplies_text())
+	if more != "":
+		_gap()
+		_text(more)
 	_gap()
 	_text(todo, Look.GOLD)
 	_cancel = close

@@ -22,6 +22,8 @@ var world: World
 var land: Land
 ## The buildings you can walk into.
 var rooms: Array[Room] = []
+## Your own land, when it is here.
+var homeplace: Homeplace
 var _solid := StaticBody3D.new()
 
 
@@ -85,7 +87,7 @@ func house(z: float, side: float, setback: float, size: Vector2, look: Dictionar
 		_porch(kit, wide, deep, base, storeys)
 	if look.get("columns", false):
 		_portico(kit, wide, deep, base, tall)
-	node.add_child(kit.node())
+	node.add_child(kit.node(MeshKit.weathered()))
 
 	if inside == "":
 		var shape := BoxShape3D.new()
@@ -116,7 +118,7 @@ func _gable_roof(kit: MeshKit, at: Vector3, rise: float, wall: Color, roof: Colo
 		var turned := Basis(Vector3.RIGHT, tilt * side)
 		var middle := Vector3(0, at.y + rise * 0.5, side * at.z * 0.25)
 		middle += turned.y * 0.08 + turned.z * side * 0.18
-		kit.box(Vector3(at.x + 0.7, 0.14, slope + 0.42), middle, roof, turned)
+		kit.box(Vector3(at.x + 0.7, 0.14, slope + 0.42), middle, MeshKit.snowy(roof), turned)
 
 
 ## How many bays of doors and windows a wall has.
@@ -359,7 +361,7 @@ func _porch(kit: MeshKit, wide: float, deep: float, base: float, storeys: int) -
 			var x := lerpf(-wide * 0.5 + 0.1, wide * 0.5 - 0.1, float(i) / (posts - 1))
 			kit.box(Vector3(0.16, STOREY, 0.16), Vector3(x, top - STOREY * 0.5, z + 0.85), WHITE)
 	kit.box(
-		Vector3(wide + 0.4, 0.12, 2.3), Vector3(0, base + storeys * STOREY + 0.08, z), SHINGLE,
+		Vector3(wide + 0.4, 0.12, 2.3), Vector3(0, base + storeys * STOREY + 0.08, z), MeshKit.snowy(SHINGLE),
 		Basis(Vector3.RIGHT, 0.16)
 	)
 
@@ -510,18 +512,9 @@ func walker(points: Array[Vector2], look: Dictionary) -> void:
 	body.stroll(land, path)
 
 
-## The home you build, with a woodpile and a lit hearth.
+## The home you build, with a lit hearth.
 func cabin(z: float, side: float, setback: float) -> void:
 	house(z, side, setback, Vector2(7.0, 5.5), {"wall": LOG, "logs": true, "stack": STONE, "porch": true, "inside": "home"})
-	var kit := MeshKit.new()
-	var pile := land.by_road(z + 6.0, side * (setback + 2.0))
-	for row in 3:
-		for i in 5 - row:
-			kit.cone(
-				0.14, 0.14, 1.3, 7, pile + Vector3(0, 0.14 + row * 0.24, (i + row * 0.5) * 0.28),
-				LOG.lightened(0.06 * (i % 3)), Basis(Vector3.BACK, PI / 2.0)
-			)
-	add_child(kit.node())
 	var chimney := land.by_road(z, side * (setback + 2.75))
 	# The house puts its chimney at its own right-hand end.
 	chimney += Vector3(0, 6.6, -side * 3.8).rotated(Vector3.UP, land.heading(z))

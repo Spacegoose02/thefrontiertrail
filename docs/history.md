@@ -40,6 +40,13 @@ The faces, the clothes and the insides of the buildings are invented, in a gener
 
 The valley, the land for sale, its prices and the farmer are invented, and so is the lot at Clifton Forge. The dangers are ones settlers knew: bad water, floods, hunger, cold and bears. How likely each is, and how much food a winter takes, are game rules.
 
+## The year at home
+
+- **Frost.** At Christiansburg, near the New River, the last spring frost now comes about April 19 and the first fall frost about October 23, [in half of years](https://garden.org/apps/frost-dates/Christiansburg%2C+VA/). The game plants and harvests around those dates. The 1840s may have been a little colder.
+- **Bears.** Virginia black bears den from between October and January until mid-March to early May, [says the state wildlife agency](https://dwr.virginia.gov/wildlife/bear/black-bear-facts/), so they rarely trouble you in winter.
+- **Medicine.** Quinine for the ague and laudanum for the flux were both in common use. How well they work here is a game rule.
+- **Game rules.** The hours, logs and stone each job takes, corn and potato yields, the firewood a week burns, the odds of sickness and what the country store pays are all chosen for play. They still need period sources.
+
 ## Prices and distances
 
 `data/goods.json` gives the basis for each price. Those marked "estimate" need a period source, and the higher prices at the ironworks are a game rule. The 50 miles and four days to Clifton Forge, and 12 miles for the first day west, are approximate.

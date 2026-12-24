@@ -23,6 +23,10 @@ void fragment() {
 	// Distant slopes read as unbroken fall woods.
 	float crowns = value_noise(p * 0.085) * 0.55 + value_noise(p * 0.021) * 0.45;
 	vec3 canopy = mix(vec3(0.075, 0.095, 0.035), vec3(0.32, 0.14, 0.04), smoothstep(0.2, 0.8, crowns));
+	vec3 summer_canopy = mix(vec3(0.035, 0.085, 0.022), vec3(0.075, 0.15, 0.035), crowns);
+	vec3 bare_canopy = mix(vec3(0.10, 0.085, 0.07), vec3(0.19, 0.155, 0.13), crowns);
+	canopy = mix(summer_canopy, canopy, season_autumn);
+	canopy = mix(bare_canopy, canopy, season_leaves);
 	color = mix(color, canopy, smoothstep(330.0, 560.0, away));
 
 	// Wet gravel along a river, and trampled yards.
@@ -39,6 +43,11 @@ void fragment() {
 	dirt *= 1.0 - 0.38 * rut;
 	float crown = (1.0 - smoothstep(0.15, 0.45, across)) * 0.55 * step(road_spread, 1.5);
 	color = mix(color, mix(dirt, meadow_color(p) * 0.8, crown), road);
+
+	// Snow lies thinner on the road and under the far woods.
+	float cover = smoothstep(0.0, 0.55, season_snow * 1.25 - value_noise(p * 0.35) * 0.45 - 0.12 * fine);
+	cover *= 1.0 - 0.45 * road - 0.45 * smoothstep(200.0, 560.0, away);
+	color = mix(color, SNOW * mix(0.86, 1.0, fine), cover);
 
 	ALBEDO = color;
 	ROUGHNESS = 1.0;

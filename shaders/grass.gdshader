@@ -36,6 +36,7 @@ void vertex() {
 	size *= (1.0 - 0.75 * ridge_woods(root)) * (1.0 - river_path(root));
 	size *= 1.0 - textureLod(mown, (root + inner) / (inner * 2.0), 0.0).r;
 	size *= mix(0.65, 1.3, value_noise(root * 0.11));
+	size *= mix(1.0, 1.2, season_green) * mix(1.0, 0.6, season_dead) * (1.0 - 0.7 * season_snow);
 
 	float gust = sin(TIME * 1.3 + root.x * 0.09 + root.y * 0.06) * 0.6
 			+ sin(TIME * 3.1 + root.x * 0.5 + INSTANCE_CUSTOM.x * 6.0) * 0.25;
@@ -46,6 +47,7 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 
 	tint = meadow_color(root) * mix(0.8, 1.25, INSTANCE_CUSTOM.y) * mix(0.55, 1.35, UV.y);
+	tint = mix(tint, SNOW, season_snow * mix(0.85, 0.35, UV.y));
 }
 
 void fragment() {

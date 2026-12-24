@@ -3,7 +3,7 @@ extends Node
 ## build/small that GitHub prints into its log.
 ## Run: godot --path . --resolution 1920x1200 res://tests/screenshots.tscn -- salem
 ## The last word is the place to photograph: salem, clifton_forge, great_road, alleghany, new_river,
-## valley, people or indoors.
+## valley, people, indoors, seasons or building.
 
 const FOLDER := "res://build/screenshots"
 const SMALL := "res://build/small"
@@ -17,6 +17,8 @@ var _screens: Screens
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(FOLDER)
 	DirAccess.make_dir_recursive_absolute(SMALL)
+	SaveGame.path = "user://screenshots.save"
+	SaveGame.forget()
 	_main = load("res://scenes/main.tscn").instantiate()
 	add_child(_main)
 	_main.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -31,6 +33,10 @@ func _ready() -> void:
 			await _people()
 		"indoors":
 			await _indoors()
+		"seasons":
+			await _seasons()
+		"building":
+			await _building()
 		"clifton_forge":
 			await _clifton_forge()
 		"valley":
@@ -102,8 +108,8 @@ func _indoors() -> void:
 	await _from(46.0, 0.0, -0.75, "66-store-front")
 	_main.enter("clifton_forge")
 	await _inside(_main.world.scenery.rooms[0], "67-williamson")
-	_main._settle(HomeSite.in_clifton_forge(), 9)
-	_screens.close()
+	_main._settle(HomeSite.in_clifton_forge())
+	_finish(["cabin"])
 	await _inside(_main.world.scenery.rooms[1], "68-your-cabin")
 
 
@@ -191,16 +197,108 @@ func _valley() -> void:
 	_main.use("water:1")
 	_main.use("claim:1")
 	await _shoot("44-offer")
-	_main._settle(_main._sites[1], 1)
-	await _shoot("45-first-year")
 	_screens.close()
-	await _shoot("46-home")
+
+
+## One home on the creek bottom through a year.
+func _seasons() -> void:
+	_load_wagon()
+	_main.enter("valley")
+	_main._settle(_main._sites[0])
+	var home: Homestead = _main.homestead
+	home.wood = 34
+	_finish(["cabin"])
+	# Title, day of the first year, hour, snow, how far the corn is, and the ground.
+	for shot: Array in [
+		["80-fall", 25, 10.0, 0.0, 0.0, Homestead.Ground.SOD], ["81-late-fall", 52, 15.5, 0.0, 0.0, Homestead.Ground.SOD],
+		["82-winter", 95, 11.0, 1.0, 0.0, Homestead.Ground.SOD], ["83-spring", 197, 9.0, 0.0, 0.0, Homestead.Ground.PLOWED],
+		["84-early-summer", 256, 8.0, 0.0, 0.25, Homestead.Ground.PLANTED], ["85-summer", 300, 13.0, 0.0, 0.8, Homestead.Ground.PLANTED],
+		["86-harvest", 345, 16.5, 0.0, 1.0, Homestead.Ground.PLANTED],
+	]:
+		home.journey.day = shot[1]
+		home.snow = shot[3]
+		home.garden = 10 if shot[1] > 250 else -1
+		for i in Homestead.STRIPS:
+			home.strips[i] = {"ground": shot[5], "grown": shot[4], "weeds": 0.5 if i == 1 and shot[1] == 256 else 0.0, "harm": 0.0}
+		if shot[1] == 345:
+			home.strips[0] = {"ground": Homestead.Ground.STUBBLE, "grown": 0.0, "weeds": 0.0, "harm": 0.0}
+			_finish(["fence", "barn"])
+		home.hour = shot[2]
+		_main._wake_up()
+		await _home_view(shot[0])
+		if shot[0] == "82-winter":
+			await _yard_view(12.0, -9.0, 17.0, 3.0, "87-winter-field")
+			home.hour = 20.0
+			_main._wake_up()
+			await _home_view("88-winter-night")
+		elif shot[0] == "85-summer":
+			await _yard_view(9.0, 1.0, 16.0, 4.0, "89-in-the-corn")
+
+
+## The cabin going up, the yard, and the screens at home.
+func _building() -> void:
+	_load_wagon()
+	_main.enter("valley")
+	_main._settle(_main._sites[0])
+	await _shoot("70-your-own-ground")
+	_screens.close()
+	await _shoot("71-first-morning")
+	var home: Homestead = _main.homestead
+	home.logs = 14
+	home.stone = 12
+	for stage in [1, 3, 5]:
+		home.built["cabin"] = stage
+		_main.world.scenery.homeplace.refresh()
+		await _yard_view(-7.0, -12.0, 0.0, 2.0, "72-cabin-%d" % stage)
+	home.made.assign(["sledge", "rack"])
+	home.journey.stock["venison"] = 5
+	_finish(["cabin"])
+	await _yard_view(-13.0, -7.0, -7.0, 2.0, "73-workbench")
+	_main._use_bench()
+	await _shoot("74-bench")
+	_main._make("beds")
+	await _shoot("75-make")
+	_main._go_to_store()
+	await _shoot("76-store")
+	home.ill[2] = "flux"
+	home.journey.stock["laudanum"] = 1
+	_main._see_family()
+	await _shoot("77-family")
+	home.built["barn"] = 2
+	_finish(["fence"])
+	await _yard_view(20.0, -12.0, 29.0, 2.0, "78-barn")
+	_finish(["barn"])
+	await _yard_view(20.0, -12.0, 29.0, 2.0, "79-barn-done")
+	_main._go_to_bed()
+	await _shoot("79-sleep")
+	_screens.close()
 	_main.start_over(1849)
 	_load_wagon()
 	_main.enter("clifton_forge")
-	_main._settle(HomeSite.in_clifton_forge(), 9)
+	_main._settle(HomeSite.in_clifton_forge())
+	_finish(["cabin", "fence", "barn"])
+	await _yard_view(-6.0, -14.0, 8.0, 3.0, "79-clifton-forge-home")
+
+
+func _finish(what: Array) -> void:
+	for one: String in what:
+		_main.homestead.built[one] = Homestead.BUILDINGS[one].size()
+	_main.world.scenery.homeplace.refresh()
 	_screens.close()
-	await _shoot("47-clifton-forge-home")
+
+
+## The cabin and field from across the road.
+func _home_view(title: String) -> void:
+	await _yard_view(-13.0, -15.0, 6.0, 2.0, title)
+
+
+## From one place around the cabin toward another, both as Homeplace counts them.
+func _yard_view(along: float, back: float, to_along: float, to_back: float, title: String) -> void:
+	var place: Homeplace = _main.world.scenery.homeplace
+	var from := place._at(along, back)
+	var to := place._at(to_along, to_back) - from
+	_player.spawn(from, atan2(-to.x, -to.z))
+	await _shoot(title)
 
 
 func _load_wagon() -> void:

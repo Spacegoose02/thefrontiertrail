@@ -1,6 +1,6 @@
 class_name World
 extends Node3D
-## Builds one stretch of the Virginia hills in the fall of 1849: ground, woods, grass,
+## Builds one stretch of the Virginia hills in any season: ground, woods, grass,
 ## a wagon road, sky and light, then whatever its [Place] adds. The land comes from the seed.
 
 ## Sent when the player uses one of the [member spots].
@@ -32,14 +32,21 @@ var scenery: Builder
 ## Circles kept free of trees and rocks: x, z and radius.
 var _clear: Array[Vector3] = []
 var _air: Environment
+var _sun: DirectionalLight3D
+var _sky: ShaderMaterial
+var _falling: GPUParticles3D
+var _falling_kind := ""
+## How much light the open sky gives, before any roof.
+var _daylight := 1.0
 var _mown: Image
 var _mown_map: ImageTexture
 var _mown_changed := false
 var _rng := RandomNumberGenerator.new()
 
 
-## [param sites] is only needed for the valley, which shows them.
-func build(where: Place, sites: Array[HomeSite] = []) -> void:
+## [param sites] is only needed for the valley, which shows them. [param home]
+## is your homestead, when it is here.
+func build(where: Place, sites: Array[HomeSite] = [], home: Homestead = null) -> void:
 	place = where
 	land = Land.new(place)
 	_rng.seed = place.land_seed
@@ -54,13 +61,13 @@ func build(where: Place, sites: Array[HomeSite] = []) -> void:
 		"salem":
 			scenery = Salem.new(self)
 		"valley":
-			scenery = Valley.new(self, sites)
+			scenery = Valley.new(self, sites, home)
 		"new_river":
 			scenery = NewRiver.new(self)
 		"alleghany":
 			scenery = Alleghany.new(self)
 		"clifton_forge":
-			scenery = CliftonForge.new(self)
+			scenery = CliftonForge.new(self, home)
 	if scenery != null:
 		add_child(scenery)
 	_add_woods()
@@ -78,8 +85,87 @@ func keep_clear(at: Vector3, radius: float) -> void:
 func shade(at: Vector3, delta: float) -> void:
 	var indoors := scenery != null and scenery.room_at(at) != null
 	_air.ambient_light_energy = lerpf(
-		_air.ambient_light_energy, 0.42 if indoors else 1.0, 1.0 - exp(-5.0 * delta)
+		_air.ambient_light_energy, _daylight * (0.42 if indoors else 1.0), 1.0 - exp(-5.0 * delta)
 	)
+	if _falling != null:
+		_falling.visible = not indoors
+		_falling.global_position = at + Vector3.UP * 9.0
+
+
+## Turns the land to a day of the year. The same for everything outdoors.
+static func set_season(day: int, snow := 0.0) -> void:
+	var look := Almanac.look(day)
+	for key: String in look:
+		RenderingServer.global_shader_parameter_set("season_" + key, look[key])
+	RenderingServer.global_shader_parameter_set("season_snow", snow)
+
+
+## Moves the sun, and darkens the sky for the weather. The road runs west, so
+## the sun comes up behind someone setting out.
+func set_time(day: int, hour: float, weather: String) -> void:
+	var half := Almanac.light_hours(day) * 0.5
+	var height := maxf(Almanac.noon_height(day), place.sun_height * 0.8) * cos((hour - 12.0) / half * PI * 0.5)
+	var gloom: float = {"clear": 0.0, "cloudy": 0.65, "fog": 0.8, "rain": 0.9, "storm": 1.0, "snow": 0.85}[weather]
+	var day_part := smoothstep(-9.0, 5.0, height)
+	var turn := deg_to_rad((hour - 12.0) * 15.0)
+	var up := deg_to_rad(maxf(height, 2.0))
+	if height < -1.0:
+		# The moon takes over, high in the south.
+		turn = -0.5
+		up = 0.9
+	var from := Vector3(-cos(turn) * cos(up), sin(up), -sin(turn) * cos(up))
+	_sun.basis = Basis.looking_at(-from, Vector3.UP)
+	if height < -1.0:
+		_sun.light_color = Color(0.62, 0.72, 1.0)
+		_sun.light_energy = 0.22 * (1.0 - gloom * 0.8) * smoothstep(-1.0, -8.0, height)
+	else:
+		_sun.light_color = Color(1.0, 0.58, 0.34).lerp(Color(1.0, 0.90, 0.75), smoothstep(2.0, 34.0, height))
+		_sun.light_energy = 1.75 * (1.0 - gloom * 0.85) * smoothstep(-1.0, 10.0, height)
+	_sky.set_shader_parameter("gloom", gloom)
+	_sky.set_shader_parameter("night", 1.0 - day_part)
+	_daylight = lerpf(1.6, 1.0, day_part)
+	_air.fog_light_color = Color(0.03, 0.04, 0.07).lerp(Color(0.56, 0.66, 0.80).lerp(Color(0.62, 0.65, 0.69), gloom), day_part)
+	_air.fog_density = {"fog": 0.016, "snow": 0.007, "rain": 0.004, "storm": 0.005}.get(weather, 0.0011)
+	_fall(weather)
+
+
+## Rain or snow around the player.
+func _fall(weather: String) -> void:
+	var kind := "rain" if weather == "storm" else weather
+	if kind == _falling_kind:
+		return
+	_falling_kind = kind
+	if _falling != null:
+		_falling.queue_free()
+		_falling = null
+	if kind != "rain" and kind != "snow":
+		return
+	var snow := kind == "snow"
+	var moves := ParticleProcessMaterial.new()
+	moves.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	moves.emission_box_extents = Vector3(15, 1.5, 15)
+	moves.direction = Vector3(0.18, -1.0, 0.08)
+	moves.spread = 14.0 if snow else 1.5
+	moves.gravity = Vector3.ZERO
+	moves.initial_velocity_min = 1.3 if snow else 15.0
+	moves.initial_velocity_max = 2.1 if snow else 18.0
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	paint.albedo_color = Color(0.95, 0.97, 1.0, 0.9) if snow else Color(0.75, 0.82, 0.92, 0.28)
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.035, 0.035, 0.035) if snow else Vector3(0.012, 0.5, 0.012)
+	drop.material = paint
+	_falling = GPUParticles3D.new()
+	_falling.process_material = moves
+	_falling.draw_pass_1 = drop
+	_falling.amount = 2200 if snow else 1100
+	_falling.lifetime = 7.0 if snow else 0.75
+	_falling.preprocess = _falling.lifetime
+	_falling.local_coords = false
+	_falling.visibility_aabb = AABB(Vector3(-20, -20, -20), Vector3(40, 40, 40))
+	_falling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_falling)
 
 
 ## Keeps grass out of a rectangle, turned by [param turn] around the vertical.
@@ -115,7 +201,7 @@ func _on_ridge(x: float, z: float) -> bool:
 	)
 
 
-func _is_clear(x: float, z: float) -> bool:
+func is_clear(x: float, z: float) -> bool:
 	for circle in _clear:
 		if Vector2(x - circle.x, z - circle.y).length_squared() < circle.z * circle.z:
 			return false
@@ -144,6 +230,8 @@ func _add_sky_and_sun() -> void:
 	sky_material.shader = preload("res://shaders/sky.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = sky_material
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	_sky = sky_material
 
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
@@ -170,6 +258,7 @@ func _add_sky_and_sun() -> void:
 	sun.shadow_blur = 1.3
 	sun.directional_shadow_max_distance = 110.0
 	add_child(sun)
+	_sun = sun
 
 
 func _add_ground() -> void:
@@ -365,12 +454,11 @@ func _grass_tuft(material: Material) -> ArrayMesh:
 
 
 func _add_woods() -> void:
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://shaders/tree.gdshader")
-	var oaks: Array[ArrayMesh] = [_oak(material, 1), _oak(material, 2), _oak(material, 3)]
-	var pine := _pine(material, 5)
-	var far_oak := _far_oak(material)
-	var far_pine := _pine(material, 2)
+	var needles := _tree_material("evergreen")
+	var oaks := oak_kinds()
+	var pine := _pine(needles, 5)
+	var far_oak := _far_oak(_tree_material("far"))
+	var far_pine := _pine(needles, 2)
 	var trunks := _new_body("TreeTrunks")
 	var trunk := CylinderShape3D.new()
 	trunk.radius = 0.36
@@ -386,7 +474,7 @@ func _add_woods() -> void:
 		var alone := away < edge and not _on_ridge(x, z)
 		if alone and (_rng.randf() > 0.012 or away < 25.0):
 			return
-		if absf(x - land.road_x(z)) < 5.5 * place.road_spread or not _is_clear(x, z):
+		if absf(x - land.road_x(z)) < 5.5 * place.road_spread or not is_clear(x, z):
 			return
 		var is_pine := _rng.randf() < 0.22 and not alone
 		var kind: ArrayMesh = pine if is_pine else oaks[_rng.randi() % oaks.size()]
@@ -396,7 +484,7 @@ func _add_woods() -> void:
 			_add_solid(trunk, Transform3D(Basis.IDENTITY, land.on_ground(x, z) + Vector3.UP * 2.0), trunks)
 	)
 	_scatter(11.5, FAR_TREES_END, func(x: float, z: float, away: float) -> void:
-		if away < NEAR_TREES_END or absf(x - land.road_x(z)) < 6.0 or not _is_clear(x, z):
+		if away < NEAR_TREES_END or absf(x - land.road_x(z)) < 6.0 or not is_clear(x, z):
 			return
 		var is_pine := _rng.randf() < 0.25
 		var kind := far_pine if is_pine else far_oak
@@ -404,6 +492,20 @@ func _add_woods() -> void:
 	)
 	for key: Array in groups:
 		_plant(key[0], groups[key])
+
+
+## Three shapes of broad-leaved tree.
+static func oak_kinds() -> Array[ArrayMesh]:
+	var material := _tree_material()
+	return [_oak(material, 1), _oak(material, 2), _oak(material, 3)]
+
+
+static func _tree_material(trait_name := "") -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/tree.gdshader")
+	if trait_name != "":
+		material.set_shader_parameter(trait_name, true)
+	return material
 
 
 ## Calls [param plant] with one random spot in each square of a grid.
@@ -457,7 +559,7 @@ func _plant(kind: ArrayMesh, trees: Array) -> void:
 	add_child(node)
 
 
-func _oak(material: Material, variant: int) -> ArrayMesh:
+static func _oak(material: Material, variant: int) -> ArrayMesh:
 	var shape_rng := RandomNumberGenerator.new()
 	shape_rng.seed = variant * 77
 	var kit := MeshKit.new()
@@ -481,6 +583,13 @@ func _oak(material: Material, variant: int) -> ArrayMesh:
 			Color(shade, shade, shade, 1.0),
 			0.11
 		)
+	# Twigs, hidden by the leaves until they fall.
+	for i in 11:
+		var turn := i * 2.4 + shape_rng.randf_range(-0.3, 0.3)
+		var lean := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, shape_rng.randf_range(0.25, 0.95))
+		var from := Vector3(0, 3.9 + 0.09 * i, 0) + lean.y * (0.5 if i > 5 else 1.7)
+		var long := shape_rng.randf_range(2.0, 3.1)
+		kit.add(_cone(0.055, 0.012, long, 3), Transform3D(lean, from + lean.y * long * 0.45), bark)
 	return kit.build(material)
 
 
@@ -516,7 +625,7 @@ func _pine(material: Material, tiers: int) -> ArrayMesh:
 	return kit.build(material)
 
 
-func _cone(bottom: float, top: float, tall: float, sides: int) -> CylinderMesh:
+static func _cone(bottom: float, top: float, tall: float, sides: int) -> CylinderMesh:
 	var shape := CylinderMesh.new()
 	shape.bottom_radius = bottom
 	shape.top_radius = top
@@ -526,7 +635,7 @@ func _cone(bottom: float, top: float, tall: float, sides: int) -> CylinderMesh:
 	return shape
 
 
-func _ball(sides: int, rings: int) -> SphereMesh:
+static func _ball(sides: int, rings: int) -> SphereMesh:
 	var shape := SphereMesh.new()
 	shape.radius = 1.0
 	shape.height = 2.0
@@ -548,7 +657,7 @@ func _add_rocks() -> void:
 	while placed < 26:
 		var x := _rng.randf_range(-150.0, 150.0)
 		var z := _rng.randf_range(-150.0, 150.0)
-		if absf(x - land.road_x(z)) < 9.0 or not _is_clear(x, z):
+		if absf(x - land.road_x(z)) < 9.0 or not is_clear(x, z):
 			continue
 		var size := _rng.randf_range(0.35, 1.3)
 		var turned := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size)

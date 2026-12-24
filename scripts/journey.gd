@@ -18,6 +18,10 @@ const MONTHS := [
 	["March", 31], ["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31],
 	["September", 30],
 ]
+const SAVED: Array[String] = [
+	"land_seed", "place", "day", "miles", "hours", "river_stage", "money", "plays_woman", "stock",
+	"_opened_food", "_opened_grain",
+]
 const WOMEN: Array[String] = [
 	"Martha", "Sarah", "Eliza", "Hannah", "Lucy", "Nancy", "Rebecca", "Catherine", "Susan", "Jane",
 ]
@@ -130,7 +134,7 @@ func why_not_buy(id: String, shop: String) -> String:
 		var other := "horses" if id == "oxen" else "oxen"
 		if count(other) > 0:
 			return "Oxen and horses will not pull together. Sell the others back first."
-	elif load_pounds() + int(entry["pounds"]) > WAGON_LIMIT:
+	elif home == null and load_pounds() + int(entry["pounds"]) > WAGON_LIMIT:
 		return "The wagon is full."
 	return ""
 
@@ -295,21 +299,32 @@ func travel(days: int, distance: int) -> String:
 	return words
 
 
+func eat(pounds: float) -> void:
+	_eat(pounds)
+	changed.emit()
+
+
 func _eat(pounds: float) -> void:
 	_opened_food += pounds
-	# Bacon and flour go down together, whichever there is more of first.
+	# It all goes down together, whichever there is most of first.
 	while _opened_food > 0.0:
-		var flour := count("flour") * 100
-		var bacon := count("bacon") * 25
-		if flour + bacon == 0:
+		var most := {}
+		for entry in goods:
+			if entry["kind"] != "food" or count(entry["id"]) == 0:
+				continue
+			if most.is_empty() or _pounds_of(entry) > _pounds_of(most):
+				most = entry
+		if most.is_empty():
 			_opened_food = 0.0
 			return
-		var id := "flour" if flour >= bacon else "bacon"
-		var size := float(item(id)["pounds"])
-		if _opened_food < size:
+		if _opened_food < float(most["pounds"]):
 			return
-		_opened_food -= size
-		stock[id] = count(id) - 1
+		_opened_food -= float(most["pounds"])
+		stock[most["id"]] = count(most["id"]) - 1
+
+
+func _pounds_of(entry: Dictionary) -> float:
+	return float(entry["pounds"]) * count(entry["id"])
 
 
 func _feed_horses(pounds: float) -> String:
@@ -341,9 +356,29 @@ static func dollars(cents: int) -> String:
 	return "$%d.%02d" % [cents / 100, cents % 100]
 
 
+func to_save() -> Dictionary:
+	var kept := {"names": names.duplicate(), "lost": lost.duplicate()}
+	for key in SAVED:
+		kept[key] = get(key)
+	return kept.duplicate(true)
+
+
+static func from_save(kept: Dictionary) -> Journey:
+	kept = kept.duplicate(true)
+	var journey := Journey.new(kept["land_seed"])
+	var empty := journey.stock
+	for key in SAVED:
+		journey.set(key, kept[key])
+	# Goods added to the game since this was saved.
+	journey.stock.merge(empty)
+	journey.names.assign(kept["names"])
+	journey.lost.assign(kept["lost"])
+	return journey
+
+
 func supplies_text() -> String:
 	var lines: Array[String] = []
 	for entry in goods:
 		if count(entry["id"]) > 0:
 			lines.append("%d  ×  %s" % [count(entry["id"]), entry["name"]])
-	return "\n".join(lines) if not lines.is_empty() else "The wagon is empty."
+	return "\n".join(lines) if not lines.is_empty() else "You have no supplies."

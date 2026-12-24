@@ -4,6 +4,8 @@ extends CanvasLayer
 
 signal opened
 signal closed
+## The player is leaving the game.
+signal quitting
 
 var _first: Button
 ## Another screen was already holding the game still when this one opened.
@@ -91,8 +93,9 @@ func _build() -> void:
 	_toggle(list, "Full screen", Settings.fullscreen, func(on: bool) -> void:
 		Settings.fullscreen = on
 		Settings.apply_fullscreen())
-	_button(list, "Quit game", func() -> void:
+	_button(list, "Save and quit", func() -> void:
 		Settings.save_to_disk()
+		quitting.emit()
 		get_tree().quit())
 
 

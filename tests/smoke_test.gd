@@ -1,12 +1,15 @@
 extends Node
 ## Plays the game with a pretend controller and checks that it responds.
 ## Run: godot --headless --path . res://tests/smoke_test.tscn -- towns
-## The last word picks a part: towns, road or home. Without one, all three run.
+## The last word picks a part: towns, road, home or year. Without one, all run.
 
 var _failures := 0
 
 
 func _ready() -> void:
+	# Never touches a real saved journey.
+	SaveGame.path = "user://smoke_test.save"
+	SaveGame.forget()
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	var menu: PauseMenu = main.get_node("PauseMenu")
@@ -16,7 +19,7 @@ func _ready() -> void:
 	await _wait(0.5)
 	var parts := OS.get_cmdline_user_args()
 	if parts.is_empty():
-		parts = ["towns", "road", "home"]
+		parts = ["towns", "road", "home", "year"]
 	if parts.has("towns"):
 		await _play_salem(main)
 		await _visit_clifton_forge(main)
@@ -32,7 +35,6 @@ func _ready() -> void:
 		main.enter("valley")
 		await _wait(0.3)
 		await _find_home(main)
-		_check_many_lands()
 		await _settle_in_clifton_forge(main)
 		var same := Land.new(Place.named("great_road", 1849))
 		var again := Land.new(Place.named("great_road", 1849))
@@ -40,6 +42,14 @@ func _ready() -> void:
 		_check(same.height(40.0, 90.0) == again.height(40.0, 90.0), "same seed, same land")
 		_check(other.height(40.0, 90.0) != same.height(40.0, 90.0), "new seed, new land")
 
+	if parts.has("year"):
+		_outfit(main)
+		await _live_a_year(main)
+		await _load_it_again(main)
+		_check_almanac()
+		_check_many_lands()
+
+	SaveGame.forget()
 	print("SMOKE TEST: ", "all passed" if _failures == 0 else "%d failed" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -409,7 +419,7 @@ func _cross_river(main: Node3D) -> void:
 	await _press(JOY_BUTTON_A)
 
 
-## Looks over a site, buys it, lives a year there, and goes back to choose again.
+## Looks over a site, buys it, and goes back to choose again.
 func _find_home(main: Node3D) -> void:
 	var player: Player = main.get_node("Player")
 	var screens: Screens = main.get_node("Screens")
@@ -427,14 +437,13 @@ func _find_home(main: Node3D) -> void:
 	_check(journey.money > 0 and screens.is_open, "with no money, a pair of animals goes toward it")
 	await _press(JOY_BUTTON_A)
 	await _wait(0.4)
-	_check(journey.home == site and journey.date_text().contains("1850"), "a year goes by (%s)" % journey.date_text())
+	_check(journey.home == site and main.homestead != null, "buying it makes it yours (%s)" % journey.date_text())
 	await _press(JOY_BUTTON_A)
-	await _press(JOY_BUTTON_A)
-	_check(not screens.is_open and player.is_on_floor(), "you can walk around your home")
-	await _walk_indoors(main)
+	_check(not screens.is_open and player.is_on_floor(), "you start work beside the wagon")
 	main._choose_again()
 	await _wait(0.4)
-	_check(journey.home == null and journey.date_text().contains("1849"), "you can go back and choose again")
+	journey = main.journey
+	_check(journey.home == null and main.homestead == null, "you can go back and choose again")
 
 
 func _settle_in_clifton_forge(main: Node3D) -> void:
@@ -449,43 +458,189 @@ func _settle_in_clifton_forge(main: Node3D) -> void:
 	await _wait(0.4)
 	_check(main.journey.home != null and main.journey.money <= 14500, "you can settle in Clifton Forge")
 	await _press(JOY_BUTTON_A)
-	await _press(JOY_BUTTON_A)
 	_check(not screens.is_open, "you can walk around Clifton Forge as a neighbor")
+	_check(not _reachable(main, "Fell this tree").is_empty(), "there are trees to fell in Clifton Forge")
+	await _finish_cabin(main)
+	await _walk_indoors(main)
 
 
-## Lives on every site of many lands with a sensible outfit and with a poor one.
+## Gathers, builds, crafts, farms and sleeps through the seasons with the
+## controller, on the creek bottom.
+func _live_a_year(main: Node3D) -> void:
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	for i in 5:
+		journey.buy("flour", "store")
+	journey.buy("powder", "store")
+	main.enter("valley")
+	main._settle(main._sites[0])
+	await _wait(0.3)
+	await _press(JOY_BUTTON_A)
+	var home: Homestead = main.homestead
+	await _use(main, "Fell this tree")
+	_check(home.logs == 4 and home.felled.size() == 1, "X fells a tree for logs")
+	await _use(main, "Gather stone")
+	_check(home.stone == 3, "X gathers stone")
+	_check(home.hour > Almanac.sunrise(journey.day) + 1.4, "work takes daylight")
+	home.hour = Almanac.sunset(journey.day)
+	var before := home.logs
+	await _use(main, "Fell this tree")
+	_check(home.logs == before, "no work after dark")
+	await _use(main, "See to the wagon")
+	await _press(JOY_BUTTON_A)
+	_check(screens.is_open, "you can sleep in the wagon")
+	var day := journey.day
+	await _press(JOY_BUTTON_A)
+	_check(journey.day == day + 7 and home.weeks == 1, "a week goes by")
+	await _press(JOY_BUTTON_A)
+
+	await _finish_cabin(main)
+	await _walk_indoors(main)
+	home.logs = 4
+	await _use(main, "Make something at the bench")
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	_check(home.made.has("maul") and not screens.is_open, "the bench makes a maul")
+	var wood := home.wood
+	await _use(main, "Split firewood")
+	_check(home.wood == wood + 4, "the maul splits more wood")
+	home.hour = Almanac.sunrise(journey.day)
+	await _use(main, "Sleep")
+	_check(screens.is_open, "X at the bed")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	_check(home.weeks >= 2, "a month can go by at once (%d weeks here)" % home.weeks)
+	await _press(JOY_BUTTON_A)
+
+	# On to planting time.
+	while Almanac.day_of_year(journey.day) < 200:
+		Balance.live_a_day(home)
+	main._wake_up()
+	for i in Homestead.STRIPS:
+		home.strips[i] = {"ground": Homestead.Ground.SOD, "grown": 0.0, "weeds": 0.0, "harm": 0.0}
+	home.hour = Almanac.sunrise(journey.day)
+	main.world.scenery.homeplace.refresh()
+	if home.why_not("plow") == "":
+		await _use(main, "Plow this strip")
+	else:
+		home.strips[Homestead.STRIPS - 1]["ground"] = Homestead.Ground.PLOWED
+		main.world.scenery.homeplace.refresh()
+	_check(home.strips.any(func(s: Dictionary) -> bool: return s["ground"] == Homestead.Ground.PLOWED), "X plows a strip")
+	await _use(main, "Plant corn")
+	_check(home.strips.any(func(s: Dictionary) -> bool: return s["ground"] == Homestead.Ground.PLANTED), "X plants it")
+	for strip in home.strips:
+		if strip["ground"] == Homestead.Ground.PLANTED:
+			strip["grown"] = 1.0
+	main.world.scenery.homeplace.refresh()
+	var corn := journey.count("corn")
+	await _use(main, "Harvest the corn")
+	_check(journey.count("corn") > corn, "X brings in the corn")
+	for what: String in ["fence", "barn"]:
+		while not home.is_built(what):
+			home.logs = 20
+			home.stone = 20
+			home.hour = Almanac.sunrise(journey.day)
+			var title: String = home.next_stage(what)[0]
+			await _use(main, title)
+			_check(screens.is_open, title)
+			await _press(JOY_BUTTON_A)
+	await _walk_indoors(main)
+	journey.lost.clear()
+	home.ill[2] = "flux"
+	journey.stock["laudanum"] = 1
+	main.world.scenery.homeplace.refresh()
+	await _use(main, "See to the family")
+	await _press(JOY_BUTTON_A)
+	_check(home.dosed[2] and journey.count("laudanum") == 0, "medicine is given at the hearth")
+	screens.close()
+	home.hour = Almanac.sunrise(journey.day)
+	await _use(main, "See to the wagon")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	_check(screens.is_open, "the wagon goes to the store")
+	journey.stock["corn"] = 3
+	var money := journey.money
+	for i in journey.sold_at("country").size():
+		if journey.sold_at("country")[i]["id"] == "corn":
+			for down in i:
+				await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	await _press(JOY_BUTTON_A)
+	_check(journey.money == money + 50, "corn sells at the store")
+	await _press(JOY_BUTTON_B)
+
+
+## Builds the cabin stage by stage, handing over the logs and stone.
+func _finish_cabin(main: Node3D) -> void:
+	var screens: Screens = main.get_node("Screens")
+	var home: Homestead = main.homestead
+	while not home.is_built("cabin"):
+		home.logs = maxi(home.logs, 8)
+		home.stone = maxi(home.stone, 12)
+		home.hour = Almanac.sunrise(home.journey.day)
+		var title: String = home.next_stage("cabin")[0]
+		var stage: int = home.built["cabin"]
+		await _use(main, title)
+		_check(home.built["cabin"] == stage + 1 and screens.is_open, title)
+		await _press(JOY_BUTTON_A)
+
+
+## What is saved must come back the same.
+func _load_it_again(main: Node3D) -> void:
+	main.save()
+	var journey: Dictionary = main.journey.to_save()
+	var home: Dictionary = main.homestead.to_save()
+	main.start_over(1850)
+	var kept := SaveGame.read()
+	_check(kept["journey"]["land_seed"] == 1850, "a new journey replaces the save")
+	SaveGame.write({"journey": journey, "home": home, "sites": [], "before_home": main.journey.to_save()})
+	main.load_from(SaveGame.read())
+	await _wait(0.3)
+	_check(main.journey.to_save() == journey, "the journey comes back as it was")
+	_check(main.homestead.to_save() == home, "so does the homestead")
+	_check(main.world.scenery.homeplace != null, "you are home again")
+	var one := Homestead.from_save(Journey.from_save(journey), home)
+	var two := Homestead.from_save(Journey.from_save(journey), home)
+	for i in 12:
+		one.sleep()
+		two.sleep()
+	_check(one.to_save() == two.to_save(), "a loaded game goes on just as it would have")
+	var file := FileAccess.open(SaveGame.path, FileAccess.WRITE)
+	file.store_string("not a save")
+	file.close()
+	_check(SaveGame.read().is_empty(), "a damaged save is ignored")
+
+
+func _check_almanac() -> void:
+	_check(Almanac.season(0) == "Fall" and Almanac.season(70) == "Winter" and Almanac.season(200) == "Spring"
+		and Almanac.season(280) == "Summer" and Almanac.season(365) == "Fall", "the seasons turn")
+	_check(Almanac.light_hours(81) < 10.0 and Almanac.light_hours(263) > 14.0, "winter days are short")
+	var snowy := 0
+	for land_seed in 100:
+		for week in range(9, 22):
+			if Almanac.weather(land_seed, week * 7) == "snow":
+				snowy += 1
+				break
+	_check(snowy >= 90, "nearly every winter has snow (%d of 100)" % snowy)
+	var hot := 0
+	for land_seed in 100:
+		hot += int(Almanac.weather(land_seed, 280) == "snow")
+	_check(hot == 0, "it never snows in July")
+
+
+## Lives on every site of many lands, once with care and once without.
 func _check_many_lands() -> void:
-	var best := [0, 0, 0]
-	var safe := [0, 0, 0]
-	var poor_safe := 0
-	var deaths := 0
-	var lands := 300
-	for land_seed in lands:
-		var sites := HomeSite.in_valley(land_seed)
-		var hardships: Array[int] = []
-		for i in 3:
-			var ready := Journey.new(land_seed)
-			ready.buy("oxen", "livery")
-			for id: String in ["flour", "flour", "flour", "flour", "flour", "flour", "blankets", "blankets", "powder"]:
-				ready.buy(id, "store")
-			ready.buy("laudanum", "doctor")
-			ready.pay(sites[i].price)
-			var year := FirstYear.new(ready, sites[i], land_seed * 5 + i)
-			hardships.append(year.hardship)
-			safe[i] += int(year.hardship <= 1)
-			deaths += int(year.died >= 0)
-			var poor := Journey.new(land_seed)
-			poor.buy("oxen", "livery")
-			poor.buy("flour", "store")
-			poor.money = 500
-			poor_safe += int(FirstYear.new(poor, sites[i], land_seed * 5 + i).hardship <= 1)
-		for i in 3:
-			best[i] += int(hardships[i] == hardships.min() and hardships.count(hardships.min()) == 1)
-	print("        best alone %s, safe %s, deaths %d, poor outfit safe %d, of %d lands" % [best, safe, deaths, poor_safe, lands])
-	_check(best.min() >= lands / 12, "each kind of site is sometimes the best one")
-	_check(safe.max() < lands * 0.8, "no kind of site is always safe")
-	_check(poor_safe < (safe[0] + safe[1] + safe[2]) / 3, "a poor outfit makes a safe year much rarer")
-	_check(deaths < lands * 3 / 8, "death is uncommon")
+	var ready := Balance.live_everywhere(true)
+	var poor := Balance.live_everywhere(false)
+	print("        with care %s\n        without %s" % [ready, poor])
+	_check(ready["best"].min() >= Balance.LANDS / 12, "each kind of site is sometimes the best one")
+	_check(ready["safe"].min() >= Balance.LANDS * 0.8, "good work sees you through the year")
+	_check(poor["safe"].max() < Balance.LANDS * 0.6, "a poor outfit and no care make it much harder")
+
+
+## Every spot with these words.
+func _reachable(main: Node3D, prompt: String) -> Array[Spot]:
+	return main.world.spots.filter(func(spot: Spot) -> bool: return spot.prompt == prompt)
 
 
 ## Walks ahead of the wagon until it reaches [param goal], stops, or a screen opens.

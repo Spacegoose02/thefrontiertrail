@@ -142,6 +142,9 @@ static func country(journey_seed: int, ride: Dictionary, day: int) -> Place:
 			place.river_offset = luck.randf_range(36.0, 44.0) * (1.0 if luck.randf() < 0.5 else -1.0)
 			place.river_width = luck.randf_range(17.0, 24.0)
 			place.river_level = -3.2
+	if place.kind == "river":
+		# The rivers toward the valley run to the New, and the others to the James.
+		place.waters = "new" if key.contains("valley") else "james"
 	if place.turned:
 		# Half a turn around the middle, which leaves the road where it was.
 		place.river_offset *= -1.0

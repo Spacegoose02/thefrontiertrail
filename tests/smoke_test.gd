@@ -1,7 +1,7 @@
 extends Node
 ## Plays the game with a pretend controller and checks that it responds.
 ## Run: godot --headless --path . res://tests/smoke_test.tscn -- towns
-## The last word picks a part: towns, life, road, ride, home, year or weather. Without one, all run.
+## The last word picks a part: towns, life, road, ride, home, year, weather or fishing. Without one, all run.
 
 var _failures := 0
 
@@ -21,7 +21,7 @@ func _ready() -> void:
 	await _wait(0.5)
 	var parts := OS.get_cmdline_user_args()
 	if parts.is_empty():
-		parts = ["towns", "life", "road", "ride", "home", "year", "weather"]
+		parts = ["towns", "life", "road", "ride", "home", "year", "weather", "fishing"]
 	if parts.has("towns"):
 		await _play_salem(main)
 		_check_routes(main)
@@ -73,6 +73,13 @@ func _ready() -> void:
 		await _hunt(main)
 		await _weather_storms(main)
 		_check_cold()
+
+	if parts.has("fishing"):
+		_outfit(main)
+		_check_fish()
+		await _fish(main)
+		await _find_fishing_everywhere(main)
+		_check_fish_as_food()
 
 	SaveGame.forget()
 	print("SMOKE TEST: ", "all passed" if _failures == 0 else "%d failed" % _failures)
@@ -1226,6 +1233,254 @@ func _open_ground(main: Node3D, ahead: float) -> Vector3:
 
 
 ## A storm at home, the crops and food it can spoil, and what protects them.
+## Stands the player on the bank nearest the start, looking at the water.
+func _to_the_bank(main: Node3D) -> bool:
+	var land: Land = main.world.land
+	var player: Player = main.get_node("Player")
+	for out in range(4, 236, 2):
+		for i in 96:
+			var at := Vector2.from_angle(i * TAU / 48.0) * out
+			# Looking outward first, and then back toward the middle.
+			var toward := at.normalized() * (1.0 if i < 48 else -1.0)
+			var ahead := at + toward * 2.8
+			if land.water_depth(at.x, at.y) <= 0.0 and land.water_depth(ahead.x, ahead.y) > 0.25 and land.outside(at.x, at.y) < -5.0:
+				player.spawn(land.on_ground(at.x, at.y) + Vector3.UP * 0.1, atan2(-toward.x, -toward.y))
+				return true
+	return false
+
+
+## Plays a fish as someone who has got the knack of it, or by only ever hauling.
+func _play_fish(main: Node3D, skilled := true) -> float:
+	var fishing: Fishing = main.fishing
+	var player: Player = main.get_node("Player")
+	var seconds := 0.0
+	while fishing.state == Fishing.FIGHTING and seconds < 240.0:
+		if skilled:
+			var toward := fishing.at - player.global_position
+			player.yaw = atan2(-toward.x, -toward.z) + 0.4 * fishing.way
+		fishing.live(0.05, not skilled or (not fishing.running and fishing.strain < 0.85))
+		seconds += 0.05
+	return seconds
+
+
+func _wait_for_cork(main: Node3D, state: int) -> float:
+	var seconds := 0.0
+	while main.fishing.state != state and seconds < 400.0:
+		main.fishing.live(0.05, false)
+		seconds += 0.05
+	return seconds
+
+
+func _fish(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var journey: Journey = main.journey
+	main.enter("clifton_forge")
+	await _wait(0.3)
+	var fishing: Fishing = main.fishing
+	fishing.luck.seed = 5
+	_check(_to_the_bank(main), "there is a bank to stand on")
+	await _wait(0.6)
+	_check(fishing.near_water(), "the game sees that you are by the water")
+	var stones := _reachable(main, "Look under the stone for bait")
+	_check(stones.size() >= 8, "there are stones to look under (%d)" % stones.size())
+	for spot in stones:
+		spot.action.call()
+	var bait := int(journey.bait.get("worms", 0)) + int(journey.bait.get("crayfish", 0))
+	_check(bait >= stones.size(), "there is bait under them (%d)" % bait)
+	await _press(JOY_BUTTON_DPAD_UP)
+	_check(fishing.state == Fishing.READY, "D-pad up takes out the pole")
+	var before := fishing.bait
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	_check(fishing.bait != before, "D-pad right changes the bait")
+	fishing.bait = "worms"
+	var worms := int(journey.bait["worms"])
+	_stick(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await _wait(0.5)
+	_check(fishing.state == Fishing.DRAWING and fishing.power > 0.2, "holding the trigger draws the pole back")
+	_stick(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await _wait(1.6)
+	_check(fishing.state in [Fishing.OUT, Fishing.NIBBLING], "letting go casts into the water")
+	_check(int(journey.bait["worms"]) == worms - 1, "a cast uses bait")
+	fishing.set_process(false)
+
+	# Striking too soon, too late and in time.
+	_wait_for_cork(main, Fishing.NIBBLING)
+	fishing.live(0.05, true)
+	_check(fishing.state == Fishing.OUT, "striking at a nibble scares it off")
+	_wait_for_cork(main, Fishing.TAKEN)
+	for i in 60:
+		fishing.live(0.05, false)
+	_check(fishing.state == Fishing.OUT and fishing.words().contains("bare"), "waiting too long loses the bait")
+	_cast_again(main)
+	_wait_for_cork(main, Fishing.TAKEN)
+	fishing.live(0.05, true)
+	_check(fishing.state == Fishing.FIGHTING, "striking in time hooks it")
+	fishing.fish = Fish.new("fallfish", 1.6)
+	_play_fish(main)
+	_check(fishing.state == Fishing.HELD, "you can land it")
+	fishing.set_process(true)
+	await _press(JOY_BUTTON_X)
+	_check(fishing.state == Fishing.READY and journey.count("fish") == 1, "X keeps it")
+	_check(journey.catches.size() == 1 and journey.catches_text().contains("Fallfish"), "the journal remembers it")
+	fishing.set_process(false)
+
+	# Rough handling, over many fish.
+	var landed := {true: 0, false: 0}
+	var longest := 0.0
+	var waits := 0.0
+	var hooks := 0
+	for skilled: bool in [true, false]:
+		for i in 30:
+			journey.hooks = 9
+			journey.bait["worms"] = 9
+			journey.fished.clear()
+			_cast_again(main)
+			waits += _wait_for_cork(main, Fishing.TAKEN) / 60.0
+			fishing.live(0.05, true)
+			fishing.fish = Fish.new("channel_catfish", 1.0 + i * 0.4)
+			longest = maxf(longest, _play_fish(main, skilled))
+			if fishing.state == Fishing.HELD:
+				landed[skilled] += 1
+				fishing.let_go()
+			elif not skilled:
+				hooks += 9 - journey.hooks
+	_check(landed[true] >= 24, "a patient hand lands most fish (%d of 30)" % landed[true])
+	_check(landed[false] <= 15 and hooks > 5, "only hauling breaks the line on big ones (%d of 30 landed, %d hooks lost)" % [landed[false], hooks])
+	_check(longest > 10.0 and longest < 120.0, "a big fish takes a while (%.0f seconds)" % longest)
+	_check(waits > 4.0 and waits < 40.0, "bites come often enough (%.0f seconds apart)" % waits)
+
+	# The water fills up again, given time.
+	for i in 8:
+		fishing._thin_out(1.0)
+	var thin := fishing.plenty()
+	journey.day += 5
+	_check(thin < 0.5 and fishing.plenty() > thin + 0.3, "fished out water comes back (%.2f to %.2f)" % [thin, fishing.plenty()])
+	journey.day -= 5
+	journey.hooks = 1
+	journey.stock["hooks"] = 0
+	fishing.state = Fishing.FIGHTING
+	fishing.fish = Fish.new("eel", 1.0)
+	fishing._lose("")
+	fishing._lose_hook()
+	_check(fishing.state == Fishing.AWAY and journey.hooks_left() == 0, "without hooks the pole goes away")
+	fishing.set_process(true)
+
+
+func _cast_again(main: Node3D) -> void:
+	var fishing: Fishing = main.fishing
+	_to_the_bank(main)
+	fishing._bring_in()
+	fishing._baited = false
+	for i in 3:
+		fishing.live(0.05, false)
+	for i in 9:
+		fishing.live(0.05, true)
+	for i in 30:
+		fishing.live(0.05, false)
+
+
+## Every place with water can be fished, and the pole stays away elsewhere.
+func _find_fishing_everywhere(main: Node3D) -> void:
+	var kinds := {}
+	for seed_now in range(1849, 1860):
+		for leg in Route.DAYS:
+			var ride := Route.start("salem", "clifton_forge", false)
+			ride["leg"] = leg
+			var kind := Route.country(seed_now, ride, 0).kind
+			if kind in ["creek", "river"] and not kinds.has(kind):
+				kinds[kind] = [seed_now, ride]
+	for place: String in ["valley", "new_river", "creek", "river"]:
+		if kinds.has(place):
+			main.journey.land_seed = kinds[place][0]
+			main.journey.ride = kinds[place][1]
+			main.enter("country")
+			main.riding.stow()
+			_check(not _reachable(main, "Look under the stone for bait").is_empty(), "a generated %s has bait beside it" % place)
+		else:
+			main.enter(place)
+		await _wait(0.3)
+		main.journey.hooks = 6
+		_check(_to_the_bank(main), "%s has a bank" % place)
+		main.fishing.toggle()
+		_check(main.fishing.state == Fishing.READY and main.fishing.lies.size() >= 3, "%s has fish lying in it (%d)" % [place, main.fishing.lies.size()])
+		main.fishing.set_process(false)
+		main.fishing.fish = null
+		var landed := 0
+		for i in 12:
+			main.journey.hooks = 9
+			_cast_again(main)
+			main.fishing._baited = true
+			_wait_for_cork(main, Fishing.TAKEN)
+			main.fishing.live(0.05, true)
+			_play_fish(main)
+			if main.fishing.state == Fishing.HELD:
+				landed += 1
+				main.fishing.let_go()
+		_check(landed >= 9, "%s gives up its fish (%d of 12)" % [place, landed])
+		main.get_node("Player").riding = true
+		main.fishing.live(0.05, false)
+		_check(main.fishing.state == Fishing.AWAY, "the pole goes away when you ride")
+		main.get_node("Player").riding = false
+	main.fishing.set_process(true)
+	main.fishing.toggle()
+	main.journey.stock["saddle_horse"] = 1
+	main.riding.get_up("saddle_horse")
+	await _wait(0.2)
+	_check(main.riding.is_up() and main.fishing.state == Fishing.AWAY and not main.fishing.near_water(), "the pole goes away in the saddle")
+	await _press(JOY_BUTTON_DPAD_UP)
+	_check(main.fishing.state == Fishing.AWAY, "you cannot fish from the saddle")
+	main.enter("great_road")
+	await _wait(0.2)
+	_check(main.fishing == null, "there is no fishing where there is no water")
+
+
+func _check_fish() -> void:
+	for waters: String in ["creek", "james", "new"]:
+		for warm: float in [2.0, 8.0, 14.0, 24.0]:
+			_check(Fish.appetite(waters, warm, 0, "worms") > 0.03, "something bites in %s water at %d degrees" % [waters, warm])
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 1
+	var most := 0.0
+	var total := 0.0
+	for i in 400:
+		var one := Fish.biting(luck, "new", 18.0, 2, "crayfish", 2.0)
+		most = maxf(most, one.pounds)
+		total += one.pounds / 400.0
+	_check(most > 20.0 and total < 9.0, "the river holds a few giants (%.0f lb, usually %.1f)" % [most, total])
+	for one in Fish.all():
+		var figure := Fish.new(one["id"], 1.0).figure()
+		var long := (figure.get_child(0) as MeshInstance3D).mesh.get_aabb().size.z / 0.254
+		_check(absf(long - float(one["inches"])) < float(one["inches"]) * 0.15, "a %s is drawn to size (%.1f of %.1f inches)" % [one["name"], long, one["inches"]])
+		figure.free()
+
+
+func _check_fish_as_food() -> void:
+	var journey := Journey.new(1849)
+	journey.add_fish(0.6)
+	journey.add_fish(0.6)
+	_check(journey.count("fish") == 1, "small fish add up")
+	journey.add_fish(30.0)
+	journey.stock["flour"] = 2
+	journey.travel(1, 0)
+	_check(journey.count("flour") == 2 and journey.count("fish") < 22, "fresh fish is eaten first, and does not keep")
+	journey.hooks = 0
+	journey.stock["hooks"] = 1
+	journey.lose_hook()
+	_check(journey.hooks == 11 and journey.count("hooks") == 0, "a new packet of hooks is opened")
+	journey.bait = {"worms": 3}
+	var again := Journey.from_save(journey.to_save())
+	_check(again.hooks == 11 and again.bait["worms"] == 3, "hooks and bait are saved")
+	var home := Homestead.new(journey, HomeSite.in_valley(1849)[0])
+	journey.stock["fish"] = 40
+	journey.stock["salt"] = 1
+	journey.stock["venison"] = 3
+	home.made.append("barrel")
+	home.work("salt")
+	_check(journey.count("cured") == 3 and journey.count("cured_fish") == 25 and journey.count("fish") == 15, "salt keeps fish along with meat")
+	home.sleep()
+	_check(journey.count("fish") == 0 and journey.count("cured_fish") + journey.count("cured") > 0, "fresh fish is gone in a week")
+
+
 func _weather_storms(main: Node3D) -> void:
 	var screens: Screens = main.get_node("Screens")
 	_outfit(main)

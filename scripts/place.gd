@@ -19,6 +19,9 @@ var river_offset := 0.0
 var river_width := 18.0
 var river_level := -2.5
 var river_depth := 1.8
+## Which fish live here: "creek", "james" for the rivers that run east to the
+## sea, or "new" for the New River.
+var waters := "creek"
 ## True when the river lies across the road instead of beside it.
 var river_crosses := false
 ## Depth of the water at the ford, in meters.
@@ -83,6 +86,7 @@ static func named(which: String, journey_seed: int, river_stage := 0) -> Place:
 			place.hills = 0.6
 			place.forest_start = 82.0
 			place.river_offset = 36.0
+			place.waters = "james"
 			place.gorge = 105.0
 			place.sun_height = 46.0
 			place.near_ridge = 90.0
@@ -95,8 +99,9 @@ static func named(which: String, journey_seed: int, river_stage := 0) -> Place:
 			place.hills = 0.4
 			place.forest_start = 105.0
 			place.river_offset = 37.0
-			place.river_width = 6.0
-			place.river_depth = 0.45
+			place.river_width = 9.0
+			# Deep enough to hold fish, and shallow enough to wade.
+			place.river_depth = 0.8
 			place.gorge = 70.0
 			place.near_ridge = 65.0
 			place.ridge_start = 48.0
@@ -110,6 +115,7 @@ static func named(which: String, journey_seed: int, river_stage := 0) -> Place:
 			place.forest_start = 132.0
 			place.river_crosses = true
 			place.river_width = 86.0
+			place.waters = "new"
 			place.river_level = -3.0
 			place.ford_depth = [0.35, 0.6, 1.0][river_stage]
 			place.start_z = 134.0

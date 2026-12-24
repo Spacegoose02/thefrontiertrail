@@ -8,6 +8,7 @@ signal changed
 
 const GOODS_PATH := "res://data/goods.json"
 const SHOTS_PER_BOX := 25
+const HOOKS_PER_PACKET := 12
 const START_MONEY := 20000
 const WAGON_LIMIT := 2400
 const FOOD_PER_PERSON := 2.5
@@ -23,6 +24,7 @@ const SAVED: Array[String] = [
 	"land_seed", "place", "day", "miles", "hours", "river_stage", "money", "plays_woman", "stock",
 	"_opened_food", "_opened_grain", "surname",
 	"mount", "ride", "heat", "wet", "sticks", "shots", "strikes", "strain", "ties",
+	"hooks", "bait", "fished", "catches", "_fish_over",
 ]
 const WOMEN: Array[String] = [
 	"Martha", "Sarah", "Eliza", "Hannah", "Lucy", "Nancy", "Rebecca", "Catherine", "Susan", "Jane",
@@ -78,6 +80,16 @@ var wet := 0.0
 var sticks := 0
 ## Shots left in the box of powder and lead that is open.
 var shots := 0
+## Fish hooks in your tin, not counting packets still unopened.
+var hooks := 6
+## Live bait you have found, by kind.
+var bait := {}
+## How far each water has been fished down, by the seed of its land: the day, and how many were taken.
+var fished := {}
+## Each kind of fish you have caught: how many, and the heaviest in pounds.
+var catches := {}
+## Parts of a pound of fish, until they add up to a whole one.
+var _fish_over := 0.0
 ## Counts every try at lighting a fire, so that each has its own luck.
 var strikes := 0
 ## Health the family lost on the way, to cold nights and falls.
@@ -324,6 +336,50 @@ func take_shot() -> bool:
 	return true
 
 
+func hooks_left() -> int:
+	return hooks + count("hooks") * HOOKS_PER_PACKET
+
+
+## A hook goes off with a fish, and a new packet is opened when it was the last.
+func lose_hook() -> void:
+	if hooks < 1 and count("hooks") > 0:
+		stock["hooks"] = count("hooks") - 1
+		hooks += HOOKS_PER_PACKET
+	hooks = maxi(hooks - 1, 0)
+	changed.emit()
+
+
+func add_fish(pounds: float) -> void:
+	_fish_over += pounds
+	stock["fish"] = count("fish") + int(_fish_over)
+	_fish_over -= int(_fish_over)
+	changed.emit()
+
+
+## Writes down a catch. Returns true when it beats an earlier one of its kind.
+func note_catch(id: String, pounds: float) -> bool:
+	var kept: Array = catches.get(id, [0, 0.0])
+	catches[id] = [int(kept[0]) + 1, maxf(float(kept[1]), pounds)]
+	return int(kept[0]) > 0 and pounds > float(kept[1])
+
+
+## The fish you have caught, for the journal. Empty when there are none.
+func catches_text() -> String:
+	var lines: Array[String] = []
+	for id: String in catches:
+		lines.append("%s %d, best %s" % [String(Fish.named(id)["name"]).capitalize(), catches[id][0], Fish.new(id, catches[id][1]).weight_text()])
+	return "" if lines.is_empty() else "Fish caught:  " + ";  ".join(lines)
+
+
+## Fresh fish does not wait. What is left after some days turns, sooner in warm
+## weather. Returns the pounds lost.
+func spoil_fish(days: int, warm: float) -> int:
+	var part := 1.0 if warm > 10.0 or days > 3 and warm > 3.0 else (0.5 if warm > 3.0 else 0.1)
+	var gone := ceili(count("fish") * part) if count("fish") > 0 else 0
+	stock["fish"] = count("fish") - gone
+	return gone
+
+
 ## Small game goes straight into the pot, on top of what is counted in stores.
 func add_loose_food(pounds: float) -> void:
 	_opened_food -= pounds
@@ -397,6 +453,8 @@ func travel(days: int, distance: int) -> String:
 		words += " It was not enough, and everyone is hungry."
 	else:
 		words += " You have enough for %d more days." % food_days()
+	if spoil_fish(days, air(12.0)) > 0:
+		words += "\nThe fish you did not eat has turned, and you throw it out."
 	if team() == "horses":
 		words += "\n" + _feed_horses(GRAIN_PER_PAIR * team_pairs() * days)
 	changed.emit()
@@ -416,6 +474,10 @@ func _eat(pounds: float) -> void:
 		for entry in goods:
 			if entry["kind"] != "food" or count(entry["id"]) == 0:
 				continue
+			# Fresh fish is eaten while it is fresh.
+			if entry["id"] == "fish":
+				most = entry
+				break
 			if most.is_empty() or _pounds_of(entry) > _pounds_of(most):
 				most = entry
 		if most.is_empty():

@@ -4,7 +4,7 @@ extends Node
 ## Run: godot --path . --resolution 1920x1200 res://tests/screenshots.tscn -- salem
 ## The first word after the dashes is what to photograph, and any more pick single
 ## pictures by how their names begin. The places are: salem, clifton_forge, great_road, alleghany, new_river,
-## valley, people, indoors, seasons, building, growing, weather, hunting,
+## valley, people, indoors, seasons, building, growing, weather, hunting, fishing,
 ## townsfolk, happenings, riding, country or back_country.
 
 const FOLDER := "res://build/screenshots"
@@ -47,6 +47,8 @@ func _ready() -> void:
 			await _weather()
 		"hunting":
 			await _hunting()
+		"fishing":
+			await _fishing()
 		"growing":
 			await _growing()
 		"building":
@@ -771,6 +773,135 @@ func _hunting() -> void:
 			await _shoot("c9-down")
 		animal.free()
 		number += 1
+
+
+## A cast, a fight and a catch, and every kind of fish side by side.
+func _fishing() -> void:
+	_load_wagon()
+	_screens.close()
+	_main.enter("clifton_forge")
+	_main.journey.bait = {"worms": 7, "crayfish": 2}
+	var land: Land = _main.world.land
+	var z := 52.0
+	var bank: float = land.river_x(z) - _main.world.place.river_width * 0.5 - 4.5
+	_player.spawn(land.on_ground(bank, z) + Vector3.UP * 0.1, -PI / 2.0)
+	_player.pitch = -0.16
+	await _wait(0.6)
+	await _shoot("d1-by-the-water")
+	var fishing: Fishing = _main.fishing
+	fishing.luck.seed = 3
+	fishing.toggle()
+	_player.yaw = -1.25
+	await _wait(0.4)
+	fishing.set_process(false)
+	fishing.live(0.05, false)
+	for i in 14:
+		fishing.live(0.05, true)
+		await _still(fishing)
+	await _shoot("d2-drawn-back")
+	for i in 30:
+		fishing.live(0.05, false)
+		await _still(fishing)
+	await _shoot("d3-watching-the-cork")
+	fishing.fish = Fish.new("fallfish", 2.1)
+	fishing.state = Fishing.TAKEN
+	fishing._until = 9.0
+	fishing.ripple(fishing.at, 1.0)
+	for i in 8:
+		fishing.live(0.05, false)
+		await _still(fishing)
+	await _shoot("d4-strike")
+	fishing.live(0.05, true)
+	fishing.at = land.on_ground(bank + 7.0, z - 2.5)
+	fishing.at.y = _main.world.place.river_level
+	fishing.running = true
+	fishing._until = 9.0
+	fishing.way = 1.0
+	fishing.vigor = 0.6
+	fishing.strain = 0.7
+	for i in 12:
+		fishing.live(0.03, true)
+		fishing.vigor = 0.6
+		await _still(fishing)
+	await _shoot("d5-playing-it")
+	fishing._land()
+	for i in 20:
+		await _still(fishing)
+	await _shoot("d6-landed")
+	fishing.let_go()
+	fishing.put_away()
+	_main.hud.show_message("", 0.0)
+	_main.enter("new_river")
+	_player.spawn(land.on_ground(0, 0), 0.0)
+	var at: Vector3 = _main.world.land.by_road(48.0, 30.0)
+	_player.spawn(at + Vector3.UP * 0.1, 0.0)
+	_player.pitch = -0.1
+	fishing = _main.fishing
+	fishing.toggle()
+	await _wait(0.3)
+	fishing.set_process(false)
+	fishing.fish = Fish.new("flathead_catfish", 27.0)
+	fishing._land()
+	for i in 20:
+		await _still(fishing)
+	await _shoot("d7-flathead")
+	fishing.let_go()
+	fishing.put_away()
+	_main.hud.show_message("", 0.0)
+	var row: Array[Node3D] = []
+	for one in Fish.all():
+		var i := row.size()
+		var figure := Fish.new(one["id"], 1.0).figure()
+		_player.camera.add_child(figure)
+		figure.rotation.y = PI / 2.0
+		figure.position = Vector3(-0.42 + 0.42 * (i % 3), 0.20 - 0.17 * (i / 3), -0.85)
+		if one["form"] == "eel":
+			figure.scale = Vector3.ONE * 0.6
+		row.append(figure)
+	await _shoot("d8-every-fish")
+	for figure in row:
+		figure.free()
+	_main.enter("valley")
+	z = 20.0
+	bank = _main.world.land.river_x(z) - 4.5
+	_player.spawn(_main.world.land.on_ground(bank, z) + Vector3.UP * 0.1, -0.9)
+	_player.pitch = -0.2
+	fishing = _main.fishing
+	fishing.toggle()
+	await _wait(0.3)
+	await _shoot("e1-creek")
+	fishing.put_away()
+	for leg in Route.DAYS:
+		var ride := Route.start("salem", "clifton_forge", false)
+		ride["leg"] = leg
+		var kind: String = Route.country(_main.journey.land_seed, ride, 0).kind
+		if not kind in ["river", "creek"]:
+			continue
+		_main.journey.ride = ride
+		_main.enter("country")
+		_main.riding.stow()
+		var there: Land = _main.world.land
+		var where: Place = _main.world.place
+		if kind == "river":
+			var side := signf(where.river_offset)
+			_player.spawn(there.on_ground(there.river_x(z) - side * (where.river_width * 0.5 + 4.0), z) + Vector3.UP * 0.1, -side * 1.2)
+		else:
+			var beyond := there.road_x(where.river_at) + 16.0
+			_player.spawn(there.on_ground(beyond, there.river_z(beyond) + where.river_width * 0.5 + 2.0) + Vector3.UP * 0.1, -0.4)
+		_player.pitch = -0.2
+		_main.fishing.toggle()
+		await _wait(0.4)
+		await _shoot("e2-country-" + kind)
+		_main.fishing.put_away()
+	_main.use("store")
+	await _shoot("d9-store")
+	_screens.trade(_main.journey, "country", "The country store", "\"Venison and fish I will buy. The rest came a long way.\"")
+	await _shoot("d10-country-store")
+
+
+func _still(fishing: Fishing) -> void:
+	await get_tree().process_frame
+	fishing._draw()
 
 
 func _wait(seconds: float) -> void:

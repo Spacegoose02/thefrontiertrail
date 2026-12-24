@@ -52,6 +52,12 @@
     {"id": "cured", "name": "Smoked or salted meat, 25 lb", "detail": "Keeps through the heat and the cold.", "kind": "food", "pounds": 25, "max": 99,
       "price": {"country": 110}, "basis": "estimate"},
     {"id": "dried", "name": "Dried pumpkin and beans, 20 lb", "detail": "Strings of it hang from the rafters and keep for a year.", "kind": "food", "pounds": 20, "max": 99,
-      "price": {}, "basis": "estimate"}
+      "price": {}, "basis": "estimate"},
+    {"id": "hooks", "name": "Hooks and line, a dozen", "detail": "For the pole you cut yourself. A big fish that breaks your line takes the hook with it.", "kind": "fishing", "pounds": 0, "max": 6,
+      "price": {"store": 12, "forge": 18, "country": 15}, "basis": "estimate"},
+    {"id": "fish", "name": "Fresh fish, 1 lb", "detail": "Eat it, sell it or smoke it soon. It does not keep.", "kind": "food", "pounds": 1, "max": 99,
+      "price": {"forge": 4, "country": 3}, "basis": "estimate"},
+    {"id": "cured_fish", "name": "Smoked or salted fish, 1 lb", "detail": "Keeps through the heat and the cold.", "kind": "food", "pounds": 1, "max": 99,
+      "price": {"country": 5}, "basis": "estimate"}
   ]
 }

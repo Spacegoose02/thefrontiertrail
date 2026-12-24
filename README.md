@@ -16,7 +16,7 @@ Both towns are full of people with names, and days of their own. They open up sh
 
 **Ride from town to town.** Buy a saddle horse at the livery stable, or ride one of your own oxen or draft horses. Salem, Clifton Forge and the valley never change, but the country between them is made fresh for every new journey: farms, creeks, deep woods, river bottoms and high hills. Within a journey it stays the same, whichever way you ride. Your family brings the wagon along behind, and you camp each night. Whenever you would rather skip the road, choose **Quick travel**. Once you have a home, you can ride out to a town and be back the same day.
 
-The weather finds you on either road. At camp you can gather sticks, strike a fire and sleep warm, or take the rifle into the woods for meat.
+The weather finds you on either road. At camp you can gather sticks, strike a fire and sleep warm, take the rifle into the woods for meat, or fish any river or creek you come to.
 
 Then you live on it. Each day at home stands for a week, and each job takes some of the daylight. When you sleep, the week goes by.
 
@@ -28,8 +28,9 @@ Then you live on it. Each day at home stands for a week, and each job takes some
 - **Answer the gate.** Neighbors, travelers and old friends turn up, some to help and some to ask for it. Your own family has things to say too, and now and then a wish.
 - **Mind the weather.** Thunderstorms, heavy rain, snow and blizzards roll in and pass. Rain soaks you, cold wears you down, and a fire or a roof brings you back. Lightning can fell a tree or set the barn alight.
 - **Guard the crops.** Straw from the harvest holds the soil and takes the edge off a frost. A ditch turns floods, a brush windbreak stops the wind, and a scarecrow keeps off the crows.
-- **Make food last.** Fresh meat turns in warm weather, and roots freeze. Smoke or salt the meat, dry pumpkins by the fire, and dig a root cellar.
+- **Make food last.** Fresh meat turns in warm weather, and roots freeze. Smoke or salt meat and fish, dry pumpkins by the fire, and dig a root cellar.
 - **Hunt.** Creep up on deer, turkeys and rabbits with a rifle that fires once and is slow to load. They hear you walking, so go slowly and stay low.
+- **Fish.** Wherever there is a river or creek, look under stones for bait, cast near the rings where fish are rising, and strike when the cork goes under. Ease off when a big one runs and wind when it rests, or it breaks your line.
 - **Get through winter.** Light the fire yourself, keep it fed, and nurse whoever falls sick.
 
 The game saves when you arrive somewhere, after each job and each night, and when you choose **Save and quit**. There is one saved journey, and starting a new one replaces it. Every new journey has different land, and different land for sale.
@@ -72,6 +73,10 @@ The game picks a level the first time it runs. Change it under **Graphics** in t
 | Crouch | B | C |
 | Aim the rifle | Left trigger | Right mouse button |
 | Fire the rifle | Right trigger | Left mouse button |
+| Take out the fishing pole, or put it away | D-pad up | R |
+| Change bait | D-pad right | Q |
+| Cast: hold, then let go. Strike and wind in | Right trigger | Left mouse button |
+| Let a caught fish go | Left trigger | Right mouse button |
 | Journal | Y | Tab |
 | Pause and settings | Menu | Esc |
 | Show frame rate | View | F3 |
@@ -108,6 +113,8 @@ The game picks a level the first time it runs. Change it under **Graphics** in t
 | `scripts/exposure.gd` | How fast weather chills and soaks you |
 | `scripts/camping.gd` | Fires you lay and light, and dry sticks |
 | `scripts/hunt.gd`, `scripts/animal.gd`, `scripts/rifle.gd` | Hunting in the woods: the animals, how they notice you, and the rifle |
+| `scripts/fishing.gd`, `scripts/fish.gd`, `scripts/pole.gd` | Fishing: the cast, the bite and the fight, what each fish looks like, and the pole |
+| `data/fish.json` | Every fish: where it lives, when it feeds, what it takes and how hard it pulls |
 | `scripts/sounds.gd` | Every sound, made from noise when the game starts |
 | `scripts/save_game.gd` | Saves and loads the journey |
 | `scripts/main.gd` | Runs the journey and answers what the player does |

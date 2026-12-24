@@ -7,11 +7,14 @@ const PAD_HINT := "Left stick  Walk        Right stick  Look        Click left s
 const KEY_HINT := "WASD  Walk        Mouse  Look        Shift  Run        E  Use        Tab  Journal        Esc  Pause"
 const PAD_HUNT := "Left trigger  Aim        Right trigger  Fire        B  Crouch        D-pad down  Lay a fire        X  Use"
 const KEY_HUNT := "Right mouse  Aim        Left mouse  Fire        C  Crouch        F  Lay a fire        E  Use"
+const PAD_FISH := "Right trigger  Hold, then let go to cast        D-pad right  Bait        D-pad up  Put the pole away"
+const KEY_FISH := "Left mouse  Hold, then let go to cast        Q  Bait        R  Put the pole away"
+const STRAIN_WIDE := 340.0
 const PAD_RIDE := "Left stick  Ride        Click left stick  Run        A  Jump        B  Get down        X  Use        Y  Journal"
 const KEY_RIDE := "WASD  Ride        Shift  Run        Space  Jump        C  Get down        E  Use        Tab  Journal"
 const HINT_SECONDS := 14.0
 ## What each action is called on a controller and on a keyboard.
-const BUTTONS := {"lay_fire": ["D-pad down", "F"], "crouch": ["B", "C"], "interact": ["X", "E"]}
+const BUTTONS := {"lay_fire": ["D-pad down", "F"], "crouch": ["B", "C"], "interact": ["X", "E"], "fish": ["D-pad up", "R"], "aim": ["Left trigger", "Right mouse"]}
 
 var _hint := Label.new()
 var _message := Label.new()
@@ -23,6 +26,11 @@ var _rifle := Label.new()
 ## White that closes in from the edges as you freeze.
 var _frost := TextureRect.new()
 var _hunting := false
+var _fishing := false
+## How tight the fishing line is, as a bar that turns red before it parts.
+var _strain := ColorRect.new()
+var _strain_back := ColorRect.new()
+var _prompt_action := "interact"
 var _riding := false
 var _pad := false
 var _prompt_words := ""
@@ -58,6 +66,16 @@ func _ready() -> void:
 	_message.offset_top = -340.0
 	_message.offset_bottom = -215.0
 	_message.modulate.a = 0.0
+	_strain_back.color = Color(0.10, 0.07, 0.04, 0.55)
+	_strain_back.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_strain_back.offset_left = -STRAIN_WIDE * 0.5 - 3.0
+	_strain_back.offset_right = STRAIN_WIDE * 0.5 + 3.0
+	_strain_back.offset_top = -154.0
+	_strain_back.offset_bottom = -136.0
+	_strain_back.visible = false
+	add_child(_strain_back)
+	_strain.position = Vector2(3, 3)
+	_strain_back.add_child(_strain)
 	_use_pad(not Input.get_connected_joypads().is_empty())
 
 
@@ -99,6 +117,22 @@ func show_rifle(words: String) -> void:
 		_use_pad(_pad)
 
 
+## The fishing pole: what is happening, and how tight the line is, or below 0
+## while nothing is on it. Empty words put it away.
+func show_pole(words: String, strain := -1.0) -> void:
+	_strain_back.visible = strain >= 0.0
+	_strain.size = Vector2(STRAIN_WIDE * clampf(strain, 0.0, 1.0), 12.0)
+	_strain.color = Color(0.55, 0.70, 0.42).lerp(Color(0.86, 0.66, 0.24), smoothstep(0.45, 0.7, strain)).lerp(Color(0.84, 0.22, 0.14), smoothstep(0.72, 0.9, strain))
+	_rifle.text = "" if strain >= 0.0 else words
+
+
+func set_fishing(on: bool) -> void:
+	if _fishing != on:
+		_fishing = on
+		_hint_left = HINT_SECONDS
+		_use_pad(_pad)
+
+
 ## Changes the hints to the ones for riding, or back.
 func show_riding(up: bool) -> void:
 	if _riding != up:
@@ -112,10 +146,14 @@ func show_message(words: String, seconds := 2.5) -> void:
 	_message_left = seconds
 
 
-## What the "use" button would do right now. Empty hides it.
-func show_prompt(words: String) -> void:
+## What a button would do right now, usually the "use" button. Empty hides it.
+func show_prompt(words: String, action := "interact") -> void:
 	_prompt_words = words
-	_prompt.text = "" if words == "" else "%s   %s" % ["X" if _pad else "E", words]
+	_prompt_action = action
+	if words == "" or action == "":
+		_prompt.text = words
+	else:
+		_prompt.text = "%s   %s" % [button(action), words]
 
 
 ## The lines in the top right corner: date, money and what to do next.
@@ -150,7 +188,9 @@ func _use_pad(pad: bool) -> void:
 		_hint.text = PAD_RIDE if pad else KEY_RIDE
 	elif _hunting:
 		_hint.text = PAD_HUNT if pad else KEY_HUNT
-	show_prompt(_prompt_words)
+	elif _fishing:
+		_hint.text = PAD_FISH if pad else KEY_FISH
+	show_prompt(_prompt_words, _prompt_action)
 
 
 func _style(label: Label, size: int, preset: Control.LayoutPreset, top: float) -> void:

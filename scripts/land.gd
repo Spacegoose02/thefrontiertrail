@@ -173,6 +173,14 @@ func water_depth(x: float, z: float) -> float:
 	return maxf(place.river_level - height(x, z), 0.0)
 
 
+## Which way the water runs here, as a level direction. Rivers beside the road
+## run on past you, and one across the road runs to the left.
+func current(x: float, z: float) -> Vector3:
+	if place.river_crosses:
+		return Vector3(-1.0, 0.0, river_z(x) - river_z(x + 1.0)).normalized()
+	return Vector3(river_x(z - 1.0) - river_x(z), 0.0, -1.0).normalized()
+
+
 func on_ground(x: float, z: float) -> Vector3:
 	return Vector3(x, height(x, z), z)
 

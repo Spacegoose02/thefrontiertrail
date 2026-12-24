@@ -499,6 +499,16 @@ func person(z: float, aside: float, look: Dictionary) -> Vector3:
 	return at
 
 
+## Someone walking up and down, by way of points given as [along the road, aside].
+func walker(points: Array[Vector2], look: Dictionary) -> void:
+	var path: Array[Vector3] = []
+	for point in points:
+		path.append(land.by_road(point.x, point.y))
+	var body := People.figure(look)
+	add_child(body)
+	body.stroll(land, path)
+
+
 ## The home you build, with a woodpile and a lit hearth.
 func cabin(z: float, side: float, setback: float) -> void:
 	house(z, side, setback, Vector2(7.0, 5.5), {"wall": LOG, "logs": true, "stack": STONE, "porch": true, "inside": "home"})

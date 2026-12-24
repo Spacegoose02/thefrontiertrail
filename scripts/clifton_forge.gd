@@ -219,7 +219,7 @@ func _people() -> void:
 	var clerk := person(-4.0, -5.2, {"coat": Color("2f3a33"), "hat": Color("2a221c"), "beard": true, "arms": "hip"})
 	world.spots.append(Spot.new(clerk, "Trade with the ironworks", world.used.emit.bind("forge")))
 	var hammerman := person(-15.5, 9.6, {
-		"skin": People.BROWN_SKIN, "coat": Color("b7a98c"), "apron": Color("4a3323"), "sleeves": true,
+		"skin": People.BROWN_SKIN, "coat": Color("b7a98c"), "apron": Color("4a3323"), "sleeves": true, "curly": true,
 		"hair": Color("15110f"),
 	})
 	world.spots.append(Spot.new(hammerman, "Talk to the hammerman", world.used.emit.bind("hammerman")))
@@ -229,7 +229,10 @@ func _people() -> void:
 	})
 	parlor.person(2.9, 1.5, {"woman": true, "coat": Color("4a5a4c"), "apron": WHITE, "hair": Color("7a736a")}, 1.0)
 	world.spots.append(Spot.new(williamson, "Talk to Mr. Williamson", world.used.emit.bind("williamson")))
-	person(-26.0, -8.0, {"skin": People.BROWN_SKIN, "coat": Color("8a7a60"), "sleeves": true, "hat": Color("5a4a34"), "turn": 0.6})
+	person(-26.0, -8.0, {"skin": People.BROWN_SKIN, "coat": Color("8a7a60"), "sleeves": true, "curly": true, "hair": Color("15110f"), "hat": Color("5a4a34"), "turn": 0.6})
+	walker([Vector2(70.0, -4.4), Vector2(30.0, -4.6), Vector2(4.0, -4.2), Vector2(30.0, -4.6)], {
+		"coat": Color("5a4636"), "hat": Color("7a6544"), "sleeves": true, "beard": true, "hair": Color("6b4526"),
+	})
 	var flat := land.by_road(34.0, 12.0)
 	world.keep_clear(flat, 13.0)
 	world.spots.append(Spot.new(flat, "Look over the river flat", world.used.emit.bind("flat"), 6.0))

@@ -90,13 +90,19 @@ func _townspeople() -> void:
 	_offer_use(clerk, "Talk to the county clerk", "clerk")
 	var smithy := room("smithy")
 	smithy.person(0.6, -smithy.size.y * 0.5 + 0.95, {
-		"sleeves": true, "coat": Color("5a4a3a"), "apron": Color("4a3323"), "hair": Color("1c1613"), "beard": true, "tall": 1.04,
+		"sleeves": true, "coat": Color("5a4a3a"), "apron": Color("4a3323"), "hair": Color("1c1613"), "beard": true, "tall": 1.04, "works": true,
 	})
 	person(27.0, -5.6, {"woman": true, "coat": Color("3f5566"), "hat": Color("d8d0bc"), "turn": 0.9})
 	person(25.7, -5.2, {"woman": true, "coat": Color("7a6a3c"), "shawl": Color("6b3a34"), "hair": Color("8a5a30"), "turn": -1.5})
 	person(5.6, 5.4, {
 		"coat": Color("2e2a33"), "hat": Color("1b1a1a"), "hat_style": "top", "vest": Color("7d6a3c"), "arms": "hip",
 		"hair": Color("5a4a3c"), "turn": 0.4,
+	})
+	walker([Vector2(52.0, 4.6), Vector2(20.0, 4.8), Vector2(-24.0, 4.6), Vector2(20.0, 4.8)], {
+		"woman": true, "coat": Color("6d5a76"), "hat": Color("d2c4a4"), "apron": WHITE,
+	})
+	walker([Vector2(4.0, -4.6), Vector2(-40.0, -4.8), Vector2(-18.0, -4.6), Vector2(48.0, -4.4)], {
+		"coat": Color("4c5547"), "hat": Color("6e5b40"), "vest": Color("8a6a44"), "hair": Color("3a2a1c"),
 	})
 	var post := land.by_road(SIGNPOST_Z, 6.8)
 	world.spots.append(Spot.new(post, "Choose your road", world.used.emit.bind("roads"), 5.0))

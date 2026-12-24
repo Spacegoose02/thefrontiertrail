@@ -68,21 +68,28 @@ func _people() -> void:
 		{"woman": true, "coat": Color("5c3340"), "apron": Builder.WHITE, "hair": Color("6a3a20")},
 		{"coat": Color("6a4a2e"), "hat": Color("8c7650"), "beard": true, "hair": Color("7a4a26"), "arms": "hip"},
 		{"woman": true, "coat": Color("3f5566"), "hat": Color("d8d0bc"), "shawl": Color("7a4a44")},
-		{"skin": People.BROWN_SKIN, "sleeves": true, "coat": Color("8a7a60"), "apron": Color("4a3323"), "hair": Color("15110f")},
+		{"skin": People.BROWN_SKIN, "sleeves": true, "coat": Color("8a7a60"), "apron": Color("4a3323"), "hair": Color("15110f"), "curly": true},
 		{"coat": Color("2e2a33"), "hat": Color("1b1a1a"), "hat_style": "top", "vest": Color("7d6a3c"), "hair": Color("8a8580")},
 	]
 	for i in looks.size():
 		var body := People.figure(looks[i])
-		body.position = land.by_road(60.0, 4.0 + i * 0.95)
+		body.position = land.by_road(60.0, -9.0 + i * 0.95)
 		body.rotation.y = PI
 		_main.world.add_child(body)
-	_main.world.mow(land.by_road(60.0, 6.4), Vector2(9.0, 6.0))
-	await _from(63.8, 6.4, 0.0, "50-people")
+	_main.world.mow(land.by_road(60.0, -6.6), Vector2(9.0, 6.0))
+	await _from(63.2, -6.6, 0.0, "50-people")
 	for i in looks.size():
-		_player.spawn(land.by_road(60.95, 4.0 + i * 0.95 + 0.28), 0.29)
+		_player.spawn(land.by_road(60.85, -9.0 + i * 0.95 + 0.25), 0.29)
 		await _shoot("5%d-face" % (i + 1))
-	_player.spawn(land.by_road(59.2, 4.9 - 1.1), PI + 0.95)
+	_player.spawn(land.by_road(58.0, -6.6), PI)
 	await _shoot("57-behind")
+	var walking := People.figure(looks[0])
+	walking.stroll(land, [land.by_road(72.0, -2.0), land.by_road(40.0, -2.0)])
+	_main.world.add_child(walking)
+	_player.spawn(land.by_road(68.5, -4.6), -PI / 2.0)
+	for i in 60:
+		walking._process(0.05)
+	await _shoot("58-walking")
 
 
 func _indoors() -> void:
@@ -102,7 +109,7 @@ func _indoors() -> void:
 
 ## From just inside the door, looking toward the back.
 func _inside(room: Room, title: String) -> void:
-	_player.spawn(room.spot(-0.4, room.size.y * 0.5 - 0.5), room.node.rotation.y - 0.12)
+	_player.spawn(room.spot(0.35, room.size.y * 0.5 - 0.8), room.node.rotation.y)
 	_main.world.shade(_player.global_position, 10.0)
 	await _shoot(title)
 

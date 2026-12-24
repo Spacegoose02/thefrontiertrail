@@ -192,7 +192,7 @@ func _sack(x: float, y: float, z: float, turn := 0.0) -> void:
 ## Shelves against the back wall, filled with small things.
 func _shelves(x: float, long: float, goods: String, z := INF) -> void:
 	if z == INF:
-		z = -size.y * 0.5 + 0.19
+		z = -size.y * 0.5 + 0.27
 	_box(Vector3(long, 2.3, 0.03), x, 1.15, z - 0.17, DARK_WOOD)
 	for side: float in [-1.0, 1.0]:
 		_box(Vector3(0.05, 2.3, 0.36), x + side * long * 0.5, 1.15, z, DARK_WOOD)
@@ -394,15 +394,22 @@ func _straw(x: float, z: float, wide: float) -> void:
 func _smithy() -> void:
 	var back := -size.y * 0.5
 	var right := size.x * 0.5
-	var stone := Color(0.40, 0.37, 0.35)
+	var stone := Color(0.46, 0.39, 0.33)
 	_box(Vector3(1.5, 0.85, 1.3), right - 0.75, 0.42, back + 1.2, stone, true)
-	_box(Vector3(1.5, 0.7, 1.3), right - 0.75, 2.4, back + 1.2, stone.lightened(0.05))
+	_box(Vector3(0.35, 1.3, 1.3), right - 0.17, 1.4, back + 1.2, stone.darkened(0.25))
+	_box(Vector3(1.5, 0.5, 1.3), right - 0.75, 2.05, back + 1.2, stone.lightened(0.05))
+	_box(Vector3(1.0, 0.5, 0.9), right - 0.5, 2.5, back + 1.2, stone)
+	for side: float in [-1.0, 1.0]:
+		_box(Vector3(0.12, 1.0, 0.12), right - 1.4, 1.33, back + 1.2 + side * 0.58, IRON)
 	for i in 7:
 		_flame(Vector3(right - 0.95 + 0.15 * (i % 3), floor_y + 0.88, back + 1.0 + 0.15 * (i / 3)), Vector3(0.10, 0.06, 0.10), Color(1.0, 0.42, 0.10), 2.8)
 	_light(Vector3(right - 1.4, floor_y + 1.25, back + 1.4), Color(1.0, 0.50, 0.22), 3.0, 7.5)
 	# Bellows, anvil and trough.
 	_kit.box(Vector3(0.7, 0.10, 1.0), Vector3(right - 0.7, floor_y + 1.05, back + 2.6), WOOD, Basis(Vector3.RIGHT, 0.12))
 	_kit.box(Vector3(0.62, 0.26, 0.9), Vector3(right - 0.7, floor_y + 0.88, back + 2.6), Color("3a271a"), Basis(Vector3.RIGHT, 0.06))
+	for side: float in [-1.0, 1.0]:
+		for end: float in [-1.0, 1.0]:
+			_box(Vector3(0.09, 0.8, 0.09), right - 0.7 + side * 0.28, 0.4, back + 2.6 + end * 0.38, DARK_WOOD)
 	_block(Vector3(0.8, 1.1, 1.1), right - 0.7, 0.55, back + 2.6)
 	_kit.cone(0.24, 0.21, 0.52, 9, Vector3(0.6, floor_y + 0.26, back + 1.7), DARK_WOOD)
 	_kit.box(Vector3(0.30, 0.10, 0.18), Vector3(0.6, floor_y + 0.57, back + 1.7), IRON)

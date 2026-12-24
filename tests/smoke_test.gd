@@ -1,6 +1,7 @@
 extends Node
 ## Plays the game with a pretend controller and checks that it responds.
-## Run: godot --headless --path . res://tests/smoke_test.tscn
+## Run: godot --headless --path . res://tests/smoke_test.tscn -- towns
+## The last word picks a part: towns, road or home. Without one, all three run.
 
 var _failures := 0
 
@@ -8,15 +9,52 @@ var _failures := 0
 func _ready() -> void:
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	var player: Player = main.get_node("Player")
 	var menu: PauseMenu = main.get_node("PauseMenu")
 	# This scene keeps running while paused, so the game under it must not inherit that.
 	main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	menu.close()
 	await _wait(0.5)
-	await _play_salem(main)
-	await _visit_clifton_forge(main)
-	_check_journey_rules()
+	var parts := OS.get_cmdline_user_args()
+	if parts.is_empty():
+		parts = ["towns", "road", "home"]
+	if parts.has("towns"):
+		await _play_salem(main)
+		await _visit_clifton_forge(main)
+		_check_journey_rules()
+	if parts.has("road"):
+		_outfit(main)
+		await _try_controls(main)
+		await _lead_to_camp(main)
+		await _climb_mountain(main)
+		await _cross_river(main)
+	if parts.has("home"):
+		_outfit(main)
+		main.enter("valley")
+		await _wait(0.3)
+		await _find_home(main)
+		_check_many_lands()
+		await _settle_in_clifton_forge(main)
+		var same := Land.new(Place.named("great_road", 1849))
+		var again := Land.new(Place.named("great_road", 1849))
+		var other := Land.new(Place.named("great_road", 1850))
+		_check(same.height(40.0, 90.0) == again.height(40.0, 90.0), "same seed, same land")
+		_check(other.height(40.0, 90.0) != same.height(40.0, 90.0), "new seed, new land")
+
+	print("SMOKE TEST: ", "all passed" if _failures == 0 else "%d failed" % _failures)
+	get_tree().quit(1 if _failures > 0 else 0)
+
+
+## A new journey that is ready to leave Salem.
+func _outfit(main: Node3D) -> void:
+	main.start_over(1849)
+	main.get_node("Screens").close()
+	main.journey.buy("oxen", "livery")
+	main.journey.buy("flour", "store")
+
+
+func _try_controls(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var menu: PauseMenu = main.get_node("PauseMenu")
 	main.enter("great_road")
 	await _wait(1.0)
 
@@ -90,23 +128,6 @@ func _ready() -> void:
 		var away := Vector2(player.position.x, player.position.z).length()
 		var above := player.position.y - _ground(main, player)
 		_check(away < World.WALK_RADIUS + 0.5 and above > -0.3, "edge %d holds (%.1f m)" % [direction, away])
-
-	await _lead_to_camp(main)
-	await _climb_mountain(main)
-	await _cross_river(main)
-	await _find_home(main)
-	_check_many_lands()
-
-	await _settle_in_clifton_forge(main)
-
-	var same := Land.new(Place.named("great_road", 1849))
-	var again := Land.new(Place.named("great_road", 1849))
-	var other := Land.new(Place.named("great_road", 1850))
-	_check(same.height(40.0, 90.0) == again.height(40.0, 90.0), "same seed, same land")
-	_check(other.height(40.0, 90.0) != same.height(40.0, 90.0), "new seed, new land")
-
-	print("SMOKE TEST: ", "all passed" if _failures == 0 else "%d failed" % _failures)
-	get_tree().quit(1 if _failures > 0 else 0)
 
 
 ## Goes from the first screen to being ready to leave, using only the controller.
@@ -240,6 +261,7 @@ func _lead_to_camp(main: Node3D) -> void:
 	var wagon: Wagon = main.wagon
 	var land: Land = main.world.land
 	var start := wagon.z
+	var miles: int = main.journey.miles
 	# Walks ahead of the team the way a player would, a few meters at a time.
 	Engine.time_scale = 4.0
 	for i in 400:
@@ -250,7 +272,7 @@ func _lead_to_camp(main: Node3D) -> void:
 		await _wait(0.5)
 	Engine.time_scale = 1.0
 	_check(start - wagon.z > 150.0, "the wagon follows you (%.0f m)" % (start - wagon.z))
-	_check(screens.is_open and main.journey.miles == 112, "the day ends at camp")
+	_check(screens.is_open and main.journey.miles == miles + 12, "the day ends at camp")
 	await _press(JOY_BUTTON_B)
 	_check(not screens.is_open, "you can walk around camp")
 	await _use(main, "Break camp and go on")

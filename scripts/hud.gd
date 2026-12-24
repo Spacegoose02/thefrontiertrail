@@ -3,13 +3,17 @@ extends CanvasLayer
 ## Control hints, short messages and an optional frame rate counter.
 ## Text stays well above Valve's minimum size for the Steam Deck screen.
 
-const PAD_HINT := "Left stick  Walk        Right stick  Look        Click left stick  Run        A  Jump        Menu  Pause"
-const KEY_HINT := "WASD  Walk        Mouse  Look        Shift  Run        Space  Jump        Esc  Pause"
+const PAD_HINT := "Left stick  Walk        Right stick  Look        Click left stick  Run        X  Use        Y  Journal        Menu  Pause"
+const KEY_HINT := "WASD  Walk        Mouse  Look        Shift  Run        E  Use        Tab  Journal        Esc  Pause"
 const HINT_SECONDS := 14.0
 
 var _hint := Label.new()
 var _message := Label.new()
 var _fps := Label.new()
+var _prompt := Label.new()
+var _status := Label.new()
+var _pad := false
+var _prompt_words := ""
 var _hint_left := HINT_SECONDS
 var _message_left := 0.0
 
@@ -21,13 +25,29 @@ func _ready() -> void:
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_fps.offset_left = 20.0
 	_fps.visible = false
+	_style(_prompt, 26, Control.PRESET_BOTTOM_WIDE, -200.0)
+	_style(_status, 22, Control.PRESET_TOP_WIDE, 18.0)
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status.offset_right = -24.0
+	_status.offset_bottom = 120.0
 	_message.modulate.a = 0.0
 	_use_pad(not Input.get_connected_joypads().is_empty())
 
 
-func show_edge_message() -> void:
-	_message.text = "The woods are too thick to go on."
-	_message_left = 2.5
+func show_message(words: String, seconds := 2.5) -> void:
+	_message.text = words
+	_message_left = seconds
+
+
+## What the "use" button would do right now. Empty hides it.
+func show_prompt(words: String) -> void:
+	_prompt_words = words
+	_prompt.text = "" if words == "" else "%s   %s" % ["X" if _pad else "E", words]
+
+
+## The lines in the top right corner: date, money and what to do next.
+func show_status(words: String) -> void:
+	_status.text = words
 
 
 func _input(event: InputEvent) -> void:
@@ -51,7 +71,9 @@ func _process(delta: float) -> void:
 
 
 func _use_pad(pad: bool) -> void:
+	_pad = pad
 	_hint.text = PAD_HINT if pad else KEY_HINT
+	show_prompt(_prompt_words)
 
 
 func _style(label: Label, size: int, preset: Control.LayoutPreset, top: float) -> void:

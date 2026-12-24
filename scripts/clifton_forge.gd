@@ -44,22 +44,23 @@ func _process(delta: float) -> void:
 func _rainbow_rock() -> void:
 	var kit := MeshKit.new()
 	var bands: Array[Color] = [
-		Color("8f6f55"), Color("b39a7c"), Color("7d5a45"), Color("a58a6e"), Color("6e5243"),
+		Color("8f6f55"), Color("a8907a"), Color("7d5a45"), Color("9c826a"), Color("6e5a4c"),
 	]
-	for i in bands.size():
-		kit.ring(13.6 + i * 4.0, 18.4 + i * 4.0, Vector3(0.6 * i, 0, 0), bands[i], 40)
+	for i in 9:
+		var tone: Color = bands[(i * 2) % bands.size()].darkened(0.05 * (i % 3))
+		kit.ring(1.5 + i * 3.6, 6.1 + i * 3.6, Vector3(0.35 * i, 0, 0), tone, 34, 0.4)
 	# The rock face the bands stand out from.
 	var sideways := Basis(Vector3.BACK, PI / 2.0)
-	kit.cone(34.0, 33.0, 5.0, 40, Vector3(4.4, 0, 0), Color("6b5344"), sideways)
-	kit.cone(14.5, 14.0, 3.0, 24, Vector3(1.6, 0, 0), Color("84694f"), sideways)
+	kit.cone(37.0, 35.0, 8.0, 30, Vector3(5.5, 0, 0), Color("6b5344"), sideways)
 	var z := -30.0
-	var at := Vector3(land.river_x(z) + place_half() + 28.0, place_level() + 1.0, z)
+	var at := land.by_road(z, land.place.river_offset + place_half() + 27.0)
+	at.y = place_level() + 1.0
 	var rock := kit.node()
 	rock.position = at
 	rock.rotation.y = land.heading(z)
-	rock.scale = Vector3(1.6, 0.86, 1.0)
+	rock.scale = Vector3(0.9, 0.66, 1.15)
 	add_child(rock)
-	world.keep_clear(at + Vector3(-6, 0, 0), 31.0)
+	world.keep_clear(at + Vector3(-4, 0, 0), 25.0)
 
 
 func place_half() -> float:

@@ -55,7 +55,10 @@ func _clifton_forge() -> void:
 	_main.enter("clifton_forge")
 	await _shoot("09-clifton-forge")
 	await _from(34.0, 9.0, -1.2, "10-river-flat")
-	await _from(CliftonForge.BRIDGE_Z, 30.0, 0.15, "18-from-the-bridge")
+	var bridge: Vector3 = _main.world.land.by_road(CliftonForge.BRIDGE_Z, 36.0)
+	bridge.y = _main.world.place.river_level + 1.8
+	_player.spawn(bridge, 0.1)
+	await _shoot("18-from-the-bridge")
 	await _from(70.0, 50.0, 0.1, "19-river-path")
 	await _from(12.0, 2.0, 0.55, "11-furnace")
 	await _from(-4.0, 4.0, -0.75, "12-forge")

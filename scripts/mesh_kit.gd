@@ -57,13 +57,15 @@ func ball(
 
 
 ## A ring standing upright, facing along x like a wheel.
-func ring(inner: float, outer: float, at: Vector3, color: Color, parts := 16) -> void:
+func ring(
+	inner: float, outer: float, at: Vector3, color: Color, parts := 16, roughen := 0.0
+) -> void:
 	var shape := TorusMesh.new()
 	shape.inner_radius = inner
 	shape.outer_radius = outer
 	shape.rings = parts
 	shape.ring_segments = 5
-	add(shape, Transform3D(Basis(Vector3.BACK, PI / 2.0), at), color)
+	add(shape, Transform3D(Basis(Vector3.BACK, PI / 2.0), at), color, roughen)
 
 
 func node(material: Material = painted()) -> MeshInstance3D:

@@ -114,7 +114,7 @@ func _add_sky_and_sun() -> void:
 	add_child(holder)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-27.0), deg_to_rad(-52.0), 0.0)
+	sun.rotation = Vector3(deg_to_rad(-place.sun_height), deg_to_rad(-52.0), 0.0)
 	sun.light_color = Color(1.0, 0.86, 0.66)
 	sun.light_energy = 1.7
 	sun.shadow_enabled = true

@@ -181,10 +181,10 @@ func _visit_clifton_forge(main: Node3D) -> void:
 	_check(depth > 0.1 and depth < 1.0, "you can wade in but not across (%.1f m deep)" % depth)
 
 	var bridge_z := CliftonForge.BRIDGE_Z
-	player.spawn(
-		land.by_road(bridge_z, land.place.river_offset - 17.5) + Vector3.UP * 0.2,
-		land.heading(bridge_z) - PI / 2.0
-	)
+	var facing := land.heading(bridge_z) - PI / 2.0
+	var near_end := land.by_road(bridge_z, land.place.river_offset)
+	near_end -= Vector3.FORWARD.rotated(Vector3.UP, facing) * 17.5
+	player.spawn(land.on_ground(near_end.x, near_end.z) + Vector3.UP * 0.3, facing)
 	Engine.time_scale = 3.0
 	_stick(JOY_AXIS_LEFT_Y, -1.0)
 	await _wait(14.0)

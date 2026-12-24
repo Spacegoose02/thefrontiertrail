@@ -30,6 +30,8 @@ var climb := 0.0
 var side_slope := 0.0
 ## A patch of bare earth: x, z and radius.
 var bare := Vector3.ZERO
+## How high the sun stands, in degrees. A deep valley needs it higher.
+var sun_height := 27.0
 ## Where the player starts, as a distance along the road.
 var start_z := 62.0
 
@@ -54,6 +56,7 @@ static func named(which: String, journey_seed: int) -> Place:
 			place.forest_start = 82.0
 			place.river_offset = 36.0
 			place.gorge = 105.0
+			place.sun_height = 46.0
 			place.near_ridge = 90.0
 			place.bare = Vector3(-6.0, -14.0, 28.0)
 			place.start_z = 84.0

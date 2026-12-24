@@ -26,6 +26,61 @@ func add(shape: PrimitiveMesh, place: Transform3D, color: Color, roughen := 0.0)
 		_colors.append_array([color, color, color])
 
 
+func box(size: Vector3, at: Vector3, color: Color, turned := Basis.IDENTITY) -> void:
+	var shape := BoxMesh.new()
+	shape.size = size
+	add(shape, Transform3D(turned, at), color)
+
+
+func cone(
+	bottom: float, top: float, tall: float, sides: int, at: Vector3, color: Color,
+	turned := Basis.IDENTITY
+) -> void:
+	var shape := CylinderMesh.new()
+	shape.bottom_radius = bottom
+	shape.top_radius = top
+	shape.height = tall
+	shape.radial_segments = sides
+	shape.rings = 0
+	add(shape, Transform3D(turned, at), color)
+
+
+func ball(
+	size: Vector3, at: Vector3, color: Color, turned := Basis.IDENTITY, roughen := 0.0
+) -> void:
+	var shape := SphereMesh.new()
+	shape.radius = 1.0
+	shape.height = 2.0
+	shape.radial_segments = 8
+	shape.rings = 5
+	add(shape, Transform3D(turned * Basis.from_scale(size), at), color, roughen)
+
+
+## A ring standing upright, facing along x like a wheel.
+func ring(inner: float, outer: float, at: Vector3, color: Color, parts := 16) -> void:
+	var shape := TorusMesh.new()
+	shape.inner_radius = inner
+	shape.outer_radius = outer
+	shape.rings = parts
+	shape.ring_segments = 5
+	add(shape, Transform3D(Basis(Vector3.BACK, PI / 2.0), at), color)
+
+
+func node(material: Material = painted()) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.mesh = build(material)
+	return instance
+
+
+## The plain matte material that shows the kit's own colors.
+static func painted() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.roughness = 0.95
+	return material
+
+
 func build(material: Material) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

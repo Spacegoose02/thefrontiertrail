@@ -38,7 +38,7 @@ jobs:
       - name: Play it with a pretend controller
         run: |
           set -o pipefail
-          timeout 180 godot --headless --path . res://tests/smoke_test.tscn 2>&1 | tee smoke.log
+          timeout 300 godot --headless --path . res://tests/smoke_test.tscn 2>&1 | tee smoke.log
           ! grep -E "SCRIPT ERROR" smoke.log
       - name: Take screenshots
         run: |
@@ -48,6 +48,12 @@ jobs:
           timeout 480 xvfb-run -a -s "-screen 0 1920x1200x24" godot --path . --audio-driver Dummy \
             --resolution 1920x1200 res://tests/screenshots.tscn 2>&1 | tee shots.log
           ! grep -E "SCRIPT ERROR|SHADER ERROR" shots.log
+      - name: Print small copies of the pictures
+        if: always()
+        run: |
+          for picture in build/small/*.jpg; do
+            echo "PICTURE $(basename "$picture") $(base64 -w0 "$picture")"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

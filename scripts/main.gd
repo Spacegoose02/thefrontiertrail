@@ -56,7 +56,7 @@ func _ready() -> void:
 
 
 func _welcome_back() -> void:
-	screens.choose("The Frontier Trail", "%s\n%s" % [journey.date_text(), "Home" if homestead != null else world.place.title], [
+	screens.choose("The Frontier Trail", "The %s family\n%s\n%s" % [journey.surname, journey.date_text(), "Home" if homestead != null else world.place.title], [
 		["Go on", screens.close],
 		["Start a new journey", func() -> void:
 			screens.choose("Start again?", "This replaces the journey you have saved.", [
@@ -192,18 +192,49 @@ func _do_at_home(what: String, i: int) -> void:
 		"bench":
 			_use_bench()
 			return
+		"plant":
+			var ready := homestead.crops_ready()
+			if ready.size() > 1 and homestead.why_not("plant", i) == "":
+				_choose_crop(ready, i)
+				return
+	_do_job(what, i)
+
+
+func _choose_crop(ready: Array[String], i: int) -> void:
+	var choices := []
+	for crop in ready:
+		choices.append(["Plant %s" % Homestead.CROPS[crop]["name"], func() -> void:
+			homestead.crop_choice = crop
+			screens.close()
+			_do_job("plant", i)])
+	choices.append(["Not yet", screens.close])
+	screens.choose("What will you plant?", "You have seed for %s." % " and ".join(ready), choices)
+
+
+func _do_job(what: String, i: int) -> void:
 	var problem := homestead.why_not(what, i)
 	if problem != "":
 		hud.show_message(problem, 4.0)
 		return
 	var hours := homestead.hours_for(what, i)
 	var words := homestead.work(what, i)
-	world.scenery.homeplace.refresh()
+	if what in ["room", "farmhouse"] and homestead.is_built(what):
+		_rebuild_home()
+	else:
+		world.scenery.homeplace.refresh()
 	save()
 	if what == "hunt" or Homestead.BUILDINGS.has(what):
 		screens.tell("Hunting" if what == "hunt" else homestead.progress_title(what), words)
 	else:
 		hud.show_message("%s  (%s)" % [words, Homestead.hours_text(hours)], 5.5)
+
+
+## Builds the place again around the new house, and leaves you standing outside it.
+func _rebuild_home() -> void:
+	enter(journey.place)
+	var at: Vector3 = world.scenery.homeplace.door()
+	var to: Vector3 = world.scenery.homeplace.house_middle() - at
+	player.spawn(at + Vector3.UP * 0.1, atan2(-to.x, -to.z))
 
 
 func _go_to_bed() -> void:
@@ -230,12 +261,41 @@ func _sleep(month: bool) -> void:
 	var words := "\n\n".join(homestead.news)
 	if words == "":
 		words = "A quiet month." if month else "A quiet week."
-	screens.choose(journey.date_text(), words, [["Get up", func() -> void:
-		if first_year and homestead.weeks >= Homestead.YEAR_WEEKS:
-			var end := homestead.verdict()
-			screens.choose(end[0], end[1], [["Go on", screens.close]])
-		else:
-			screens.close()]])
+	screens.choose(journey.date_text(), words, [["Get up", _after_news.bind(first_year and homestead.weeks >= Homestead.YEAR_WEEKS)]])
+
+
+## Everything else to settle before the day starts: how the year went, names
+## for new children, and anyone asking to join you.
+func _after_news(year_over := false) -> void:
+	if year_over:
+		var end := homestead.verdict()
+		screens.choose(end[0], end[1], [["Go on", _after_news]])
+	elif not homestead.unnamed.is_empty():
+		var child: int = homestead.unnamed[0]
+		screens.name_someone(journey, child, func() -> void:
+			homestead.unnamed.erase(child)
+			save()
+			_after_news())
+	elif not homestead.asking.is_empty():
+		_hear_them_out()
+	else:
+		screens.close()
+
+
+func _hear_them_out() -> void:
+	var words := homestead.asking_words()
+	var wedding: bool = homestead.asking["kind"] == "match"
+	screens.choose(words[0], words[1], [
+		["Hold the wedding" if wedding else "Take them in", func() -> void:
+			var came := homestead.answer(true)
+			world.scenery.homeplace.refresh()
+			save()
+			screens.choose(words[0], came, [["Go on", _after_news]])],
+		["Not this time" if wedding else "You cannot", func() -> void:
+			homestead.answer(false)
+			save()
+			_after_news()],
+	])
 
 
 func _see_family() -> void:
@@ -256,11 +316,60 @@ func _see_family() -> void:
 		choices.append(["Sit with the sick  (%s)" % Homestead.hours_text(homestead.hours_for("tend")), func() -> void:
 			screens.close()
 			_do_at_home("tend", 0)])
+	choices.append(["Add to the family", _add_to_family])
+	choices.append(["Change a name", _change_names])
 	choices.append(["Done", screens.close])
 	var words := homestead.people_text()
 	if sick:
 		words += "\n\nLaudanum eases the flux, and quinine the ague. Lung fever wants only warmth and rest."
-	screens.choose("Your family", words, choices)
+	screens.choose("The %s family" % journey.surname, words, choices)
+	screens.on_cancel(screens.close)
+
+
+func _change_names() -> void:
+	var choices := []
+	for who in journey.names.size() + 1:
+		if not journey.lost.has(who):
+			choices.append([journey.surname + ", the family name" if who == journey.names.size() else journey.names[who],
+				screens.name_someone.bind(journey, who, func() -> void:
+					save()
+					_change_names())])
+	choices.append(["Done", _see_family])
+	screens.choose_from("Whose name?", choices)
+
+
+## Children, marriages, and why there may be room for neither.
+func _add_to_family() -> void:
+	var choices := []
+	if not homestead.asking.is_empty():
+		choices.append(["Answer about %s" % homestead.asking["name"], _hear_them_out])
+	for who in journey.names.size():
+		var them := "you" if who == 0 else journey.names[who]
+		if homestead.can_hope(who) and not homestead.due.has(who):
+			var hoping := homestead.hoping.has(who)
+			var pair := journey.names[who] + " and " + journey.names[journey.married_to(who)]
+			choices.append(["%s: %s" % [pair, "wait before having a child" if hoping else "hope for a child"], func() -> void:
+				homestead.hope(who, not hoping)
+				save()
+				_add_to_family()])
+		if homestead.can_court(who) and homestead.asking.is_empty():
+			choices.append(["Go calling, to find %s a match  (%s)" % [them, Homestead.hours_text(homestead.hours_for("call"))], _go_calling.bind(who)])
+	choices.append(["Done", _see_family])
+	var words := homestead.family_text()
+	if choices.size() == 1 and homestead.has_room():
+		words += "\n\nNobody is of an age to marry or have a child just now. Someone may yet come to the gate."
+	screens.choose("Adding to the family", words, choices)
+
+
+func _go_calling(who: int) -> void:
+	var problem := homestead.why_not("call", who)
+	if problem != "":
+		screens.choose("Go calling", problem, [["Back", _add_to_family]])
+		return
+	var words := homestead.work("call", who)
+	world.scenery.homeplace.refresh()
+	save()
+	screens.choose("Go calling", words, [["Go on", _after_news]])
 
 
 func _use_bench() -> void:
@@ -326,7 +435,19 @@ func _go_to_store() -> void:
 	homestead.work("trip")
 	world.scenery.homeplace.refresh()
 	save()
-	screens.trade(journey, "country", "The country store", "\"Corn and venison I will buy. The rest came a long way.\"")
+	_in_store()
+
+
+func _in_store() -> void:
+	screens.choose("The country store", "You have %s." % Journey.dollars(journey.money), [
+		["Food and supplies", func() -> void:
+			screens.trade(journey, "country", "The country store", "\"Venison I will buy. The rest came a long way.\"", _in_store)],
+		["Seed, nails, and selling your crops", func() -> void:
+			screens.trade(journey, "farm", "The country store", "\"Good seed, all of it. And I will take what you grow.\"", _in_store)],
+		["Go home", func() -> void:
+			save()
+			screens.close()],
+	])
 
 
 func _think_of_leaving() -> void:

@@ -10,6 +10,8 @@ signal asked(what: String, i: int)
 const STRIP := 2.0
 const FIELD_DEPTH := 11.0
 const CABIN := Vector2(7.0, 5.5)
+## How much longer the second room makes the cabin.
+const GROWTH := 2.6
 const BARN := Vector2(8.0, 7.0)
 const TREES := 24
 const ROCKS := 14
@@ -74,7 +76,22 @@ func _barn_middle() -> Vector3:
 
 
 func door() -> Vector3:
-	return _at(0.0, -3.2)
+	return _at(_middle(), -3.2)
+
+
+## How far the middle of the house has moved along the road as it grew. It
+## grows at the end away from the chimney.
+func _middle() -> float:
+	return -_side * GROWTH * 0.5 if home.house_size() > 0 else 0.0
+
+
+func house_middle() -> Vector3:
+	return _at(_middle(), (8.0 if home.house_size() == 2 else CABIN.y) * 0.5)
+
+
+## A place in the yard. What stood at the end that grows is moved along.
+func _yard(along: float, back: float, by := 1.4) -> Vector3:
+	return _at(along + signf(along) * by if int(home.built["room"]) > 0 and along * _side < 0.0 else along, back)
 
 
 func wagon_z() -> float:
@@ -92,7 +109,7 @@ func bedside() -> Array:
 
 
 func _own_room() -> Room:
-	var middle := _at(0.0, CABIN.y * 0.5)
+	var middle := house_middle()
 	for room in _builder.rooms:
 		if Vector2(room.node.position.x - middle.x, room.node.position.z - middle.z).length() < 3.0:
 			return room
@@ -153,6 +170,7 @@ func refresh() -> void:
 	_draw_trees()
 	_draw_rocks()
 	_draw_cabin()
+	_draw_growth()
 	_draw_yard()
 	_draw_field()
 	_draw_garden()
@@ -277,13 +295,13 @@ func _draw_cabin() -> void:
 	if home.is_built("cabin"):
 		if not _cabin_up:
 			_cabin_up = true
-			_builder.cabin(_z, _side, _setback)
+			_builder.cabin(_z, _side, _setback, home.house_size())
 		var room := _own_room()
 		var left := -room.size.x * 0.5
 		_offer(room.spot(left + 1.2, -room.size.y * 0.5 + 1.2), "Sleep", "bed", 0, 1.9)
 		_offer(room.spot(room.size.x * 0.5 - 0.7, 0.0), "See to the family", "hearth", 0, 1.9)
-		if not home.is_fixed("walls") and home.site.quality["shelter"] < 2:
-			_offer(_at(CABIN.x * 0.5 + 0.8, 2.7), "Seal the walls with clay", "walls", 0, 2.4)
+		if not home.is_fixed("walls") and home.quality("shelter") < 2:
+			_offer(_at(_side * (CABIN.x * 0.5 + 0.8), 2.7), "Seal the walls with clay", "walls", 0, 2.4)
 		return
 	var stage := int(home.built["cabin"])
 	_offer(door() if stage < 5 else _at(0.0, -1.4), home.next_stage("cabin")[0], "cabin", 0, 4.6)
@@ -330,15 +348,90 @@ func _draw_cabin() -> void:
 	node.add_child(kit.node(MeshKit.weathered()))
 
 
+## The second room and then the farmhouse, as far as they have got. Both go up
+## around the cabin, seen from its middle with the chimney toward positive x.
+func _draw_growth() -> void:
+	if not home.is_built("cabin") or home.is_built("farmhouse"):
+		return
+	var what := "farmhouse" if home.is_built("room") else "room"
+	var stage := int(home.built[what])
+	var end := -CABIN.x * 0.5
+	_offer(_at(_side * (end - 1.0 - (GROWTH if what == "farmhouse" or stage > 0 else 0.0)), 2.7), home.next_stage(what)[0], what, 0, 3.2)
+	if stage == 0:
+		return
+	var node := Node3D.new()
+	node.position = _at(0.0, CABIN.y * 0.5)
+	node.position.y = maxf(node.position.y, _at(0.0, -1.6).y)
+	node.rotation.y = _land.heading(_z) - _side * PI / 2.0
+	_changing.add_child(node)
+	var kit := MeshKit.new()
+	var left := end - GROWTH
+	var front := CABIN.y * 0.5
+	if what == "room":
+		for i in 4:
+			for back: float in [-1.0, 1.0]:
+				kit.box(Vector3(0.7, 1.4, 0.5), Vector3(end - 0.3 - i * 0.66, -0.45, back * front), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
+		for i in 6:
+			kit.box(Vector3(0.5, 1.4, 0.75), Vector3(left, -0.45, (i - 2.5) * 0.95), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
+		for i in (8 if stage > 1 else 0):
+			var tone := MeshKit.snowy(Builder.LOG.lightened(0.05 * (i % 3) + 0.06))
+			var stick := 0.35 if i % 2 == 0 else 0.1
+			for back: float in [-1.0, 1.0]:
+				kit.box(Vector3(GROWTH + stick, 0.34, 0.3), Vector3(end - (GROWTH + stick) * 0.5, 0.43 + i * 0.36, back * front), tone)
+			kit.box(Vector3(0.3, 0.34, CABIN.y + 0.9 - stick * 2.0), Vector3(left, 0.43 + i * 0.36, 0), tone)
+	else:
+		_draw_frame(kit, stage, left - 0.4, -end + 0.4, front - 8.0, front + 0.12)
+	node.add_child(kit.node(MeshKit.weathered()))
+
+
+func _draw_frame(kit: MeshKit, stage: int, left: float, right: float, back: float, front: float) -> void:
+	var wide := right - left
+	var deep := front - back
+	var middle := Vector3((left + right) * 0.5, 0, (front + back) * 0.5)
+	var tall := Builder.STOREY * 2.0
+	for i in 12:
+		kit.box(Vector3(wide / 12.0 - 0.04, 1.5, 0.5), Vector3(left + (i + 0.5) * wide / 12.0, -0.5, back), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
+	for i in 4:
+		kit.box(Vector3(0.5, 1.5, 0.62), Vector3(left, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
+		kit.box(Vector3(0.5, 1.5, 0.62), Vector3(right, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 2))))
+	if stage < 2:
+		return
+	var pine := Color(0.66, 0.52, 0.34)
+	for i in 6:
+		for z: float in [back, front]:
+			kit.box(Vector3(0.18, tall, 0.18), Vector3(left + i * wide / 5.0, 0.25 + tall * 0.5, z), pine)
+	for i in range(1, 4):
+		for x: float in [left, right]:
+			kit.box(Vector3(0.18, tall, 0.18), Vector3(x, 0.25 + tall * 0.5, back + i * deep / 4.0), pine)
+	for y: float in [0.25 + Builder.STOREY, 0.25 + tall]:
+		for z: float in [back, front]:
+			kit.box(Vector3(wide + 0.2, 0.2, 0.2), Vector3(middle.x, y, z), MeshKit.snowy(pine.darkened(0.08)))
+		for x: float in [left, right]:
+			kit.box(Vector3(0.2, 0.2, deep), Vector3(x, y, middle.z), MeshKit.snowy(pine.darkened(0.08)))
+	if stage < 3:
+		return
+	for i in 19:
+		var y := 0.42 + i * 0.3
+		var tone := Builder.WHITE.darkened(0.05 * (i % 2))
+		kit.box(Vector3(wide + 0.3, 0.29, 0.05), Vector3(middle.x, y, back - 0.12), tone)
+		for x: float in [left - 0.12, right + 0.12]:
+			kit.box(Vector3(0.05, 0.29, deep + 0.25), Vector3(x, y, middle.z), tone)
+		if y > Builder.STOREY + 0.5:
+			kit.box(Vector3(wide + 0.3, 0.29, 0.05), Vector3(middle.x, y, front + 0.12), tone)
+	for i in 5:
+		if i != 2:
+			kit.box(Vector3(0.85, 1.35, 0.08), Vector3(middle.x + (i - 2) * wide / 5.0, Builder.STOREY + 1.8, front + 0.13), Builder.GLASS)
+
+
 ## Wood, logs, stone, the workbench and what you have made.
 func _draw_yard() -> void:
 	var kit := MeshKit.new()
-	var pile := _at(6.6, 3.0)
+	var pile := _yard(6.6, 3.0)
 	for i in mini(home.wood, 60):
 		var row := i / 12
 		var at := pile + Vector3(0, 0.14 + row * 0.25, 0) + _along(((i % 12) - 5.5) * 0.27 + 0.13 * (row % 2))
 		kit.cone(0.13, 0.12, 1.1, 6, at, MeshKit.snowy(Builder.LOG.lightened(0.07 * (i % 3))), _crosswise())
-	var block := _at(6.6, 0.6)
+	var block := _yard(6.6, 0.6, 0.6)
 	kit.cone(0.36, 0.34, 0.62, 9, block + Vector3.UP * 0.25, Color(0.37, 0.29, 0.22))
 	kit.cone(0.33, 0.33, 0.03, 9, block + Vector3.UP * 0.57, MeshKit.snowy(Color(0.70, 0.55, 0.37)))
 	kit.box(Vector3(0.05, 0.75, 0.05), block + Vector3(0.1, 0.9, 0), Color(0.55, 0.42, 0.28), Basis(Vector3.BACK, -0.5))
@@ -360,7 +453,7 @@ func _draw_yard() -> void:
 			MeshKit.snowy(Color(0.5, 0.48, 0.45).darkened(0.05 * (i % 3))), Basis(Vector3.UP, turn), 0.03)
 	_offer(_outcrop(), "Pry stone from the bank", "dig_stone", 0, 4.0)
 
-	var bench := _at(-6.6, -0.6)
+	var bench := _yard(-6.6, -0.6)
 	var turned := Basis(Vector3.UP, _land.heading(_z))
 	kit.box(Vector3(0.75, 0.09, 1.9), bench + Vector3.UP * 0.82, MeshKit.snowy(Color(0.58, 0.44, 0.30)), turned)
 	for x: float in [-0.28, 0.28]:
@@ -370,7 +463,7 @@ func _draw_yard() -> void:
 	kit.box(Vector3(0.12, 0.10, 0.26), bench + turned * Vector3(-0.15, 0.91, -0.45), Color(0.45, 0.32, 0.2), turned)
 	_offer(bench, "Make something at the bench", "bench")
 	if home.made.has("sledge"):
-		var sledge := _at(8.4, 0.2)
+		var sledge := _at(8.4, -1.1)
 		for x: float in [-0.4, 0.4]:
 			kit.box(Vector3(0.1, 0.16, 2.3), sledge + turned * Vector3(x, 0.12, 0), Builder.LOG, turned)
 		for z in 5:
@@ -399,7 +492,7 @@ func _draw_yard() -> void:
 
 
 func _draw_water(kit: MeshKit) -> void:
-	var at := _at(-6.4, 5.6)
+	var at := _yard(-6.4, 5.6)
 	var dug := home.is_fixed("well")
 	for i in 9:
 		var angle := i * TAU / 9.0
@@ -462,7 +555,7 @@ func _lengthwise() -> Basis:
 
 
 const STRIP_WORDS := {
-	"plow": "Plow this strip", "plant": "Plant corn", "hoe": "Hoe the corn", "harvest": "Harvest the corn",
+	"plow": "Plow this strip", "plant": "Plant this strip", "hoe": "Hoe the %s", "harvest": "Harvest the %s",
 }
 
 
@@ -472,6 +565,10 @@ func _draw_field() -> void:
 	var plants: Array[Transform3D] = []
 	var ripe: Array[Transform3D] = []
 	var weeds: Array[Transform3D] = []
+	var wheat: Array[Transform3D] = []
+	var wheat_ripe: Array[Transform3D] = []
+	var vines: Array[Transform3D] = []
+	var pumpkins: Array[Transform3D] = []
 	var luck := RandomNumberGenerator.new()
 	luck.seed = 77
 	var turned := Basis(Vector3.UP, _land.heading(_field_z + 6.0))
@@ -479,7 +576,8 @@ func _draw_field() -> void:
 		var strip := home.strips[i]
 		var job := home.strip_job(i)
 		if job != "":
-			_offer(_field(i + 0.5, 0.45), STRIP_WORDS[job], job, i, 3.0)
+			var words: String = STRIP_WORDS[job]
+			_offer(_field(i + 0.5, 0.45), words % home.crop_in(i) if words.contains("%") else words, job, i, 3.0)
 		if strip["ground"] == Homestead.Ground.SOD:
 			continue
 		any = true
@@ -503,6 +601,23 @@ func _draw_field() -> void:
 		if strip["ground"] != Homestead.Ground.PLANTED:
 			continue
 		var grown: float = strip["grown"]
+		if home.crop_in(i) == "wheat":
+			# Short and green through winter, then up and gold by early summer.
+			var high := 0.2 + 0.8 * smoothstep(0.55, 0.9, grown)
+			for part in int(420 * (1.0 - float(strip["harm"]) * 0.8)):
+				var at := _field(i + luck.randf(), luck.randf()) + Vector3.UP * 0.08
+				(wheat_ripe if grown > 0.93 else wheat).append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(
+					Vector3(1.0, high * luck.randf_range(0.85, 1.1) * clampf(grown * 12.0, 0.2, 1.0), 1.0)), at))
+			continue
+		if home.crop_in(i) == "pumpkins":
+			for part in int(34 * (1.0 - float(strip["harm"]) * 0.8)):
+				var at := _field(i + luck.randf_range(0.1, 0.9), (part + luck.randf()) / 34.0) + Vector3.UP * 0.1
+				var size := clampf(grown * 1.6, 0.15, 1.0) * luck.randf_range(0.8, 1.2)
+				var stand := Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3.ONE * size), at)
+				vines.append(stand)
+				if grown > 0.6 and part % 2 == 0:
+					pumpkins.append(stand.scaled_local(Vector3.ONE * smoothstep(0.5, 1.0, grown)))
+			continue
 		for ridge in 3:
 			for part in 17:
 				var keep := luck.randf()
@@ -518,6 +633,13 @@ func _draw_field() -> void:
 		_changing.add_child(soil.node(MeshKit.weathered()))
 	_crowd(_corn(false), plants)
 	_crowd(_corn(true), ripe)
+	_crowd(_wheat(Color(0.36, 0.52, 0.20)), wheat)
+	_crowd(_wheat(Color(0.83, 0.67, 0.33)), wheat_ripe)
+	_crowd(_vine(), vines)
+	var pumpkin := MeshKit.new()
+	pumpkin.ball(Vector3(0.24, 0.17, 0.24), Vector3(0.22, 0.14, 0.1), Color(0.86, 0.44, 0.12), Basis.IDENTITY, 0.02)
+	pumpkin.cone(0.03, 0.02, 0.1, 5, Vector3(0.22, 0.34, 0.1), Color(0.40, 0.42, 0.20))
+	_crowd(pumpkin.build(MeshKit.painted()), pumpkins)
 	var tuft := MeshKit.new()
 	for i in 5:
 		var lean := Basis(Vector3.UP, i * 1.26) * Basis(Vector3.RIGHT, 0.5)
@@ -537,6 +659,26 @@ func _crowd(mesh: Mesh, stands: Array[Transform3D]) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = group
 	_changing.add_child(node)
+
+
+## A tuft of wheat, a meter tall.
+static func _wheat(tone: Color) -> ArrayMesh:
+	var kit := MeshKit.new()
+	for i in 5:
+		var lean := Basis(Vector3.UP, i * 1.26) * Basis(Vector3.RIGHT, 0.10 + 0.04 * (i % 3))
+		var foot := Vector3(cos(i * 1.26), 0, sin(i * 1.26)) * 0.07
+		kit.cone(0.014, 0.008, 0.9, 3, foot + lean.y * 0.45, tone.darkened(0.12), lean)
+		kit.cone(0.024, 0.012, 0.17, 4, foot + lean.y * 0.95, tone.lightened(0.06 * (i % 2)), lean)
+	return kit.build(MeshKit.painted())
+
+
+static func _vine() -> ArrayMesh:
+	var kit := MeshKit.new()
+	for i in 6:
+		var turn := i * 1.05
+		kit.ball(Vector3(0.19, 0.025, 0.17), Vector3(cos(turn) * 0.32, 0.14 + 0.05 * (i % 3), sin(turn) * 0.32),
+			Color(0.27, 0.43, 0.16).lightened(0.05 * (i % 3)), Basis(Vector3.UP, turn) * Basis(Vector3.BACK, 0.25), 0.02)
+	return kit.build(MeshKit.painted())
 
 
 ## One corn plant, two meters tall and a little more.
@@ -673,35 +815,88 @@ func _draw_barn() -> void:
 
 
 ## Your family, out in the yard in fair weather and by the fire otherwise.
-## Anyone sick is in bed or in the wagon.
+## Anyone sick is in bed or in the wagon, and babies are in the cradle.
 func _draw_family() -> void:
 	var journey := home.journey
-	var spouse := {"woman": true, "coat": Color("5a6a7a"), "apron": Color("d8d0bc")}
-	if journey.plays_woman:
-		spouse = {"coat": Color("56483a"), "sleeves": true, "hair": Color("5a3a22"), "beard": true}
-	var looks := {
-		1: spouse,
-		2: {"woman": true, "coat": Color("7a5a4c"), "hair": Color("7a4a26"), "tall": 0.78, "apron": Color("cfc6b0")},
-		3: {"coat": Color("6a6248"), "sleeves": true, "hair": Color("6b4526"), "tall": 0.72},
-	}
 	var sky := home.weather()
 	var out := home.warmth() > 5.0 and sky in ["clear", "cloudy", "fog"]
 	var room := _own_room() if home.is_built("cabin") else null
-	var yard := {1: _at(-8.2, -1.2), 2: _at(-10.2, 0.8), 3: _at(5.0, -1.6)}
+	var yard: Array[Vector3] = [
+		_yard(-8.2, -1.2), _yard(-10.2, 0.8, 0.8), _at(5.0, -2.6), _at(2.4, -5.4), _at(-5.0, -5.2), _at(7.0, -5.0), _at(-11.5, -2.4),
+		_at(-0.8, -5.8), _at(10.6, -4.8), _at(-8.0, -4.6), _at(4.2, -4.2), _at(-2.8, -4.3), _at(12.0, -3.4),
+	]
 	if home.garden >= 0:
-		yard[2] = _at(-9.8, 4.6)
-	var indoors := {1: Vector2(1.3, 0.9), 2: Vector2(-0.4, 1.4), 3: Vector2(0.6, 1.6)}
-	for who: int in looks:
+		yard[1] = _at(-9.8, 4.6)
+	var indoors: Array[Vector2] = [
+		Vector2(1.3, 0.9), Vector2(-0.4, 1.4), Vector2(0.6, 1.6), Vector2(-1.4, 1.7), Vector2(1.6, 1.8), Vector2(-0.7, 0.5),
+		Vector2(0.5, 0.4), Vector2(2.0, -0.9), Vector2(-1.9, 0.6), Vector2(1.2, -0.2), Vector2(-1.7, -0.3), Vector2(0.1, 2.0), Vector2(1.0, 2.1),
+	]
+	var babies := 0
+	for who in range(1, journey.names.size()):
 		if journey.lost.has(who) or home.ill[who] != "":
 			continue
-		var body := People.figure(looks[who])
+		if journey.age(who) < 1:
+			if room != null:
+				_cradle(room.spot(room.size.x * 0.5 - 1.5, 1.45 + 0.7 * babies), room.node.rotation.y)
+				babies += 1
+			continue
+		var place := (who - 1) % yard.size()
+		var body := People.figure(_looks(who))
 		if out or room == null:
-			body.position = yard[who] if out else _at(-3.0, -5.0) + Vector3(cos(who * 2.1), 0, sin(who * 2.1)) * 1.4
+			body.position = yard[place] if out else _at(-3.0, -5.0) + Vector3(cos(who * 2.1), 0, sin(who * 2.1)) * 1.4
 			body.position.y = _land.height(body.position.x, body.position.z)
-			var to := (_at(-3.0, -5.0) if room == null else _at(0.0, -4.0)) - body.position
+			var to := (_at(-3.0, -5.0) if room == null else door()) - body.position
 			body.rotation.y = atan2(-to.x, -to.z)
 		else:
-			var inside: Vector2 = indoors[who]
+			var inside := indoors[place]
 			body.position = room.spot(inside.x, inside.y)
-			body.rotation.y = room.node.rotation.y + PI + 0.5 * (who - 2)
+			body.rotation.y = room.node.rotation.y + PI + 0.5 * (who % 4 - 2)
 		_changing.add_child(body)
+
+
+## Everyone's clothes and hair, the same each time. Children grow year by year.
+func _looks(who: int) -> Dictionary:
+	var journey := home.journey
+	var woman := journey.is_woman(who)
+	var years := journey.age(who)
+	var look := {}
+	if who == 1:
+		look = {"woman": true, "coat": Color("5a6a7a"), "apron": Color("d8d0bc")}
+		if journey.plays_woman:
+			look = {"coat": Color("56483a"), "sleeves": true, "hair": Color("5a3a22"), "beard": true}
+	elif who == 2:
+		look = {"woman": true, "coat": Color("7a5a4c"), "hair": Color("7a4a26"), "apron": Color("cfc6b0")}
+	elif who == 3:
+		look = {"coat": Color("6a6248"), "sleeves": true, "hair": Color("6b4526")}
+	else:
+		var luck := RandomNumberGenerator.new()
+		luck.seed = int(journey.kin[who]["looks"])
+		var coats := ["5a6a7a", "7a5a4c", "6b5a74", "4f6a58", "8a6a44", "6a6248", "74504c", "4c5670"]
+		var hairs := ["5a3a22", "7a4a26", "3a2618", "9a6a38", "6b4526", "241a14"]
+		look = {"coat": Color(coats[luck.randi() % coats.size()]), "hair": Color(hairs[luck.randi() % hairs.size()])}
+		if woman:
+			look["woman"] = true
+			if luck.randf() < 0.6:
+				look["apron"] = Color("d3cab4")
+		else:
+			look["sleeves"] = true
+			if years >= 20 and luck.randf() < 0.5:
+				look["beard"] = true
+	if years < 18:
+		look["tall"] = lerpf(0.42, 0.95 if woman else 1.0, pow(clampf(years / 17.0, 0.0, 1.0), 0.8))
+		look["head"] = lerpf(1.45, 1.0, clampf(years / 15.0, 0.0, 1.0))
+	return look
+
+
+func _cradle(at: Vector3, turn: float) -> void:
+	var kit := MeshKit.new()
+	var turned := Basis(Vector3.UP, turn)
+	kit.box(Vector3(0.42, 0.06, 0.8), at + Vector3.UP * 0.16, Room.WOOD, turned)
+	for x: float in [-0.22, 0.22]:
+		kit.box(Vector3(0.04, 0.26, 0.8), at + turned * Vector3(x, 0.27, 0), Room.WOOD, turned)
+	for z: float in [-0.4, 0.4]:
+		kit.box(Vector3(0.46, 0.42 if z < 0.0 else 0.28, 0.04), at + turned * Vector3(0, 0.33 if z < 0.0 else 0.27, z), Room.WOOD.darkened(0.1), turned)
+		kit.box(Vector3(0.6, 0.06, 0.05), at + turned * Vector3(0, 0.05, z * 0.7), Room.DARK_WOOD, turned)
+	kit.ball(Vector3(0.17, 0.09, 0.3), at + turned * Vector3(0, 0.27, 0.06), Color("d8d2c0"), turned)
+	kit.ball(Vector3(0.075, 0.075, 0.08), at + turned * Vector3(0, 0.32, -0.24), People.SKIN, turned)
+	_changing.add_child(kit.node())

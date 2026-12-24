@@ -35,6 +35,8 @@ func _ready() -> void:
 			await _indoors()
 		"seasons":
 			await _seasons()
+		"growing":
+			await _growing()
 		"building":
 			await _building()
 		"clifton_forge":
@@ -278,6 +280,79 @@ func _building() -> void:
 	_main._settle(HomeSite.in_clifton_forge())
 	_finish(["cabin", "fence", "barn"])
 	await _yard_view(-6.0, -14.0, 8.0, 3.0, "79-clifton-forge-home")
+
+
+## Names, seed, crops, the house growing, and a big family.
+func _growing() -> void:
+	_main.start_over(1849)
+	await _shoot("90-who-you-are")
+	_screens.name_someone(_main.journey, 2, _screens.close)
+	await _shoot("91-write-a-name")
+	_load_wagon()
+	_main.enter("valley")
+	_main._settle(_main._sites[1])
+	var home: Homestead = _main.homestead
+	var journey: Journey = _main.journey
+	_finish(["cabin", "fence", "barn"])
+	journey.money = 9000
+	_main._in_store()
+	await _shoot("92-store")
+	_screens.trade(journey, "farm", "The country store", "\"Good seed, all of it. And I will take what you grow.\"")
+	await _shoot("93-seed")
+	_screens.close()
+	journey.day = 8 + 365
+	home.hour = 10.0
+	for stage in 2:
+		home.built["room"] = stage + 1
+		_main._wake_up()
+		await _yard_view(-_side() * 16.0, -11.0, -_side() * 4.0, 2.0, "94-room-%d" % (stage + 1))
+	home.built["room"] = 3
+	_main._rebuild_home()
+	await _yard_view(-_side() * 16.0, -11.0, -_side() * 3.0, 2.0, "94-room-3")
+	for stage in 3:
+		home.built["farmhouse"] = stage + 1
+		_main._wake_up()
+		await _yard_view(-_side() * 16.0, -11.0, -_side() * 3.0, 2.0, "95-farmhouse-%d" % (stage + 1))
+	home.built["farmhouse"] = 4
+	for one: Array in [["Daniel", false, 21], ["Mary", true, 7], ["Isaac", false, 3], ["Ann", true, 0], ["Peter", false, 11]]:
+		home._join(one[0], one[1], one[2], one[2] * 7 + 3)
+	journey.marry(2, 4)
+	home.logs = 20
+	home.wood = 48
+	_main._rebuild_home()
+	journey.day = 262 + 365
+	for i in Homestead.STRIPS:
+		home.strips[i] = {"ground": Homestead.Ground.PLANTED, "crop": ["corn", "wheat", "pumpkins"][i / 2], "grown": [0.5, 1.0, 0.95][i / 2], "weeds": 0.0, "harm": 0.0}
+	for i in 40:
+		if home.weather() == "clear":
+			break
+		journey.day += 1
+	_main._wake_up()
+	await _yard_view(-_side() * 14.0, -13.0, -_side() * 1.0, 2.0, "96-farmhouse")
+	await _yard_view(9.0, -7.0, 17.0, 5.0, "97-crops")
+	await _yard_view(26.0, -5.0, 18.0, 5.0, "97-wheat-and-pumpkins")
+	_main._see_family()
+	await _shoot("98-family")
+	home.hope(0, true)
+	home.asking = {"kind": "child", "name": "Lewis", "woman": false, "age": 5, "looks": 3}
+	_main._add_to_family()
+	await _shoot("98-add-to-family")
+	_main._hear_them_out()
+	await _shoot("98-child")
+	_main._change_names()
+	await _shoot("98-names")
+	_screens.close()
+	journey.day = 100 + 365
+	_main._wake_up()
+	var room: Room = _main.world.scenery.homeplace._own_room()
+	_player.spawn(room.spot(-3.0, 2.2), room.node.rotation.y - 0.75)
+	await _shoot("99-inside")
+	_player.spawn(room.spot(3.0, -2.9), room.node.rotation.y + 2.6)
+	await _shoot("99-inside-stairs")
+
+
+func _side() -> float:
+	return _main.world.scenery.homeplace._side
 
 
 func _finish(what: Array) -> void:

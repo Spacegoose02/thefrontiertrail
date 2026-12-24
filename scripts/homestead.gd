@@ -14,13 +14,36 @@ const WOOD_PER_JOB := 3
 const WOOD_ROOM := 60
 const SHOTS_PER_BOX := 25
 const SHOTS_PER_HUNT := 5
-const BUSHELS := [2.4, 3.6, 5.0]
 const YEAR_WEEKS := 52
-const RIPE_WEEKS := 16.0
+## What you can plant in the field. The days are counted from October 1, and
+## [code]good[/code] is what the harvest from poor, fair and rich soil adds up to.
+const CROPS := {
+	"corn": {
+		"name": "corn", "from": 192, "until": 262, "weeks": 16.0, "good": [2.4, 3.6, 5.0], "unit": ["bushel", "bushels"],
+		"when": "Corn goes in from the middle of April to the middle of June.", "seed": "seed_corn", "kept": "corn",
+		"planted": "Four kernels to a hill, a long step between hills. The corn is in.",
+	},
+	"wheat": {
+		"name": "wheat", "from": 350, "until": 410, "weeks": 36.0, "good": [1.6, 2.6, 3.6], "unit": ["bushel", "bushels"],
+		"when": "Winter wheat goes in from the middle of September to the middle of November.", "seed": "seed_wheat", "kept": "wheat",
+		"planted": "You walk the strip casting seed by the handful, then drag a branch over it.",
+	},
+	"pumpkins": {
+		"name": "pumpkins", "from": 212, "until": 268, "weeks": 15.0, "good": [3.0, 4.6, 6.4], "unit": ["load", "loads"],
+		"when": "Pumpkins go in during May and June.", "seed": "seed_pumpkin", "kept": "",
+		"planted": "A few seeds to a mound, with room left for the vines to run.",
+	},
+}
+const STRIPS_PER_BAG := 3
+## How many weeks before a child is born, once one is on the way.
+const WEEKS_TO_BIRTH := 38
+const VISITS_TO_MARRY := 3
+## Weeks to mourn before thinking of marrying again.
+const MOURNING := 26
 ## Daylight each job takes, in hours.
 const HOURS := {
 	"chop": 1.5, "plow": 1.25, "plant": 1.0, "hoe": 0.75, "harvest": 1.25, "garden": 2.0, "dig_garden": 2.0,
-	"hunt": 4.0, "fell": 1.0, "haul": 2.0, "rock": 0.5, "dig_stone": 1.5, "hire": 6.0, "walls": 4.0, "well": 4.0, "ditch": 4.0, "tend": 1.5, "trip": 7.0,
+	"hunt": 4.0, "fell": 1.0, "haul": 2.0, "rock": 0.5, "dig_stone": 1.5, "hire": 6.0, "walls": 4.0, "well": 4.0, "ditch": 4.0, "tend": 1.5, "trip": 7.0, "call": 4.0,
 }
 ## What you can build, one stage at a time: [what the job is called, hours, logs,
 ## stone, what you see when it is done].
@@ -42,6 +65,17 @@ const BUILDINGS := {
 		["Set the barn posts", 3.0, 8, 6, "Eight heavy posts and the beams across them."],
 		["Close in the barn", 4.0, 10, 0, "The sides go on, and it is suddenly dark and quiet inside."],
 		["Roof the barn", 4.0, 8, 0, "The roof is on. There is room for the corn, and the team is out of the weather."],
+	],
+	"room": [
+		["Lay stones for a second room", 2.0, 0, 8, "The new corners are marked out against the end of the cabin."],
+		["Raise the new walls", 4.0, 14, 0, "The new logs are notched into the old ones. You cut a way through between them."],
+		["Roof the new room and floor the loft", 4.0, 10, 0, "One roof covers both rooms, and there is a loft to sleep in under it."],
+	],
+	"farmhouse": [
+		["Lay the farmhouse foundation", 5.0, 0, 24, "The stones run out past the cabin on the back side. It is going to be a big house."],
+		["Raise the farmhouse frame", 5.0, 24, 0, "Neighbors come for the day, and the frame goes up around the old cabin. Its logs will stay inside the walls."],
+		["Nail on the clapboards", 5.0, 16, 0, "Board by board the cabin disappears. The new windows catch the light.", "fittings"],
+		["Roof it and build the porches", 5.0, 14, 6, "Two storeys, stairs, and a porch on each floor. You walk from room to room without saying much."],
 	],
 }
 const LOGS_PER_TREE := 4
@@ -88,7 +122,7 @@ var stone := 0
 ## What you have made at the workbench.
 var made: Array[String] = []
 ## How many stages of each building are finished.
-var built := {"cabin": 0, "fence": 0, "barn": 0}
+var built := {"cabin": 0, "fence": 0, "barn": 0, "room": 0, "farmhouse": 0}
 ## Which of the trees around the yard you have cut down.
 var felled: Array[int] = []
 ## Which of the loose rocks you have gathered.
@@ -106,6 +140,23 @@ var fixes := {"walls": 0, "well": 0, "ditch": 0}
 var game := 1.0
 var shots := 0
 var last_help := -99
+## Strips' worth of loose seed for each crop, out of an opened bag.
+var seed := {}
+## What goes in the next strip you plant.
+var crop_choice := "corn"
+## Visits paid to find each person a match, by their place in the family.
+var visits := {}
+var called := false
+## The women hoping for a child, and the week a child is due for each who has
+## one on the way.
+var hoping: Array[int] = []
+var due := {}
+## Children born and not yet named.
+var unnamed: Array[int] = []
+## Someone who would join the family if you say yes: kind (match or child),
+## name, woman, age and, for a match, whom they would marry.
+var asking := {}
+var last_child_asked := -10
 var hungry_weeks := 0
 var cold_weeks := 0
 ## What happened in the week that just passed, and whether any of it was bad.
@@ -124,6 +175,8 @@ func _init(whose: Journey, where: HomeSite) -> void:
 ## The land's own quality, better for any work you have done on it.
 func quality(which: String) -> int:
 	var better := 0
+	if which == "shelter" and is_built("farmhouse"):
+		return 2
 	for fix: String in FIXES:
 		if FIXES[fix] == which and is_fixed(fix):
 			better = 1
@@ -160,7 +213,7 @@ func powder_shots() -> int:
 
 
 func food_weeks() -> int:
-	return int(journey.food_pounds() / (FOOD_PER_PERSON * journey.living()))
+	return int(journey.food_pounds() / (FOOD_PER_PERSON * journey.mouths()))
 
 
 ## Loads of wood the fire takes in a week as cold as this one.
@@ -170,7 +223,7 @@ func wood_need() -> int:
 	return need + 1 if quality("shelter") == 0 and cold < 9.0 else need
 
 
-## Fewer well hands make every job slower.
+## Every well person over ten is a pair of hands, and more hands make each job quicker.
 func hours_for(job: String, i := 0) -> float:
 	var hours: float = float(next_stage(job)[1]) if BUILDINGS.has(job) else HOURS[job]
 	if job == "hoe" and made.has("hoe"):
@@ -180,11 +233,70 @@ func hours_for(job: String, i := 0) -> float:
 			hours *= 2.4
 		if strips[i]["ground"] == Ground.STUBBLE:
 			hours *= 0.6
-	var idle := 0
+	return hours * maxf(1.0 + 0.1 * (4 - hands()), 0.6)
+
+
+func hands() -> int:
+	var count := 0
 	for who in journey.names.size():
-		if journey.lost.has(who) or ill[who] != "":
-			idle += 1
-	return hours * (1.0 + 0.1 * idle)
+		if not journey.lost.has(who) and ill[who] == "" and journey.age(who) >= 10:
+			count += 1
+	return count
+
+
+## 0 for the first cabin, 1 with a second room, 2 for the farmhouse.
+func house_size() -> int:
+	return 2 if is_built("farmhouse") else (1 if is_built("room") else 0)
+
+
+func house_word() -> String:
+	return "house" if is_built("farmhouse") else ("cabin" if is_built("cabin") else "wagon")
+
+
+## How many people the house has room for.
+func sleeps() -> int:
+	return [6, 9, 14][house_size()]
+
+
+func has_room() -> bool:
+	return is_built("cabin") and journey.living() + due.size() < sleeps()
+
+
+## Which crop is in strip [param i].
+func crop_in(i: int) -> String:
+	return strips[i].get("crop", "corn")
+
+
+func in_season(crop: String) -> bool:
+	var at := Almanac.day_of_year(journey.day)
+	var from: int = CROPS[crop]["from"]
+	var until: int = CROPS[crop]["until"]
+	return (at >= from and at <= until) or at + Almanac.YEAR <= until
+
+
+func has_seed(crop: String) -> bool:
+	var kept: String = CROPS[crop]["kept"]
+	return int(seed.get(crop, 0)) > 0 or journey.count(CROPS[crop]["seed"]) > 0 or (kept != "" and journey.count(kept) > 0)
+
+
+## The crops you could plant today.
+func crops_ready() -> Array[String]:
+	var ready: Array[String] = []
+	for crop: String in CROPS:
+		if in_season(crop) and has_seed(crop):
+			ready.append(crop)
+	return ready
+
+
+## Takes a strip's worth of seed: loose first, then a new bag, then a bushel
+## of your own from the last harvest.
+func _take_seed(crop: String) -> void:
+	if int(seed.get(crop, 0)) <= 0:
+		var bag: String = CROPS[crop]["seed"]
+		var from: String = bag if journey.count(bag) > 0 else CROPS[crop]["kept"]
+		journey.stock[from] = journey.count(from) - 1
+		seed[crop] = STRIPS_PER_BAG
+	seed[crop] = int(seed[crop]) - 1
 
 
 ## What strip [param i] of the field is ready for, or "" for nothing.
@@ -194,7 +306,7 @@ func strip_job(i: int) -> String:
 			return "plow"
 		Ground.PLOWED:
 			return "plant"
-	if strips[i]["grown"] >= 1.0 or (Almanac.season(journey.day) == "Fall" and strips[i]["grown"] > 0.3):
+	if strips[i]["grown"] >= 1.0 or (crop_in(i) != "wheat" and Almanac.season(journey.day) == "Fall" and strips[i]["grown"] > 0.3):
 		return "harvest"
 	return "hoe" if strips[i]["weeds"] > 0.2 else ""
 
@@ -216,11 +328,16 @@ func why_not(job: String, i := 0) -> String:
 			if weather() == "storm":
 				return "The ground is too wet to plow this week."
 		"plant":
-			if at < 192 or at > 262:
-				return "Corn goes in from the middle of April to the middle of June."
+			if crops_ready().is_empty():
+				for crop: String in CROPS:
+					if in_season(crop):
+						return "You have no %s seed. The country store sells it." % ("pumpkin" if crop == "pumpkins" else crop)
+				return CROPS["wheat" if at > 262 or at < 20 else "corn"]["when"]
 		"garden":
 			if at < 172 or at > 262:
 				return "The garden goes in from late March to the middle of June."
+			if journey.count("seed_garden") < 1:
+				return "You have no garden seed. The country store sells it."
 		"chop":
 			if wood >= WOOD_ROOM:
 				return "The woodpile is as high as you can stack it."
@@ -233,6 +350,11 @@ func why_not(job: String, i := 0) -> String:
 		"tend":
 			if tended:
 				return "You have already sat with them today."
+		"call":
+			if called:
+				return "You have already been calling this week."
+			if snow > 0.75:
+				return "The snow is too deep for the road this week."
 		"trip":
 			if snow > 0.75:
 				return "The snow is too deep for the road this week."
@@ -244,6 +366,12 @@ func why_not(job: String, i := 0) -> String:
 		var short := _short_of(next_stage(job)[2], next_stage(job)[3])
 		if short != "":
 			return short
+		if next_stage(job).size() > 5 and journey.count(next_stage(job)[5]) < 1:
+			return "That takes nails and window glass. The country store sells them."
+	if job in ["room", "farmhouse"] and not is_built("cabin" if job == "room" else "room"):
+		return "Finish what you have started first."
+	if job in ["room", "farmhouse"] and built[job] == 0 and frozen:
+		return "The ground is frozen hard."
 	if job == "well" and stone < 5:
 		return _short_of(0, 5)
 	if job == "cabin" and built["cabin"] == 0 and frozen:
@@ -290,10 +418,12 @@ func work(job: String, i := 0) -> String:
 	hour += hours_for(job, i)
 	var words := ""
 	match job:
-		"cabin", "fence", "barn":
+		"cabin", "fence", "barn", "room", "farmhouse":
 			var stage := next_stage(job)
 			logs -= int(stage[2])
 			stone -= int(stage[3])
+			if stage.size() > 5:
+				journey.stock[stage[5]] = journey.count(stage[5]) - 1
 			built[job] = int(built[job]) + 1
 			words = stage[4]
 		"fell":
@@ -319,19 +449,27 @@ func work(job: String, i := 0) -> String:
 			strips[i] = {"ground": Ground.PLOWED, "grown": 0.0, "weeds": 0.0, "harm": 0.0}
 			words = "The team leans in, and the sod tears and turns under." if journey.team() != "" else "You turn the sod by hand, a spadeful at a time."
 		"plant":
+			var ready := crops_ready()
+			var crop: String = crop_choice if ready.has(crop_choice) else ready[0]
+			_take_seed(crop)
 			strips[i]["ground"] = Ground.PLANTED
-			words = "Four kernels to a hill, a long step between hills. The corn is in."
+			strips[i]["crop"] = crop
+			words = CROPS[crop]["planted"]
 		"hoe":
 			strips[i]["weeds"] = 0.0
 			words = "You chop out the weeds and pull dirt up around the stalks."
 		"harvest":
 			var got := bushels(i)
-			journey.stock["corn"] = journey.count("corn") + got
+			var crop := crop_in(i)
+			journey.stock[crop] = journey.count(crop) + got
+			if crop == "pumpkins":
+				seed[crop] = int(seed.get(crop, 0)) + STRIPS_PER_BAG
 			strips[i] = {"ground": Ground.STUBBLE, "grown": 0.0, "weeds": 0.0, "harm": 0.0}
-			words = "You bring in %d %s of corn." % [got, "bushel" if got == 1 else "bushels"]
+			words = "You bring in %d %s of %s." % [got, CROPS[crop]["unit"][0 if got == 1 else 1], CROPS[crop]["name"]]
 			if got <= 2:
 				words += " " + _poor_crop_words()
 		"garden":
+			journey.stock["seed_garden"] = journey.count("seed_garden") - 1
 			garden = 0
 			words = "Beans, cabbages and potatoes go in by the fence. Greens will come in six weeks or so."
 		"dig_garden":
@@ -344,6 +482,8 @@ func work(job: String, i := 0) -> String:
 			words = _hunt()
 		"walls", "well", "ditch":
 			words = _improve(job)
+		"call":
+			words = _pay_calls(i)
 		"tend":
 			tended = true
 			words = "You bring water and broth, and sit with them a while."
@@ -354,7 +494,7 @@ func work(job: String, i := 0) -> String:
 
 func bushels(i: int) -> int:
 	var strip := strips[i]
-	var full: float = BUSHELS[quality("soil")]
+	var full: float = CROPS[crop_in(i)]["good"][quality("soil")]
 	return int(round(full * minf(strip["grown"], 1.0) * (1.0 - float(strip["harm"]))))
 
 
@@ -422,6 +562,8 @@ func sleep() -> void:
 	_neighbors(luck)
 	journey.day += 7
 	weeks += 1
+	called = false
+	_family_grows()
 	hour = Almanac.sunrise(journey.day)
 	tended = false
 	dosed.fill(false)
@@ -474,7 +616,7 @@ func _burn_wood() -> float:
 
 ## Returns how hungry everyone was, from 0 to 1.
 func _eat() -> float:
-	var need := FOOD_PER_PERSON * journey.living()
+	var need := FOOD_PER_PERSON * journey.mouths()
 	if _has_greens():
 		need *= 0.7
 	var had := minf(need, journey.food_pounds())
@@ -485,6 +627,11 @@ func _eat() -> float:
 		var turned := ceili(journey.count("venison") * 0.5)
 		journey.stock["venison"] = journey.count("venison") - turned
 		news.append("In this heat, %d lb of venison turned before you could smoke it." % (turned * 25))
+	if journey.count("pumpkins") > 0 and Almanac.day_of_year(journey.day) in range(95, 330):
+		var rotten := ceili(journey.count("pumpkins") * 0.25)
+		journey.stock["pumpkins"] = journey.count("pumpkins") - rotten
+		if news.is_empty():
+			news.append("Some of the pumpkins have gone soft. Eat them or sell them soon.")
 	if had >= need - 1.0:
 		if food_weeks() < 3:
 			news.append("Food is getting low. There is enough for %d more weeks." % food_weeks())
@@ -516,7 +663,7 @@ func _nature(luck: RandomNumberGenerator) -> void:
 				strip["grown"] = 0.0
 				washed += 1
 		news.append("The creek came up in the night and through the yard. It took wood and food%s." % (
-			", and washed out the corn" if washed > 0 else ""))
+			", and washed out the field" if washed > 0 else ""))
 		if not is_fixed("ditch"):
 			news.append("A ditch above the field would turn the next one.")
 	var awake := at < 75 or at >= 172
@@ -547,21 +694,22 @@ func _grow() -> void:
 		var strip := strips[i]
 		if strip["ground"] != Ground.PLANTED:
 			continue
-		if at > 22 and at < 190:
+		var wheat := crop_in(i) == "wheat"
+		if not wheat and at > 22 and at < 190:
 			strip["harm"] = minf(float(strip["harm"]) + 0.12, 1.0)
 			if strip["harm"] >= 1.0:
 				strip["ground"] = Ground.STUBBLE
 			continue
-		strip["grown"] = minf(float(strip["grown"]) + (1.0 if warm > 11.0 else 0.6) / RIPE_WEEKS, 1.0)
+		strip["grown"] = minf(float(strip["grown"]) + (1.0 if warm > 11.0 or wheat else 0.6) / float(CROPS[crop_in(i)]["weeks"]), 1.0)
 		if strip["grown"] > 0.25 and not is_built("fence"):
-			strip["harm"] = minf(float(strip["harm"]) + 0.035, 0.75)
+			strip["harm"] = minf(float(strip["harm"]) + (0.015 if wheat else 0.035), 0.75)
 			eaten = true
-		if strip["grown"] < 0.8:
+		if strip["grown"] < 0.8 and not wheat:
 			if strip["weeds"] >= 0.45:
 				strip["harm"] = minf(float(strip["harm"]) + 0.07, 0.75)
-			strip["weeds"] = minf(float(strip["weeds"]) + 0.16, 1.0)
+			strip["weeds"] = minf(float(strip["weeds"]) + (0.16 if crop_in(i) == "corn" else 0.07), 1.0)
 	if eaten and weeks % 3 == 0:
-		news.append("Deer have been in the corn. A fence would keep them out.")
+		news.append("Deer have been in the field. A fence would keep them out.")
 	if garden >= 0:
 		garden += 1
 		if at > 30 and at < 170:
@@ -581,7 +729,7 @@ func _bodies(cold: float, hunger: float, luck: RandomNumberGenerator) -> void:
 		if journey.lost.has(who):
 			continue
 		var well := 4.0 + (2.0 if made.has("beds") else 0.0) + (2.0 if _has_greens() else 0.0)
-		health[who] += -12.0 * chill - 15.0 * hunger + (well if chill == 0.0 and hunger == 0.0 else 0.0)
+		health[who] += -12.0 * chill - (15.0 if journey.age(who) > 0 else 0.0) * hunger + (well if chill == 0.0 and hunger == 0.0 else 0.0)
 		if ill[who] != "":
 			health[who] -= (7.0 if dosed[who] else 18.0) + well - (5.0 if tended else 0.0)
 			if luck.randf() < 0.3 + (0.4 if dosed[who] else 0.0) + (0.2 if tended else 0.0):
@@ -615,7 +763,12 @@ func _bodies(cold: float, hunger: float, luck: RandomNumberGenerator) -> void:
 			cause = "the " + ill[one]
 		elif cold > hunger:
 			cause = "the cold"
-		journey.lost.append(one)
+		journey.lose(one)
+		hoping.erase(one)
+		due.erase(one)
+		visits.erase(one)
+		if int(asking.get("with", -1)) == one:
+			asking = {}
 		ill[one] = ""
 		news.append("%s died of %s. You bury %s on the rise behind the house." % [
 			journey.names[one], cause, "her" if journey.is_woman(one) else "him"
@@ -633,6 +786,124 @@ func _have(who: int, words: String) -> String:
 	return words.replace("has", "have") if who == 0 else words
 
 
+## Children, and people who ask to join you. It draws its own luck.
+func _family_grows() -> void:
+	var luck := Almanac._luck(journey.land_seed, journey.day, 5)
+	for who: int in due.keys():
+		if weeks < int(due[who]):
+			continue
+		due.erase(who)
+		hoping.erase(who)
+		var girl := luck.randf() < 0.5
+		var child := _join(journey.spare_name(girl), girl, 0, luck.randi() % 1000 + 1)
+		unnamed.append(child)
+		health[who] = maxf(health[who] - 15.0, 20.0)
+		news.append("%s had a baby %s in the night. Both are resting." % ["You" if who == 0 else journey.names[who], "girl" if girl else "boy"])
+		alarm = true
+	for who in hoping:
+		var chance := luck.randf()
+		if due.has(who) or not can_hope(who) or health[who] < 50.0 or chance > 0.22:
+			continue
+		due[who] = weeks + WEEKS_TO_BIRTH
+		news.append("%s expecting a child. It should come in about nine months." % ("You are" if who == 0 else journey.names[who] + " is"))
+		alarm = true
+	var roll := luck.randf()
+	if asking.is_empty() and weeks >= 8 and weeks - last_child_asked >= 30 and has_room() and roll < 0.1:
+		last_child_asked = weeks
+		var girl := luck.randf() < 0.5
+		asking = {"kind": "child", "name": journey.spare_name(girl), "woman": girl, "age": luck.randi_range(4, 12), "looks": luck.randi() % 1000 + 1}
+		alarm = true
+
+
+func _join(called: String, woman: bool, years: int, looks: int) -> int:
+	health.append(85.0)
+	ill.append("")
+	dosed.append(false)
+	return journey.join(called, woman, years, looks)
+
+
+## Whether a woman could have a child: married, of an age for it, and with room.
+func can_hope(who: int) -> bool:
+	return (not journey.lost.has(who) and journey.is_woman(who) and journey.married_to(who) >= 0
+		and journey.age(who) >= 18 and journey.age(who) < 45 and has_room())
+
+
+func hope(who: int, yes: bool) -> void:
+	hoping.erase(who)
+	if yes:
+		hoping.append(who)
+	changed.emit()
+
+
+## Whether someone is free to marry.
+func can_court(who: int) -> bool:
+	return (not journey.lost.has(who) and journey.married_to(who) < 0 and journey.age(who) >= 18
+		and journey.day - int(journey.kin[who].get("widowed", -9999)) >= MOURNING * 7 and has_room())
+
+
+func _pay_calls(who: int) -> String:
+	called = true
+	visits[who] = int(visits.get(who, 0)) + 1
+	var them := "you" if who == 0 else journey.names[who]
+	if int(visits[who]) < VISITS_TO_MARRY:
+		return [
+			"There is a supper and some fiddle music at a neighbor's. %s danced twice with the same person." % ("You" if who == 0 else them),
+			"A long walk home from the meeting house, and it was not the shortest way.",
+		][int(visits[who]) - 1]
+	visits.erase(who)
+	var luck := Almanac._luck(journey.land_seed, journey.day, 6 + who)
+	var woman := not journey.is_woman(who)
+	asking = {
+		"kind": "match", "name": journey.spare_name(woman, Journey.WOMEN[luck.randi() % 18] if woman else Journey.MEN[luck.randi() % 18]), "woman": woman,
+		"age": maxi(journey.age(who) + luck.randi_range(-3, 3), 18), "with": who, "looks": luck.randi() % 1000 + 1,
+	}
+	return "%s and %s have come to an understanding." % [asking["name"], them]
+
+
+## What the person who would join you has to say: [title, words].
+func asking_words() -> Array[String]:
+	if asking["kind"] == "match":
+		var who: int = asking["with"]
+		return ["A wedding", "%s, who is %d, would marry %s and come to live here." % [
+			asking["name"], asking["age"], "you" if who == 0 else journey.names[who]]]
+	return ["A child with nowhere to go", "A neighbor stops at the gate with a %s of %d. Cholera took %s parents on the road. %s is called %s.\n\nWill you take %s in?" % [
+		"girl" if asking["woman"] else "boy", asking["age"], "her" if asking["woman"] else "his",
+		"She" if asking["woman"] else "He", asking["name"], "her" if asking["woman"] else "him"]]
+
+
+## Answers whoever is asking. Returns what came of it.
+func answer(yes: bool) -> String:
+	var who := asking
+	asking = {}
+	if not yes:
+		return ""
+	var new := _join(who["name"], who["woman"], who["age"], who["looks"])
+	var words := "%s puts a small bundle down by the hearth. There is one more at the table now." % who["name"]
+	if who["kind"] == "match":
+		journey.marry(who["with"], new)
+		words = "They are married at home, with the neighbors for witnesses. %s is one of the family now." % who["name"]
+	journey.changed.emit()
+	changed.emit()
+	return words
+
+
+## How the family stands, for the screen about adding to it.
+func family_text() -> String:
+	var lines: Array[String] = ["The %s sleeps %d, and there are %d of you." % [house_word(), sleeps(), journey.living()]]
+	if not is_built("cabin"):
+		lines = ["Finish the cabin before you think of adding to the family."]
+	elif not has_room():
+		lines.append("There is no room for anyone else. Build on to the %s first." % house_word())
+	for who: int in due:
+		lines.append("%s expecting a child in about %d weeks." % ["You are" if who == 0 else journey.names[who] + " is", maxi(int(due[who]) - weeks, 1)])
+	for who in hoping:
+		if not due.has(who):
+			lines.append("%s hoping for a child." % ("You are" if who == 0 else journey.names[who] + " is"))
+	for who: int in visits:
+		lines.append("%s been out calling %d of %d times." % ["You have" if who == 0 else journey.names[who] + " has", visits[who], VISITS_TO_MARRY])
+	return "\n".join(lines)
+
+
 func _neighbors(luck: RandomNumberGenerator) -> void:
 	var near := quality("neighbors")
 	var worst := 100.0
@@ -648,12 +919,14 @@ func _neighbors(luck: RandomNumberGenerator) -> void:
 	news.append("Your neighbors heard you were in trouble. They brought corn and stayed to cut wood.")
 
 
-## Everyone in the house, and how they are.
+## Everyone in the house, and how they are. A big family lists the well together.
 func people_text() -> String:
 	var lines: Array[String] = []
+	var fine: Array[String] = []
 	for who in journey.names.size():
 		if journey.lost.has(who):
 			continue
+		var called := "%s, %s" % ["You" if who == 0 else journey.names[who], "a baby" if journey.age(who) < 1 else str(journey.age(who))]
 		var words := "well"
 		if health[who] < 30.0:
 			words = "very weak"
@@ -661,7 +934,12 @@ func people_text() -> String:
 			words = "thin and tired"
 		if ill[who] != "":
 			words = "%s, and %s" % [ILL_WORDS[ill[who]].trim_prefix("has "), words] if health[who] < 60.0 else ILL_WORDS[ill[who]].trim_prefix("has ")
-		lines.append("%s:  %s" % ["You" if who == 0 else journey.names[who], words])
+		if words == "well" and journey.living() > 5:
+			fine.append(called)
+		else:
+			lines.append("%s:  %s" % [called, words])
+	if not fine.is_empty():
+		lines.append("Well:  %s" % ";  ".join(fine))
 	return "\n".join(lines)
 
 
@@ -671,7 +949,7 @@ func todo() -> String:
 		if ill[who] != "":
 			return "%s sick. See to them at the hearth" % ("You are" if who == 0 else journey.names[who] + " is")
 	if light_left() < 0.75:
-		return "The light is going. Sleep in the %s" % ("cabin" if is_built("cabin") else "wagon")
+		return "The light is going. Sleep in the %s" % house_word()
 	if not is_built("cabin"):
 		var stage := next_stage("cabin")
 		if logs < int(stage[2]):
@@ -688,18 +966,21 @@ func todo() -> String:
 	for i in STRIPS:
 		var job := strip_job(i)
 		if job == "harvest" and strips[i]["grown"] >= 1.0:
-			return "The corn is ripe. Bring it in"
+			return "The %s ripe. Bring %s in" % (["pumpkins are", "them"] if crop_in(i) == "pumpkins" else [CROPS[crop_in(i)]["name"] + " is", "it"])
 		if job == "hoe" and strips[i]["weeds"] >= 0.45:
-			return "The corn needs hoeing"
+			return "The %s hoeing" % ("pumpkins need" if crop_in(i) == "pumpkins" else "corn needs")
 		if strips[i]["ground"] == Ground.PLOWED:
 			plowed += 1
-	if at >= 192 and at <= 262 and plowed > 0:
-		return "Plant the corn"
-	if at >= 165 and at <= 255 and strips.any(func(s: Dictionary) -> bool: return strip_is_bare(s)):
-		return "Plow the field for corn"
-	if garden < 0 and at >= 172 and at <= 262:
+	if plowed > 0 and not crops_ready().is_empty():
+		return "Plant the field"
+	if at >= 165 and at <= 255:
+		if not has_seed("corn") and not has_seed("pumpkins"):
+			return "You have nothing to plant. Buy seed at the store"
+		if strips.any(func(s: Dictionary) -> bool: return strip_is_bare(s)):
+			return "Plow the field for planting"
+	if garden < 0 and at >= 172 and at <= 262 and journey.count("seed_garden") > 0:
 		return "Plant the garden"
-	if not is_fixed("walls") and site.quality["shelter"] < 2 and (at < 100 or at > 330):
+	if not is_fixed("walls") and quality("shelter") < 2 and (at < 100 or at > 330):
 		return "Seal the cabin walls against the wind"
 	if at > 210 and not is_built("fence"):
 		return "Fence the field against the deer"
@@ -707,6 +988,8 @@ func todo() -> String:
 		return "Build a barn before the harvest"
 	if (at < 90 or at > 335) and wood < 36:
 		return "Stack wood for the winter. You have %d loads" % wood
+	if not has_room():
+		return "The %s is full. Build on to it" % house_word()
 	return "Your time is your own"
 
 
@@ -749,7 +1032,7 @@ func stores_text() -> String:
 
 ## Heads the words shown after a stage of building.
 func progress_title(what: String) -> String:
-	var name: String = {"cabin": "The cabin", "fence": "The fence", "barn": "The barn"}[what]
+	var name: String = {"cabin": "The cabin", "fence": "The fence", "barn": "The barn", "room": "The second room", "farmhouse": "The farmhouse"}[what]
 	return name + (" is finished" if is_built(what) else "")
 
 
@@ -779,6 +1062,9 @@ func to_save() -> Dictionary:
 		"garden": garden, "snow": snow, "health": health.duplicate(), "ill": ill.duplicate(),
 		"dosed": dosed.duplicate(), "tended": tended, "fixes": fixes.duplicate(), "game": game, "shots": shots,
 		"last_help": last_help, "hungry_weeks": hungry_weeks, "cold_weeks": cold_weeks,
+		"seed": seed.duplicate(), "crop_choice": crop_choice, "visits": visits.duplicate(), "called": called,
+		"hoping": hoping.duplicate(), "due": due.duplicate(), "unnamed": unnamed.duplicate(), "asking": asking.duplicate(),
+		"last_child_asked": last_child_asked,
 	}
 
 
@@ -788,6 +1074,16 @@ static func from_save(whose: Journey, kept: Dictionary) -> Homestead:
 	for key: String in ["weeks", "hour", "wood", "logs", "stone", "built", "garden", "snow", "tended", "fixes", "game", "shots",
 			"last_help", "hungry_weeks", "cold_weeks"]:
 		home.set(key, kept[key])
+	home.built.merge({"room": 0, "farmhouse": 0})
+	if kept.has("seed"):
+		for key: String in ["seed", "crop_choice", "visits", "called", "due", "asking", "last_child_asked"]:
+			home.set(key, kept[key])
+		home.hoping.assign(kept["hoping"])
+		home.unnamed.assign(kept["unnamed"])
+	else:
+		# Saved before seed had to be bought, so there is a little to start with.
+		home.seed = {"corn": STRIPS}
+		whose.stock["seed_garden"] = 1
 	home.made.assign(kept["made"])
 	home.gathered.assign(kept["gathered"])
 	home.felled.assign(kept["felled"])

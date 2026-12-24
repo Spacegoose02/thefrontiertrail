@@ -513,11 +513,19 @@ func walker(points: Array[Vector2], look: Dictionary) -> void:
 
 
 ## The home you build, with a lit hearth.
-func cabin(z: float, side: float, setback: float) -> void:
-	house(z, side, setback, Vector2(7.0, 5.5), {"wall": LOG, "logs": true, "stack": STONE, "porch": true, "inside": "home"})
-	var chimney := land.by_road(z, side * (setback + 2.75))
+## Your own house: 0 for the first cabin, 1 with a second room, and 2 for the
+## farmhouse. The new end is the one away from the chimney.
+func cabin(z: float, side: float, setback: float, grown := 0) -> void:
+	var size: Vector2 = [Vector2(7.0, 5.5), Vector2(9.6, 5.5), Vector2(9.6, 8.0)][grown]
+	if grown > 0:
+		z -= side * (size.x - 7.0) * 0.5
+	if grown == 2:
+		house(z, side, setback, size, {"wall": WHITE, "storeys": 2, "porch": true, "inside": "home"})
+	else:
+		house(z, side, setback, size, {"wall": LOG, "logs": true, "stack": STONE, "porch": true, "inside": "home"})
+	var chimney := land.by_road(z, side * (setback + size.y * 0.5))
 	# The house puts its chimney at its own right-hand end.
-	chimney += Vector3(0, 6.6, -side * 3.8).rotated(Vector3.UP, land.heading(z))
+	chimney += Vector3(0, 11.0 if grown == 2 else 6.6, side * (size.x * 0.5 + 0.32)).rotated(Vector3.UP, land.heading(z))
 	_smoke(self, chimney, 0.6)
 
 

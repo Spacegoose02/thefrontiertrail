@@ -11,8 +11,9 @@ Then you live on it. Each day at home stands for a week, and each job takes some
 
 - **Gather.** Fell trees for logs, pick up rocks and split firewood.
 - **Craft.** Make better tools at the workbench: a maul, a sledge, a hoe, snares, a drying rack and beds.
-- **Build.** Raise a cabin from the foundation to the roof before the cold, then fence the field and put up a barn.
-- **Farm.** Clear and plow in spring, plant corn and potatoes, hoe them through the summer and bring them in before the frost.
+- **Build.** Raise a cabin from the foundation to the roof before the cold, then fence the field and put up a barn. Add a second room later, and then a farmhouse.
+- **Farm.** Buy seed at the store, plow, and plant corn, winter wheat, pumpkins and a garden, each in its own season. Fence and hoe them, then bring them in to eat or sell.
+- **Raise a family.** Give everyone the names you like. Have children, make matches and take in a child with nowhere to go, as long as the house has room. Everyone gets older, and more hands make quicker work.
 - **Get through winter.** Keep the fire fed, hunt, and nurse whoever falls sick.
 
 The game saves when you arrive somewhere, after each job and each night, and when you choose **Save and quit**. There is one saved journey, and starting a new one replaces it. Every new journey has different land, and different land for sale.

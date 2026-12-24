@@ -20,8 +20,8 @@ static func live_everywhere(careful: bool) -> Dictionary:
 		for i in 3:
 			var journey := Journey.new(land_seed)
 			journey.buy("oxen", "livery")
-			var list := ["flour", "flour", "flour", "flour", "blankets", "blankets", "powder", "powder"]
-			for id: String in list if careful else ["flour"]:
+			var list := ["flour", "flour", "flour", "flour", "blankets", "blankets", "powder", "powder", "seed_corn", "seed_corn", "seed_garden"]
+			for id: String in list if careful else ["flour", "seed_corn", "seed_corn"]:
 				journey.buy(id, "store")
 			if careful:
 				journey.buy("laudanum", "doctor")
@@ -58,7 +58,7 @@ static func live_a_day(home: Homestead, careful := true) -> void:
 		pass
 	if home.food_weeks() < 5:
 		if not _try(home, "hunt") and journey.money > 300 and _try(home, "trip"):
-			while home.food_weeks() < 12 and journey.buy("corn", "country") == "":
+			while home.food_weeks() < 12 and journey.buy("corn", "farm") == "":
 				pass
 	if home.food_weeks() < 4 and home.quality("neighbors") > 0:
 		_try(home, "hire")

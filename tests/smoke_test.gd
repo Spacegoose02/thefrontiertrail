@@ -148,8 +148,27 @@ func _play_salem(main: Node3D) -> void:
 	_check(screens.is_open and get_tree().paused, "the traveler screen opens first")
 	await _press(JOY_BUTTON_A)
 	_check(not journey.plays_woman and journey.names[0] == "John", "A switches to playing a man")
-	for i in 5:
+	# Names, first with the controller and then with the keyboard.
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	for i in 4:
+		screens._show_name(screens._written.left(-1))
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_DPAD_RIGHT)
+	await _press(JOY_BUTTON_A)
+	screens._writing.call()
+	_check(journey.names[0] == "Ab", "letters are picked with the controller (%s)" % journey.names[0])
+	for i in 4:
 		await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	for i in journey.surname.length():
+		await _key(KEY_BACKSPACE, 0)
+	for letter in "Eads é":
+		await _key(KEY_NONE, letter.unicode_at(0))
+	await _key(KEY_ENTER, 0)
+	_check(journey.surname == "Eads é", "the family name is typed (%s)" % journey.surname)
+	journey.rename(0, "John")
+	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_A)
 	_check(not screens.is_open and not get_tree().paused, "Begin starts the game")
 	_check(player.is_on_floor() or player.velocity.y <= 0.0, "player stands in Salem")
@@ -520,14 +539,22 @@ func _live_a_year(main: Node3D) -> void:
 		home.strips[i] = {"ground": Homestead.Ground.SOD, "grown": 0.0, "weeds": 0.0, "harm": 0.0}
 	home.hour = Almanac.sunrise(journey.day)
 	main.world.scenery.homeplace.refresh()
+	journey.stock["corn"] = 0
+	journey.stock["seed_corn"] = 0
+	home.seed.clear()
+	home.strips[0]["ground"] = Homestead.Ground.PLOWED
+	_check(home.why_not("plant").contains("seed"), "nothing is planted without seed")
+	home.strips[0]["ground"] = Homestead.Ground.SOD
+	_check(journey.buy("seed_corn", "farm") == "", "the store sells seed corn")
 	if home.why_not("plow") == "":
 		await _use(main, "Plow this strip")
 	else:
 		home.strips[Homestead.STRIPS - 1]["ground"] = Homestead.Ground.PLOWED
 		main.world.scenery.homeplace.refresh()
 	_check(home.strips.any(func(s: Dictionary) -> bool: return s["ground"] == Homestead.Ground.PLOWED), "X plows a strip")
-	await _use(main, "Plant corn")
+	await _use(main, "Plant this strip")
 	_check(home.strips.any(func(s: Dictionary) -> bool: return s["ground"] == Homestead.Ground.PLANTED), "X plants it")
+	_check(journey.count("seed_corn") == 0 and home.seed["corn"] == 2, "a bag of seed plants three strips")
 	for strip in home.strips:
 		if strip["ground"] == Homestead.Ground.PLANTED:
 			strip["grown"] = 1.0
@@ -558,16 +585,112 @@ func _live_a_year(main: Node3D) -> void:
 	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_A)
 	_check(screens.is_open, "the wagon goes to the store")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
 	journey.stock["corn"] = 3
 	var money := journey.money
-	for i in journey.sold_at("country").size():
-		if journey.sold_at("country")[i]["id"] == "corn":
+	for i in journey.sold_at("farm").size():
+		if journey.sold_at("farm")[i]["id"] == "corn":
 			for down in i:
 				await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_DPAD_LEFT)
 	await _press(JOY_BUTTON_A)
 	_check(journey.money == money + 50, "corn sells at the store")
 	await _press(JOY_BUTTON_B)
+	await _press(JOY_BUTTON_B)
+	_check(not screens.is_open, "B goes home from the store")
+	await _grow_house_and_family(main)
+
+
+## Builds on to the cabin until it is a farmhouse, and fills it.
+func _grow_house_and_family(main: Node3D) -> void:
+	var screens: Screens = main.get_node("Screens")
+	var home: Homestead = main.homestead
+	var journey: Journey = main.journey
+	home.ill.fill("")
+	for what: String in ["room", "farmhouse"]:
+		while not home.is_built(what):
+			home.logs = 24
+			home.stone = 24
+			home.hour = Almanac.sunrise(journey.day)
+			if home.next_stage(what).size() > 5:
+				_check(home.why_not(what).contains("glass"), "a farmhouse needs glass from the store")
+				journey.stock["fittings"] = 1
+			var title: String = home.next_stage(what)[0]
+			await _use(main, title)
+			_check(screens.is_open, title)
+			await _press(JOY_BUTTON_A)
+		await _walk_indoors(main)
+		for prompt: String in ["Sleep", "See to the family", "Split firewood", "Make something at the bench"]:
+			_check(main.world.spots.any(func(s: Spot) -> bool: return s.prompt == prompt), "still there: %s" % prompt)
+	_check(home.sleeps() == 14 and home.quality("shelter") == 2, "the farmhouse is big and warm")
+
+	var mother := 0 if journey.plays_woman else 1
+	home.hope(mother, true)
+	var before := journey.names.size()
+	for week in 200:
+		if not home.unnamed.is_empty():
+			break
+		home.asking = {}
+		home.wood = 60
+		journey.stock["flour"] = 20
+		home.health.fill(90.0)
+		home.ill.fill("")
+		home.sleep()
+	_check(journey.names.size() == before + 1 and journey.age(before) == 0, "a child is born")
+	main._wake_up()
+	main._after_news()
+	_check(screens.is_open and screens._writing.is_valid(), "you are asked for the baby's name")
+	for i in 20:
+		await _key(KEY_BACKSPACE, 0)
+	for letter in "Wren":
+		await _key(KEY_NONE, letter.unicode_at(0))
+	await _key(KEY_ENTER, 0)
+	_check(journey.names[before] == "Wren" and not screens.is_open, "the baby is called Wren")
+	_check(journey.mouths() < journey.living(), "a baby eats no bread")
+
+	journey.kin[2]["born"] = journey.day - 19 * 365
+	for i in 3:
+		_check(home.why_not("call") == "" or home.snow > 0.7, "you can go calling")
+		home.hour = Almanac.sunrise(journey.day)
+		home.work("call", 2)
+		_check(home.why_not("call") != "", "once a week is enough")
+		home.called = false
+	_check(home.asking.get("kind", "") == "match", "three calls make a match")
+	main._after_news()
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	var last := journey.names.size() - 1
+	_check(journey.married_to(2) == last and journey.married_to(last) == 2, "%s marries %s" % [journey.names[2], journey.names[last]])
+	_check(home.health.size() == journey.names.size() and home.ill.size() == journey.names.size(), "everyone is looked after")
+	journey.day += 10 * 365
+	_check(journey.age(before) == 10, "children grow up")
+	journey.day -= 10 * 365
+	home.asking = {"kind": "child", "name": "Ann", "woman": true, "age": 6, "looks": 3}
+	home.answer(true)
+	_check(journey.names[-1] == "Ann" and journey.age(journey.names.size() - 1) == 6, "a child with nowhere to go comes to stay")
+	journey.lose(last)
+	_check(journey.married_to(2) == -1 and not home.can_court(2), "a widow mourns first")
+	main.world.scenery.homeplace.refresh()
+	screens.close()
+
+	# Winter wheat goes in one fall and comes in the next summer.
+	journey.day = 365 * 6 + 355
+	home.strips[0] = {"ground": Homestead.Ground.PLOWED, "grown": 0.0, "weeds": 0.0, "harm": 0.0}
+	journey.stock["seed_wheat"] = 1
+	home.crop_choice = "wheat"
+	home.hour = Almanac.sunrise(journey.day)
+	_check(home.why_not("plant") == "", "wheat is sown in fall")
+	home.work("plant", 0)
+	var weeks := 0
+	while home.strip_job(0) != "harvest" and weeks < 60:
+		home._grow()
+		journey.day += 7
+		weeks += 1
+	var at := Almanac.day_of_year(journey.day)
+	_check(at > 225 and at < 300, "wheat is ripe by early summer (day %d)" % at)
+	home.work("harvest", 0)
+	_check(journey.count("wheat") >= 1, "wheat comes in")
 
 
 ## Builds the cabin stage by stage, handing over the logs and stone.
@@ -599,6 +722,21 @@ func _load_it_again(main: Node3D) -> void:
 	_check(main.journey.to_save() == journey, "the journey comes back as it was")
 	_check(main.homestead.to_save() == home, "so does the homestead")
 	_check(main.world.scenery.homeplace != null, "you are home again")
+	var old := home.duplicate(true)
+	for key: String in ["seed", "crop_choice", "visits", "called", "hoping", "due", "unnamed", "asking", "last_child_asked"]:
+		old.erase(key)
+	old["built"].erase("room")
+	old["built"].erase("farmhouse")
+	var older := journey.duplicate(true)
+	older.erase("surname")
+	older.erase("kin")
+	older["names"] = ["Martha", "John", "Lucy", "Samuel"]
+	older["lost"] = []
+	for key: String in ["health", "ill", "dosed"]:
+		old[key] = old[key].slice(0, 4)
+	var kept_on := Homestead.from_save(Journey.from_save(older), old)
+	kept_on.sleep()
+	_check(kept_on.has_seed("corn") and kept_on.journey.surname != "", "a journey saved by the last version still loads")
 	var one := Homestead.from_save(Journey.from_save(journey), home)
 	var two := Homestead.from_save(Journey.from_save(journey), home)
 	for i in 12:
@@ -723,6 +861,16 @@ func _press(button: JoyButton) -> void:
 	await _wait(0.06)
 	_button(button, false)
 	await _wait(0.06)
+
+
+func _key(code: Key, unicode: int) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.unicode = unicode
+		event.pressed = down
+		Input.parse_input_event(event)
+		await _wait(0.03)
 
 
 func _check(ok: bool, what: String) -> void:

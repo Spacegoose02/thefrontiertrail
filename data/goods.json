@@ -26,10 +26,24 @@
     {"id": "bandages", "name": "Clean linen and salve", "detail": "For cuts, burns and crushed fingers.", "kind": "medicine", "pounds": 2, "max": 6,
       "price": {"doctor": 40}, "basis": "estimate"},
     {"id": "corn", "name": "Corn, 56 lb bushel", "detail": "Ground for bread and mush, or fed to the stock. Spare bushels sell.", "kind": "food", "pounds": 56, "max": 99,
-      "price": {"forge": 70, "country": 50}, "basis": "estimate"},
+      "price": {"forge": 70, "farm": 50}, "basis": "estimate"},
     {"id": "venison", "name": "Venison, 25 lb quarter", "detail": "Keeps in the cold and turns quickly in summer.", "kind": "food", "pounds": 25, "max": 99,
       "price": {"forge": 90, "country": 75}, "basis": "estimate"},
     {"id": "potatoes", "name": "Potatoes, 60 lb bushel", "detail": "They keep all winter in a dry hole.", "kind": "food", "pounds": 60, "max": 99,
-      "price": {"forge": 60}, "basis": "estimate"}
+      "price": {"forge": 60}, "basis": "estimate"},
+    {"id": "wheat", "name": "Wheat, 60 lb bushel", "detail": "Fetches a better price than corn, and makes better bread.", "kind": "food", "pounds": 60, "max": 99,
+      "price": {"forge": 100, "farm": 80}, "basis": "estimate"},
+    {"id": "pumpkins", "name": "Pumpkins, 40 lb load", "detail": "Filling and cheap. They rot after the new year.", "kind": "food", "pounds": 40, "max": 99,
+      "price": {"farm": 15}, "basis": "estimate"},
+    {"id": "seed_corn", "name": "Seed corn", "detail": "Plants three strips, from mid April to mid June. A bushel of your own corn does as well.", "kind": "seed", "pounds": 5, "max": 6,
+      "price": {"store": 25, "farm": 30}, "basis": "estimate"},
+    {"id": "seed_wheat", "name": "Winter wheat seed", "detail": "Sows three strips, from mid September to mid November. Ripe the next summer.", "kind": "seed", "pounds": 30, "max": 6,
+      "price": {"farm": 60}, "basis": "estimate"},
+    {"id": "seed_pumpkin", "name": "Pumpkin seed", "detail": "Plants three strips, in May and June. Weeds do not trouble them much.", "kind": "seed", "pounds": 1, "max": 6,
+      "price": {"farm": 10}, "basis": "estimate"},
+    {"id": "seed_garden", "name": "Garden seed", "detail": "Beans, cabbage and seed potatoes. Plants the garden once, in spring.", "kind": "seed", "pounds": 10, "max": 6,
+      "price": {"store": 20, "farm": 25}, "basis": "estimate"},
+    {"id": "fittings", "name": "Nails and window glass", "detail": "What a farmhouse needs that you cannot make yourself.", "kind": "building", "pounds": 60, "max": 1,
+      "price": {"farm": 1200}, "basis": "estimate"}
   ]
 }

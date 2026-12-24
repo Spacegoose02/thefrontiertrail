@@ -1,0 +1,497 @@
+class_name World
+extends Node3D
+## Builds a field in the Virginia hills in the fall of 1849: ground, woods, grass,
+## a wagon road, a rail fence, sky and light. Everything comes from the seed.
+
+## How far from the middle the player can walk.
+const WALK_RADIUS := 168.0
+
+const GRASS_TILE := 84.0
+const GRASS_COUNT := 42000
+const FOREST_START := 118.0
+const NEAR_TREES_END := 235.0
+const FAR_TREES_END := 540.0
+
+const OAK_LEAVES: Array[Color] = [
+	Color("a5532a"), Color("b8742c"), Color("c99a3a"), Color("8c4326"), Color("8f8a3c"),
+	Color("7a7a38"), Color("a86a30"),
+]
+const PINE_NEEDLES: Array[Color] = [Color("3f5a3a"), Color("4a6340"), Color("385238")]
+
+@export var land_seed := 1849
+
+var land: Land
+
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	land = Land.new(land_seed)
+	_rng.seed = land_seed
+	_add_sky_and_sun()
+	_add_ground()
+	_add_grass()
+	_add_woods()
+	_add_rocks()
+	_add_fence()
+
+
+func spawn_point() -> Vector3:
+	var z := 62.0
+	return land.on_ground(land.road_x(z), z) + Vector3.UP * 0.1
+
+
+## Facing up the road.
+func spawn_yaw() -> float:
+	var from := Vector2(land.road_x(62.0), 62.0)
+	var to := Vector2(land.road_x(35.0), 35.0)
+	return atan2(from.x - to.x, from.y - to.y)
+
+
+func _add_sky_and_sun() -> void:
+	var sky_material := ShaderMaterial.new()
+	sky_material.shader = preload("res://shaders/sky.gdshader")
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 1.0
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_white = 4.0
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.56, 0.66, 0.80)
+	environment.fog_density = 0.0011
+	environment.fog_sky_affect = 0.0
+	environment.fog_sun_scatter = 0.12
+	var holder := WorldEnvironment.new()
+	holder.environment = environment
+	add_child(holder)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(deg_to_rad(-27.0), deg_to_rad(-52.0), 0.0)
+	sun.light_color = Color(1.0, 0.86, 0.66)
+	sun.light_energy = 1.7
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.3
+	sun.directional_shadow_max_distance = 110.0
+	add_child(sun)
+
+
+func _add_ground() -> void:
+	var lines := _grid_lines()
+	var side := lines.size()
+	var heights := PackedFloat32Array()
+	heights.resize(side * side)
+	var vertices := PackedVector3Array()
+	vertices.resize(side * side)
+	for row in side:
+		for column in side:
+			var i := row * side + column
+			heights[i] = land.height(lines[column], lines[row])
+			vertices[i] = Vector3(lines[column], heights[i], lines[row])
+
+	var normals := PackedVector3Array()
+	normals.resize(side * side)
+	for row in side:
+		var up := maxi(row - 1, 0)
+		var down := mini(row + 1, side - 1)
+		for column in side:
+			var left := maxi(column - 1, 0)
+			var right := mini(column + 1, side - 1)
+			var across := vertices[row * side + right] - vertices[row * side + left]
+			var along := vertices[down * side + column] - vertices[up * side + column]
+			normals[row * side + column] = along.cross(across).normalized()
+
+	var indices := PackedInt32Array()
+	var walls := PackedVector3Array()
+	var solid := WALK_RADIUS + 10.0
+	for row in side - 1:
+		for column in side - 1:
+			var a := row * side + column
+			var b := a + 1
+			var c := a + side
+			var d := c + 1
+			indices.append_array([a, b, d, a, d, c])
+			if absf(lines[column]) <= solid and absf(lines[row]) <= solid:
+				walls.append_array([
+					vertices[a], vertices[b], vertices[d], vertices[a], vertices[d], vertices[c],
+				])
+
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _land_material(preload("res://shaders/ground.gdshader")))
+	var ground := MeshInstance3D.new()
+	ground.name = "Ground"
+	ground.mesh = mesh
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ground)
+
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(walls)
+	_add_solid(shape, Transform3D.IDENTITY, _new_body("GroundBody"))
+
+
+## Even spacing where the player walks, then wider and wider out to the ridges.
+func _grid_lines() -> PackedFloat32Array:
+	var outer := PackedFloat32Array()
+	var at := Land.INNER
+	var step := Land.STEP
+	while at < 1500.0:
+		step *= 1.09
+		at += step
+		outer.append(at)
+	var lines := PackedFloat32Array()
+	for i in range(outer.size() - 1, -1, -1):
+		lines.append(-outer[i])
+	for i in int(Land.INNER * 2.0 / Land.STEP) + 1:
+		lines.append(-Land.INNER + i * Land.STEP)
+	lines.append_array(outer)
+	return lines
+
+
+## One patch of grass that the shader keeps wrapped around the camera, so the
+## field looks endless for the cost of a single draw.
+func _add_grass() -> void:
+	var side := int(Land.INNER * 2.0 / Land.STEP) + 1
+	var heights := Image.create_empty(side, side, false, Image.FORMAT_RF)
+	for row in side:
+		for column in side:
+			var x := -Land.INNER + column * Land.STEP
+			var z := -Land.INNER + row * Land.STEP
+			heights.set_pixel(column, row, Color(land.height(x, z), 0.0, 0.0))
+
+	var material := _land_material(preload("res://shaders/grass.gdshader"))
+	material.set_shader_parameter("ground_height", ImageTexture.create_from_image(heights))
+	material.set_shader_parameter("inner", Land.INNER)
+	material.set_shader_parameter("step_size", Land.STEP)
+	material.set_shader_parameter("tile", GRASS_TILE)
+
+	var patch := MultiMesh.new()
+	patch.transform_format = MultiMesh.TRANSFORM_3D
+	patch.use_custom_data = true
+	patch.mesh = _grass_tuft(material)
+	patch.instance_count = GRASS_COUNT
+	for i in GRASS_COUNT:
+		var size := _rng.randf_range(0.65, 1.25)
+		var turned := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size)
+		var at := Vector3(_rng.randf(), 0.0, _rng.randf()) * GRASS_TILE
+		patch.set_instance_transform(i, Transform3D(turned, at))
+		patch.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), 0.0, 0.0))
+
+	var grass := MultiMeshInstance3D.new()
+	grass.name = "Grass"
+	grass.multimesh = patch
+	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The shader moves the blades, so the engine cannot work out where they are.
+	grass.custom_aabb = AABB(Vector3(-1000, -200, -1000), Vector3(2000, 600, 2000))
+	add_child(grass)
+
+
+func _grass_tuft(material: Material) -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	for blade in 4:
+		var angle := blade * TAU / 4.0 + 0.4 * blade
+		var out := Vector3(cos(angle), 0.0, sin(angle))
+		var side := Vector3(-out.z, 0.0, out.x) * 0.022
+		var root := out * 0.07
+		var middle := root + out * 0.05 + Vector3.UP * 0.26
+		var tip := root + out * (0.14 + 0.03 * blade) + Vector3.UP * (0.46 + 0.05 * blade)
+		vertices.append_array([
+			root - side, root + side, middle + side * 0.8,
+			root - side, middle + side * 0.8, middle - side * 0.8,
+			middle - side * 0.8, middle + side * 0.8, tip,
+		])
+		for y: float in [0.0, 0.0, 0.5, 0.0, 0.5, 0.5, 0.5, 0.5, 1.0]:
+			uvs.append(Vector2(0.5, y))
+			normals.append(Vector3.UP)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, material)
+	return mesh
+
+
+func _add_woods() -> void:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/tree.gdshader")
+	var oaks: Array[ArrayMesh] = [_oak(material, 1), _oak(material, 2), _oak(material, 3)]
+	var pine := _pine(material, 5)
+	var far_oak := _far_oak(material)
+	var far_pine := _pine(material, 2)
+	var trunks := _new_body("TreeTrunks")
+	var trunk := CylinderShape3D.new()
+	trunk.radius = 0.36
+	trunk.height = 5.0
+
+	var groups := {}
+	var clearing := FastNoiseLite.new()
+	clearing.seed = land_seed + 9
+	clearing.frequency = 0.012
+
+	_scatter(6.4, NEAR_TREES_END, func(x: float, z: float, away: float) -> void:
+		var edge := FOREST_START + clearing.get_noise_2d(x, z) * 34.0
+		var alone := away < edge
+		if alone and (_rng.randf() > 0.012 or away < 25.0):
+			return
+		if absf(x - land.road_x(z)) < 5.5:
+			return
+		var is_pine := _rng.randf() < 0.22 and not alone
+		var kind: ArrayMesh = pine if is_pine else oaks[_rng.randi() % oaks.size()]
+		var size := _rng.randf_range(0.8, 1.3) * (1.15 if alone else 1.0)
+		_queue_tree(groups, kind, x, z, size, is_pine, 80.0, 0.15)
+		if away < WALK_RADIUS + 6.0:
+			_add_solid(trunk, Transform3D(Basis.IDENTITY, land.on_ground(x, z) + Vector3.UP * 2.0), trunks)
+	)
+	_scatter(11.5, FAR_TREES_END, func(x: float, z: float, away: float) -> void:
+		if away < NEAR_TREES_END or absf(x - land.road_x(z)) < 6.0:
+			return
+		var is_pine := _rng.randf() < 0.25
+		var kind := far_pine if is_pine else far_oak
+		_queue_tree(groups, kind, x, z, _rng.randf_range(1.0, 1.6), is_pine, 220.0, 1.2)
+	)
+	for key: Array in groups:
+		_plant(key[0], groups[key])
+
+
+## Calls [param place] with one random spot in each square of a grid.
+func _scatter(spacing: float, radius: float, place: Callable) -> void:
+	var count := int(radius / spacing)
+	for row in range(-count, count + 1):
+		for column in range(-count, count + 1):
+			var x := (column + _rng.randf_range(-0.45, 0.45)) * spacing
+			var z := (row + _rng.randf_range(-0.45, 0.45)) * spacing
+			var away := sqrt(x * x + z * z)
+			if away <= radius:
+				place.call(x, z, away)
+
+
+## Trees are grouped by area so the ones behind you are never drawn.
+func _queue_tree(
+	groups: Dictionary, kind: ArrayMesh, x: float, z: float, size: float, is_pine: bool,
+	area: float, sink: float
+) -> void:
+	var colors := PINE_NEEDLES if is_pine else OAK_LEAVES
+	var leaves := colors[_rng.randi() % colors.size()].lerp(
+		colors[_rng.randi() % colors.size()], _rng.randf()
+	)
+	leaves.a = _rng.randf()
+	var turned := Basis(Vector3.UP, _rng.randf() * TAU).scaled(
+		Vector3(size, size * _rng.randf_range(0.9, 1.15), size)
+	)
+	var place := Transform3D(turned, land.on_ground(x, z) + Vector3.DOWN * sink)
+	var key := [kind, floori(x / area), floori(z / area)]
+	if not groups.has(key):
+		groups[key] = []
+	groups[key].append([place, leaves])
+
+
+func _plant(kind: ArrayMesh, trees: Array) -> void:
+	# Placed at the middle of its trees, so its bounds and sorting are sensible.
+	var middle: Vector3 = trees[0][0].origin
+	var group := MultiMesh.new()
+	group.transform_format = MultiMesh.TRANSFORM_3D
+	group.use_custom_data = true
+	group.mesh = kind
+	group.instance_count = trees.size()
+	for i in trees.size():
+		var place: Transform3D = trees[i][0]
+		place.origin -= middle
+		group.set_instance_transform(i, place)
+		group.set_instance_custom_data(i, trees[i][1])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = group
+	node.position = middle
+	add_child(node)
+
+
+func _oak(material: Material, variant: int) -> ArrayMesh:
+	var shape_rng := RandomNumberGenerator.new()
+	shape_rng.seed = variant * 77
+	var kit := MeshKit.new()
+	var bark := Color(0.33, 0.26, 0.20, 0.0)
+	kit.add(_cone(0.34, 0.20, 4.4, 7), Transform3D(Basis.IDENTITY, Vector3(0, 2.0, 0)), bark)
+	for i in 3:
+		var angle := i * TAU / 3.0 + shape_rng.randf()
+		var lean := Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, 0.75)
+		kit.add(_cone(0.13, 0.06, 2.6, 5), Transform3D(lean, Vector3(0, 3.7, 0) + lean.y * 1.2), bark)
+	var ball := _ball(8, 5)
+	for i in 6:
+		var angle := i * TAU / 5.0 + shape_rng.randf_range(-0.3, 0.3)
+		var out := 0.0 if i == 5 else shape_rng.randf_range(1.2, 1.9)
+		var high := 7.4 if i == 5 else shape_rng.randf_range(4.9, 6.4)
+		var size := shape_rng.randf_range(1.5, 2.1)
+		var at := Vector3(cos(angle) * out, high, sin(angle) * out)
+		var shade := remap(high, 4.8, 7.4, 0.78, 1.12)
+		kit.add(
+			ball,
+			Transform3D(Basis(Vector3.UP, angle).scaled(Vector3(size, size * 0.8, size)), at),
+			Color(shade, shade, shade, 1.0),
+			0.11
+		)
+	return kit.build(material)
+
+
+func _far_oak(material: Material) -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.add(
+		_ball(6, 3),
+		Transform3D(Basis.from_scale(Vector3(3.3, 3.4, 3.3)), Vector3(0, 5.2, 0)),
+		Color.WHITE,
+		0.13
+	)
+	return kit.build(material)
+
+
+func _pine(material: Material, tiers: int) -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.add(
+		_cone(0.26, 0.12, 4.0, 6),
+		Transform3D(Basis.IDENTITY, Vector3(0, 1.8, 0)),
+		Color(0.30, 0.22, 0.17, 0.0)
+	)
+	for i in tiers:
+		var t := float(i) / tiers
+		var tall := 9.5 / tiers + 1.1
+		var wide := lerpf(2.3, 0.7, t)
+		var shade := lerpf(0.8, 1.15, t)
+		kit.add(
+			_cone(wide, 0.0, tall, 7),
+			Transform3D(Basis(Vector3.UP, i * 1.1), Vector3(0, 2.0 + 9.5 * t + tall * 0.5, 0)),
+			Color(shade, shade, shade, 1.0),
+			0.07
+		)
+	return kit.build(material)
+
+
+func _cone(bottom: float, top: float, tall: float, sides: int) -> CylinderMesh:
+	var shape := CylinderMesh.new()
+	shape.bottom_radius = bottom
+	shape.top_radius = top
+	shape.height = tall
+	shape.radial_segments = sides
+	shape.rings = 0
+	return shape
+
+
+func _ball(sides: int, rings: int) -> SphereMesh:
+	var shape := SphereMesh.new()
+	shape.radius = 1.0
+	shape.height = 2.0
+	shape.radial_segments = sides
+	shape.rings = rings
+	return shape
+
+
+func _add_rocks() -> void:
+	var kit := MeshKit.new()
+	kit.add(
+		_ball(7, 4), Transform3D(Basis.from_scale(Vector3(1.0, 0.7, 0.85)), Vector3.ZERO),
+		Color(0.47, 0.46, 0.43), 0.14
+	)
+	var mesh := kit.build(_painted())
+	var shape := mesh.create_convex_shape()
+	var body := _new_body("Rocks")
+	var placed := 0
+	while placed < 26:
+		var x := _rng.randf_range(-150.0, 150.0)
+		var z := _rng.randf_range(-150.0, 150.0)
+		if absf(x - land.road_x(z)) < 9.0:
+			continue
+		var size := _rng.randf_range(0.35, 1.3)
+		var turned := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * size)
+		var place := Transform3D(turned, land.on_ground(x, z) + Vector3.UP * size * 0.15)
+		var rock := MeshInstance3D.new()
+		rock.mesh = mesh
+		rock.transform = place
+		add_child(rock)
+		_add_solid(shape, place, body)
+		placed += 1
+
+
+## A zigzag "worm" fence of split rails, stacked without posts or nails. These
+## were the usual farm fence in Virginia at the time.
+func _add_fence() -> void:
+	var rails: Array[Transform3D] = []
+	var body := _new_body("Fence")
+	var panel := 2.7
+	for i in 46:
+		if i in [17, 18]:
+			continue  # A gap to walk through.
+		var from := _fence_corner(i, panel)
+		var to := _fence_corner(i + 1, panel)
+		var facing := Basis.looking_at(to - from, Vector3.UP)
+		var long := from.distance_to(to) + 0.45
+		for rail in 6:
+			var lift := 0.1 + rail * 0.21 + (0.1 if i % 2 == 1 else 0.0)
+			var wobble := Basis(Vector3.UP, _rng.randf_range(-0.02, 0.02))
+			var thick := _rng.randf_range(0.09, 0.13)
+			rails.append(Transform3D(
+				facing * wobble * Basis.from_scale(Vector3(thick, thick, long)),
+				(from + to) * 0.5 + Vector3.UP * lift
+			))
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.2, 1.5, long)
+		_add_solid(shape, Transform3D(facing, (from + to) * 0.5 + Vector3.UP * 0.6), body)
+
+	var kit := MeshKit.new()
+	kit.add(BoxMesh.new(), Transform3D.IDENTITY, Color(0.47, 0.41, 0.34))
+	var group := MultiMesh.new()
+	group.transform_format = MultiMesh.TRANSFORM_3D
+	group.mesh = kit.build(_painted())
+	group.instance_count = rails.size()
+	for i in rails.size():
+		group.set_instance_transform(i, rails[i])
+	var node := MultiMeshInstance3D.new()
+	node.name = "Rails"
+	node.multimesh = group
+	add_child(node)
+
+
+func _fence_corner(i: int, panel: float) -> Vector3:
+	var z := 66.0 - i * panel
+	return land.on_ground(land.road_x(z) + 6.5 + (0.9 if i % 2 == 1 else 0.0), z)
+
+
+func _painted() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.roughness = 0.95
+	return material
+
+
+func _land_material(shader: Shader) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("road_waves", Land.ROAD_WAVES)
+	material.set_shader_parameter("road_end", Land.ROAD_END)
+	material.set_shader_parameter("forest_start", FOREST_START)
+	return material
+
+
+func _new_body(title: String) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = title
+	add_child(body)
+	return body
+
+
+func _add_solid(shape: Shape3D, place: Transform3D, body: StaticBody3D) -> void:
+	var holder := CollisionShape3D.new()
+	holder.shape = shape
+	holder.transform = place
+	body.add_child(holder)

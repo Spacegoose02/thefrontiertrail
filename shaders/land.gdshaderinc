@@ -1,0 +1,38 @@
+// Shared by the ground and the grass so that both agree on where the road is.
+
+uniform vec4 road_waves;
+uniform float road_end;
+uniform float forest_start;
+
+float hash(vec2 p) {
+	p = fract(p * vec2(0.1031, 0.1030));
+	p += dot(p, p.yx + 33.33);
+	return fract((p.x + p.y) * p.x * 41.0);
+}
+
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+		f.y
+	);
+}
+
+// Signed distance across the road from its middle, in meters.
+float road_offset(vec2 p) {
+	return p.x - (road_waves.x * sin(p.y * road_waves.y) + road_waves.z * sin(p.y * road_waves.w));
+}
+
+float road_strength(vec2 p) {
+	return 1.0 - smoothstep(road_end - 80.0, road_end, length(p));
+}
+
+vec3 meadow_color(vec2 p) {
+	vec3 gold = vec3(0.41, 0.30, 0.095);
+	vec3 green = vec3(0.17, 0.205, 0.055);
+	float patches = value_noise(p * 0.045) * 0.65 + value_noise(p * 0.19) * 0.35;
+	return mix(green, gold, smoothstep(0.25, 0.72, patches));
+}

@@ -1,0 +1,123 @@
+class_name Player
+extends CharacterBody3D
+## First-person walking. Every action works on a controller or on keyboard and mouse.
+
+signal reached_edge
+
+const WALK_SPEED := 2.6
+const RUN_SPEED := 5.6
+const GROUND_ACCEL := 14.0
+const AIR_ACCEL := 3.0
+const JUMP_SPEED := 4.4
+const GRAVITY := 12.0
+const EYE_HEIGHT := 1.62
+const PITCH_LIMIT := deg_to_rad(85.0)
+const STICK_LOOK_SPEED := Vector2(3.0, 2.1)
+const MOUSE_LOOK_SPEED := 0.0022
+## Above 1, small stick movements aim gently and full tilt still turns quickly.
+const STICK_CURVE := 1.8
+
+var yaw := 0.0
+var pitch := 0.0
+## The player cannot walk farther than this from the middle of the field.
+var edge_radius := INF
+
+var _running := false
+var _run_latched := false
+var _bob_phase := 0.0
+var _bob_amount := 0.0
+
+@onready var camera: Camera3D = $Camera
+
+
+func spawn(at: Vector3, facing: float) -> void:
+	global_position = at
+	velocity = Vector3.ZERO
+	yaw = facing
+	pitch = 0.0
+	reset_physics_interpolation()
+	_place_camera()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var speed := MOUSE_LOOK_SPEED * Settings.look_sensitivity
+		_turn(event.screen_relative.x * speed, event.screen_relative.y * speed)
+
+
+func _process(delta: float) -> void:
+	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if stick != Vector2.ZERO:
+		stick = stick.normalized() * pow(stick.length(), STICK_CURVE)
+		var turn := stick * STICK_LOOK_SPEED * Settings.look_sensitivity * delta
+		_turn(turn.x, turn.y)
+
+	var ground_speed := Vector2(velocity.x, velocity.z).length()
+	_bob_phase = fmod(_bob_phase + ground_speed * delta * 2.4, TAU * 2.0)
+	var bob_target := 0.0
+	if Settings.head_bob and is_on_floor():
+		bob_target = clampf(ground_speed / RUN_SPEED, 0.0, 1.0)
+	_bob_amount = lerpf(_bob_amount, bob_target, 1.0 - exp(-8.0 * delta))
+	_place_camera()
+
+
+func _physics_process(delta: float) -> void:
+	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	_update_running(stick)
+
+	var target := Vector3(stick.x, 0.0, stick.y).rotated(Vector3.UP, yaw)
+	target *= RUN_SPEED if _running else WALK_SPEED
+	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
+	var flat := Vector3(velocity.x, 0.0, velocity.z).lerp(target, 1.0 - exp(-accel * delta))
+	flat = _stop_at_edge(flat)
+
+	velocity.x = flat.x
+	velocity.z = flat.z
+	if is_on_floor():
+		if Input.is_action_just_pressed("jump"):
+			velocity.y = JUMP_SPEED
+	else:
+		velocity.y -= GRAVITY * delta
+	move_and_slide()
+
+
+## On a controller, clicking the stick starts a run that lasts until you ease off.
+## On a keyboard, running lasts as long as Shift is held.
+func _update_running(stick: Vector2) -> void:
+	var shift_held := Input.is_physical_key_pressed(KEY_SHIFT)
+	if Input.is_action_just_pressed("run") and not shift_held:
+		_run_latched = true
+	var forward := stick.length() >= 0.5 and stick.y <= 0.3
+	if not forward:
+		_run_latched = false
+	_running = forward and (shift_held or _run_latched)
+
+
+func _stop_at_edge(flat: Vector3) -> Vector3:
+	var out := Vector3(global_position.x, 0.0, global_position.z)
+	if out.length() < edge_radius:
+		return flat
+	out = out.normalized()
+	var outward := flat.dot(out)
+	if outward <= 0.0:
+		return flat
+	if outward > 0.5:
+		reached_edge.emit()
+	return flat - out * outward
+
+
+func _turn(right: float, down: float) -> void:
+	yaw = wrapf(yaw - right, -PI, PI)
+	var direction := -1.0 if Settings.invert_y else 1.0
+	pitch = clampf(pitch - down * direction, -PITCH_LIMIT, PITCH_LIMIT)
+
+
+## The camera turns every drawn frame and follows the smoothed body position, so
+## looking around stays smooth on screens faster than the physics rate.
+func _place_camera() -> void:
+	var facing := Basis.from_euler(Vector3(pitch, yaw, 0.0))
+	var bob := Vector3(cos(_bob_phase * 0.5) * 0.022, sin(_bob_phase) * 0.03, 0.0) * _bob_amount
+	var feet := get_global_transform_interpolated().origin
+	camera.global_transform = Transform3D(
+		facing, feet + Vector3.UP * EYE_HEIGHT + Basis(Vector3.UP, yaw) * bob
+	)

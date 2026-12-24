@@ -1,0 +1,119 @@
+class_name PauseMenu
+extends CanvasLayer
+## Pause and settings. Works with a controller alone.
+
+var _first: Button
+
+
+func _ready() -> void:
+	visible = false
+	_build()
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+
+
+func open() -> void:
+	if visible:
+		return
+	visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_first.grab_focus()
+
+
+func close() -> void:
+	if not visible:
+		return
+	visible = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Settings.save_to_disk()
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		if visible:
+			close()
+		else:
+			open()
+		get_viewport().set_input_as_handled()
+	elif visible and event.is_action_pressed("ui_cancel"):
+		close()
+		get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		open()
+
+
+func _on_joy_connection_changed(_device: int, connected: bool) -> void:
+	if not connected:
+		open()
+
+
+func _build() -> void:
+	var shade := ColorRect.new()
+	shade.color = Color(0.08, 0.06, 0.04, 0.62)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var list := VBoxContainer.new()
+	list.custom_minimum_size.x = 460.0
+	list.add_theme_constant_override("separation", 14)
+	list.theme = Theme.new()
+	list.theme.default_font_size = 24
+	center.add_child(list)
+
+	var title := Label.new()
+	title.text = "The Frontier Trail"
+	title.add_theme_font_size_override("font_size", 42)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	list.add_child(title)
+
+	_first = _button(list, "Keep walking", close)
+	_look_speed(list)
+	_toggle(list, "Look up and down reversed", Settings.invert_y, func(on: bool) -> void:
+		Settings.invert_y = on)
+	_toggle(list, "Head movement while walking", Settings.head_bob, func(on: bool) -> void:
+		Settings.head_bob = on)
+	_toggle(list, "Full screen", Settings.fullscreen, func(on: bool) -> void:
+		Settings.fullscreen = on
+		Settings.apply_fullscreen())
+	_button(list, "Quit game", func() -> void:
+		Settings.save_to_disk()
+		get_tree().quit())
+
+
+func _button(list: Control, text: String, pressed: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size.y = 52.0
+	button.pressed.connect(pressed)
+	list.add_child(button)
+	return button
+
+
+func _toggle(list: Control, text: String, value: bool, changed: Callable) -> void:
+	var toggle := CheckButton.new()
+	toggle.text = text
+	toggle.button_pressed = value
+	toggle.toggled.connect(changed)
+	list.add_child(toggle)
+
+
+func _look_speed(list: Control) -> void:
+	var label := Label.new()
+	label.text = "Look speed"
+	list.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = 0.2
+	slider.max_value = 3.0
+	slider.step = 0.1
+	slider.value = Settings.look_sensitivity
+	slider.custom_minimum_size.y = 32.0
+	slider.value_changed.connect(func(value: float) -> void: Settings.look_sensitivity = value)
+	list.add_child(slider)

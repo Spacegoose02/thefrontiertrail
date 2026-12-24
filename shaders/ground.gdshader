@@ -1,0 +1,40 @@
+shader_type spatial;
+
+#include "land.gdshaderinc"
+
+varying vec3 world;
+
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = world.xz;
+	float away = length(p);
+	float fine = value_noise(p * 2.3) * 0.6 + value_noise(p * 7.0) * 0.4;
+
+	vec3 color = meadow_color(p) * mix(0.62, 0.95, fine);
+
+	// Leaf litter under the trees.
+	vec3 litter = mix(vec3(0.15, 0.075, 0.03), vec3(0.27, 0.13, 0.045), fine);
+	float edge = forest_start + (value_noise(p * 0.03) - 0.5) * 50.0;
+	color = mix(color, litter, smoothstep(edge - 8.0, edge + 22.0, away));
+
+	// Distant slopes read as unbroken fall woods.
+	float crowns = value_noise(p * 0.085) * 0.55 + value_noise(p * 0.021) * 0.45;
+	vec3 canopy = mix(vec3(0.075, 0.095, 0.035), vec3(0.32, 0.14, 0.04), smoothstep(0.2, 0.8, crowns));
+	color = mix(color, canopy, smoothstep(330.0, 560.0, away));
+
+	// The wagon road: worn dirt, two wheel ruts, and grass left down the middle.
+	float across = abs(road_offset(p)) + (value_noise(p * 0.9) - 0.5) * 0.7;
+	float road = (1.0 - smoothstep(1.3, 2.2, across)) * road_strength(p);
+	vec3 dirt = mix(vec3(0.20, 0.125, 0.07), vec3(0.34, 0.225, 0.13), fine);
+	float rut = 1.0 - smoothstep(0.12, 0.34, abs(abs(road_offset(p)) - 0.78));
+	dirt *= 1.0 - 0.38 * rut;
+	float crown = (1.0 - smoothstep(0.15, 0.45, across)) * 0.55;
+	color = mix(color, mix(dirt, meadow_color(p) * 0.8, crown), road);
+
+	ALBEDO = color;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.1;
+}

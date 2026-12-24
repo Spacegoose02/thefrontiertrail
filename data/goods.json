@@ -5,6 +5,8 @@
       "price": {"livery": 5000}, "basis": "Smedley's party paid $117.50 for two yoke (BLM trail guide). Lower here, near farm country: estimate."},
     {"id": "horses", "name": "Pair of draft horses", "detail": "Quicker than oxen, and they need grain. Hauls 600 lb.", "kind": "team", "hauls": 600, "pounds": 0, "max": 3,
       "price": {"livery": 14000}, "basis": "estimate"},
+    {"id": "saddle_horse", "name": "Saddle horse", "detail": "With a saddle and bridle. Lives on grass, and carries you from town to town.", "kind": "mount", "pounds": 0, "max": 1,
+      "price": {"livery": 5500, "country": 6000}, "basis": "estimate"},
     {"id": "grain", "name": "Grain, 50 lb sack", "detail": "Horses eat a sack every two days for each pair.", "kind": "feed", "pounds": 50, "max": 20,
       "price": {"livery": 50}, "basis": "estimate"},
     {"id": "flour", "name": "Flour, 100 lb sack", "detail": "Allow two sacks for each grown person to last until spring.", "kind": "food", "pounds": 100, "max": 20,

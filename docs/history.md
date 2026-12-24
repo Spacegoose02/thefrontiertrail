@@ -25,6 +25,12 @@ Invented or changed: the forge and the settlement were about two miles apart and
 
 The road west had to cross Alleghany Mountain between Salem and Christiansburg. ([Virginia Places](https://www.virginiaplaces.org/rail/vt.html)) The teamster, the spring, the grade and the exact line of the road are invented.
 
+## The country between the towns
+
+Everything beside the roads between Salem, Clifton Forge and the valley is made up, and made anew for each journey: the names, the farms, the creeks, the mills and the people. Fincastle and the James lie on the real way north, but the game does not show them. The things you pass are of kinds that stood in this part of Virginia: split rail fences, corn left standing in shocks, log houses, water mills, and mounds of wood smoldering into charcoal for the ironworks. They are used here from general knowledge.
+
+A saddle horse goes faster and further than it could in life, and each day's road is less than a mile long. The days, and the miles on the boards, are what the journey would take with a wagon. The price of the horse is an estimate.
+
 ## The New River
 
 - Thomas Ingles finished a covered toll bridge here in February 1843, and it stood until 1864. The ferry seems to have stopped by 1847. The Ingles tavern stood by the crossing. ([Wikipedia](https://en.wikipedia.org/wiki/Ingles_Ferry))
@@ -73,4 +79,4 @@ The valley, the land for sale, its prices and the farmer are invented, and so is
 
 ## Prices and distances
 
-`data/goods.json` gives the basis for each price. Those marked "estimate" need a period source, and the higher prices at the ironworks are a game rule. The 50 miles and four days to Clifton Forge, and 12 miles for the first day west, are approximate.
+`data/goods.json` gives the basis for each price. Those marked "estimate" need a period source, and the higher prices at the ironworks are a game rule. The 50 miles and four days to Clifton Forge, the 51 miles between Salem and the valley, the 54 between the valley and Clifton Forge, and 12 miles for the first day west, are approximate.

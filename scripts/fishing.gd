@@ -21,6 +21,8 @@ const SHALLOWEST := 0.12
 ## How near a fish must come before you can lift it out.
 const LANDING := 2.6
 const STONES := 16
+## A long stretch of country has more bank to look along.
+const STONES_LONG := 48
 ## How much each fish taken thins out the water, and how much comes back in a day.
 const THINS := 0.07
 const RETURNS := 0.10
@@ -143,7 +145,7 @@ func near_water() -> bool:
 
 ## Hands are full, on a wagon out in the water or on an animal's back.
 func _carried() -> bool:
-	return player.riding or player.get("steed") != null
+	return player.riding or player.steed != null
 
 
 func _water_within(reach: float) -> bool:
@@ -249,12 +251,13 @@ func _turn_stones_back() -> void:
 	_stones_day = journey.day
 	var chance := RandomNumberGenerator.new()
 	chance.seed = hash([world.place.land_seed, journey.day, "stones"])
-	for i in 4000:
-		if _stones.size() >= STONES:
+	var long := world.place.long
+	for i in 4000 if long == 0.0 else 12000:
+		if _stones.size() >= (STONES if long == 0.0 else STONES_LONG):
 			return
-		var x := chance.randf_range(-1.0, 1.0) * (World.WALK_RADIUS - 5.0)
-		var z := chance.randf_range(-1.0, 1.0) * (World.WALK_RADIUS - 5.0)
-		if Vector2(x, z).length() > World.WALK_RADIUS - 5.0 or not _is_bank(x, z):
+		var z := chance.randf_range(-1.0, 1.0) * (World.WALK_RADIUS if long == 0.0 else long)
+		var x := chance.randf_range(-1.0, 1.0) * World.WALK_RADIUS if long == 0.0 else world.land.road_x(z) + chance.randf_range(-1.0, 1.0) * Land.ROAM
+		if world.land.outside(x, z) > -5.0 or not _is_bank(x, z):
 			continue
 		var on := world.land.on_ground(x, z)
 		if _stones.any(func(other: Spot) -> bool: return other.at.distance_to(on) < 9.0):
@@ -332,7 +335,7 @@ func plenty() -> float:
 
 
 func _taken() -> float:
-	var kept: Array = journey.fished.get(journey.place, [journey.day, 0.0])
+	var kept: Array = journey.fished.get(world.place.land_seed, [journey.day, 0.0])
 	return maxf(float(kept[1]) - (journey.day - int(kept[0])) * RETURNS / THINS, 0.0)
 
 
@@ -737,7 +740,7 @@ func let_go() -> void:
 
 
 func _thin_out(much: float) -> void:
-	journey.fished[journey.place] = [journey.day, _taken() + much]
+	journey.fished[world.place.land_seed] = [journey.day, _taken() + much]
 
 
 ## ---- What you see ----

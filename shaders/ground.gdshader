@@ -89,7 +89,7 @@ vec3 crowns(vec2 p, float away, out float shade, out vec2 lean) {
 
 void fragment() {
 	vec2 p = world.xz;
-	float away = length(p);
+	float away = from_middle(p);
 	float seen = length(VERTEX);
 	float fine = value_noise(p * 2.3) * 0.6 + value_noise(p * 7.0) * 0.4;
 
@@ -101,7 +101,7 @@ void fragment() {
 	lay(p, DIRT, 2.3, vec3(0.105, 0.075, 0.048), smoothstep(0.62, 0.95, value_noise(p * 0.55) * 0.6 + fine * 0.4) * 0.6, 1.5, color, detail);
 
 	// Fallen leaves under the trees.
-	float edge = forest_start + (value_noise(p * 0.03) - 0.5) * 50.0;
+	float edge = forest_edge(p) + (value_noise(p * 0.03) - 0.5) * 50.0;
 	float woods = max(smoothstep(edge - 10.0, edge + 16.0, away + (fine - 0.5) * 10.0), ridge_woods(p));
 	vec3 leaves = mix(vec3(0.115, 0.066, 0.034), vec3(0.165, 0.088, 0.036), season_autumn * season_leaves);
 	leaves = mix(leaves, vec3(0.075, 0.066, 0.034), 0.5 * season_green);
@@ -143,7 +143,8 @@ void fragment() {
 		// they look from there. Otherwise the slope squeezes them into stripes.
 		vec2 hillside = p;
 		if (level < 0.97) {
-			hillside = vec2(atan(p.y, p.x), world.y / away) * 760.0;
+			hillside = place_long == 0.0
+					? vec2(atan(p.y, p.x), world.y / away) * 760.0 : vec2(p.y, world.y / away * 760.0);
 		}
 		color = mix(color, crowns(hillside, away, shade, lean), distant);
 		detail = mix(detail, vec3(0.5, 0.5, 1.0), distant);

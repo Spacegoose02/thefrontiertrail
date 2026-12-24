@@ -11,6 +11,12 @@ uniform float road_spread = 1.0;
 uniform float river_offset = 0.0;
 uniform float river_width = 18.0;
 uniform bool river_crosses = false;
+// How far along the road a river crosses it.
+uniform float river_at = 0.0;
+// Half the length of a stretch of country along the road. 0 for a round place.
+uniform float place_long = 0.0;
+// How far the woods draw back along the road, how often, and from where.
+uniform vec3 glades = vec3(0.0);
 // A patch of bare earth: x, z and radius.
 uniform vec3 bare = vec3(0.0);
 
@@ -41,10 +47,23 @@ float road_offset(vec2 p) {
 	return p.x - (road_waves.x * sin(p.y * road_waves.y) + road_waves.z * sin(p.y * road_waves.w));
 }
 
+// Distance from the middle of a round place, or from the road in a long one.
+float from_middle(vec2 p) {
+	if (place_long == 0.0) {
+		return length(p);
+	}
+	return length(vec2(road_offset(p), max(abs(p.y) - place_long, 0.0)));
+}
+
+// Where the open ground ends, measured the same way.
+float forest_edge(vec2 p) {
+	return forest_start + glades.x * sin(p.y * glades.y + glades.z);
+}
+
 // Distance from the water's edge. Large when there is no river.
 float river_distance(vec2 p) {
 	if (river_crosses) {
-		return abs(p.y - 9.0 * sin(p.x * 0.009)) - river_width * 0.5;
+		return abs(p.y - river_at - 9.0 * sin(p.x * 0.009)) - river_width * 0.5;
 	}
 	return river_offset == 0.0 ? 1000.0 : abs(road_offset(p) - river_offset) - river_width * 0.5;
 }
@@ -73,7 +92,7 @@ float bareness(vec2 p) {
 }
 
 float road_strength(vec2 p) {
-	return 1.0 - smoothstep(road_end - 80.0, road_end, length(p));
+	return 1.0 - smoothstep(road_end - 80.0, road_end, from_middle(p));
 }
 
 vec3 meadow_color(vec2 p) {

@@ -10,6 +10,8 @@ const KEY_HUNT := "Right mouse  Aim        Left mouse  Fire        C  Crouch    
 const PAD_FISH := "Right trigger  Hold, then let go to cast        D-pad right  Bait        D-pad up  Put the pole away"
 const KEY_FISH := "Left mouse  Hold, then let go to cast        Q  Bait        R  Put the pole away"
 const STRAIN_WIDE := 340.0
+const PAD_RIDE := "Left stick  Ride        Click left stick  Run        A  Jump        B  Get down        X  Use        Y  Journal"
+const KEY_RIDE := "WASD  Ride        Shift  Run        Space  Jump        C  Get down        E  Use        Tab  Journal"
 const HINT_SECONDS := 14.0
 ## What each action is called on a controller and on a keyboard.
 const BUTTONS := {"lay_fire": ["D-pad down", "F"], "crouch": ["B", "C"], "interact": ["X", "E"], "fish": ["D-pad up", "R"], "aim": ["Left trigger", "Right mouse"]}
@@ -29,6 +31,7 @@ var _fishing := false
 var _strain := ColorRect.new()
 var _strain_back := ColorRect.new()
 var _prompt_action := "interact"
+var _riding := false
 var _pad := false
 var _prompt_words := ""
 var _hint_left := HINT_SECONDS
@@ -130,6 +133,14 @@ func set_fishing(on: bool) -> void:
 		_use_pad(_pad)
 
 
+## Changes the hints to the ones for riding, or back.
+func show_riding(up: bool) -> void:
+	if _riding != up:
+		_riding = up
+		_hint_left = HINT_SECONDS
+		_use_pad(_pad)
+
+
 func show_message(words: String, seconds := 2.5) -> void:
 	_message.text = words
 	_message_left = seconds
@@ -172,8 +183,12 @@ func _process(delta: float) -> void:
 
 func _use_pad(pad: bool) -> void:
 	_pad = pad
-	_hint.text = (PAD_HUNT if pad else KEY_HUNT) if _hunting else (PAD_HINT if pad else KEY_HINT)
-	if _fishing:
+	_hint.text = PAD_HINT if pad else KEY_HINT
+	if _riding:
+		_hint.text = PAD_RIDE if pad else KEY_RIDE
+	elif _hunting:
+		_hint.text = PAD_HUNT if pad else KEY_HUNT
+	elif _fishing:
 		_hint.text = PAD_FISH if pad else KEY_FISH
 	show_prompt(_prompt_words, _prompt_action)
 

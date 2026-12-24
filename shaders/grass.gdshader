@@ -4,7 +4,7 @@ render_mode cull_disabled, world_vertex_coords;
 #include "land.gdshaderinc"
 
 uniform sampler2D ground_height : filter_linear, repeat_disable;
-uniform float inner;
+uniform vec2 inner;
 uniform float step_size;
 uniform float tile;
 // Closer than this another, finer patch takes over.
@@ -17,7 +17,7 @@ varying vec3 facing;
 varying float height_up;
 
 float ground_at(vec2 p) {
-	float side = inner * 2.0 / step_size + 1.0;
+	vec2 side = inner * 2.0 / step_size + 1.0;
 	return textureLod(ground_height, ((p + inner) / step_size + 0.5) / side, 0.0).r;
 }
 
@@ -36,7 +36,7 @@ void vertex() {
 	float on_road = smoothstep(1.5, 2.9, across);
 	float middle = (1.0 - smoothstep(0.1, 0.4, across)) * 0.30 * step(road_spread, 1.5);
 	size *= mix(1.0, max(on_road, middle), road_strength(root));
-	size *= 1.0 - 0.75 * smoothstep(forest_start - 15.0, forest_start + 20.0, length(root));
+	size *= 1.0 - 0.75 * smoothstep(forest_edge(root) - 15.0, forest_edge(root) + 20.0, from_middle(root));
 	size *= smoothstep(1.0, 5.0, river_distance(root)) * (1.0 - bareness(root));
 	size *= (1.0 - 0.75 * ridge_woods(root)) * (1.0 - river_path(root));
 	size *= 1.0 - textureLod(mown, (root + inner) / (inner * 2.0), 0.0).r;

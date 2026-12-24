@@ -25,6 +25,7 @@ func _ready() -> void:
 	_shots["splash"] = _once(_boom(0.7, 0.45, 6.0, 0.6))
 	_shots["swish"] = _once(_boom(0.35, 0.25, 7.0, 0.5))
 	_shots["click"] = _once(_boom(0.03, 0.9, 60.0, 0.4))
+	_shots["hoof"] = _once(_boom(0.10, 0.22, 42.0, 0.9))
 	_shots["hiss"] = _once(_boom(1.2, 0.7, 3.0, 0.3))
 
 

@@ -7,6 +7,8 @@ const PLOTS := [62.0, 0.0, -66.0]
 ## How far each kind of site lies from the road: bottom, bench, roadside.
 const ASIDE := [19.0, -36.0, -17.0]
 const SPAN := 8.0
+## The way back east, behind you as you arrive.
+const SIGNPOST_Z := 136.0
 
 var sites: Array[HomeSite] = []
 var plots := PLOTS.duplicate()
@@ -30,6 +32,9 @@ func _init(into: World, found: Array[HomeSite], home: Homestead = null) -> void:
 	house(near - 24.0, -1.0, 9.0, Vector2(8.0, 6.0), {"wall": LOG, "logs": true, "stack": STONE, "porch": true})
 	var farmer := person(near - 21.0, -6.0, {"coat": Color("5d4b38"), "hat": Color("c2a668"), "hat_style": "straw", "sleeves": true, "arms": "hip"})
 	world.spots.append(Spot.new(farmer, "Talk to the farmer", world.used.emit.bind("farmer")))
+	var post := land.by_road(SIGNPOST_Z, 5.6)
+	signpost(post, -0.4, [["Salem", 1.0], ["Clifton Forge", -1.0]])
+	world.spots.append(Spot.new(post, "Choose your road", world.used.emit.bind("valley_roads"), 4.4))
 	if home != null:
 		var i := 0
 		while i < sites.size() - 1 and sites[i].title != home.site.title:

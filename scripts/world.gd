@@ -31,6 +31,7 @@ var scenery: Builder
 
 ## Circles kept free of trees and rocks: x, z and radius.
 var _clear: Array[Vector3] = []
+var _air: Environment
 var _mown: Image
 var _mown_map: ImageTexture
 var _mown_changed := false
@@ -71,6 +72,14 @@ func build(where: Place, sites: Array[HomeSite] = []) -> void:
 ## Keeps trees and rocks out of a circle. Call before the woods are planted.
 func keep_clear(at: Vector3, radius: float) -> void:
 	_clear.append(Vector3(at.x, at.z, radius))
+
+
+## Open sky lights everything evenly, so it is turned down while you are indoors.
+func shade(at: Vector3, delta: float) -> void:
+	var indoors := scenery != null and scenery.room_at(at) != null
+	_air.ambient_light_energy = lerpf(
+		_air.ambient_light_energy, 0.42 if indoors else 1.0, 1.0 - exp(-5.0 * delta)
+	)
 
 
 ## Keeps grass out of a rectangle, turned by [param turn] around the vertical.
@@ -150,6 +159,7 @@ func _add_sky_and_sun() -> void:
 	environment.fog_sun_scatter = 0.12
 	var holder := WorldEnvironment.new()
 	holder.environment = environment
+	_air = environment
 	add_child(holder)
 
 	var sun := DirectionalLight3D.new()

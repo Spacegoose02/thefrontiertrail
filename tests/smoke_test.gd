@@ -124,6 +124,7 @@ func _play_salem(main: Node3D) -> void:
 	_check(player.is_on_floor() or player.velocity.y <= 0.0, "player stands in Salem")
 	_check(journey.why_not_leave() != "", "cannot leave without a team")
 
+	await _walk_indoors(main)
 	await _use(main, "Trade at the livery stable")
 	_check(screens.is_open, "X opens the livery")
 	await _press(JOY_BUTTON_A)
@@ -154,6 +155,28 @@ func _play_salem(main: Node3D) -> void:
 	_check(journey.why_not_leave() == "", "ready to leave")
 
 
+## Walks from the road through the front door of every open building.
+func _walk_indoors(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var land: Land = main.world.land
+	Engine.time_scale = 3.0
+	for room: Room in main.world.scenery.rooms:
+		var start := room.node.transform * Vector3(0, 0, room.size.y * 0.5 + 5.0)
+		player.spawn(land.on_ground(start.x, start.z) + Vector3.UP * 0.1, room.node.rotation.y)
+		_stick(JOY_AXIS_LEFT_Y, -1.0)
+		for i in 60:
+			await _wait(0.1)
+			var here := room.node.transform.affine_inverse() * player.position
+			if here.z < room.size.y * 0.5 - 0.9:
+				break
+		_stick(JOY_AXIS_LEFT_Y, 0.0)
+		await _wait(0.5)
+		var above := player.position.y - room.spot(0, 0).y
+		_check(room.holds(player.position) and absf(above) < 0.15,
+			"you can walk into the %s in %s (%.2f m off the floor)" % [room.kind, main.world.place.title, above])
+	Engine.time_scale = 1.0
+
+
 func _visit_clifton_forge(main: Node3D) -> void:
 	var player: Player = main.get_node("Player")
 	var screens: Screens = main.get_node("Screens")
@@ -165,6 +188,7 @@ func _visit_clifton_forge(main: Node3D) -> void:
 	_check(journey.place == "clifton_forge" and journey.day == 4, "the north road reaches Clifton Forge")
 	_check(journey.food_pounds() == 160.0, "four days of food are eaten")
 	await _press(JOY_BUTTON_A)
+	await _walk_indoors(main)
 	for prompt: String in ["Talk to the hammerman", "Talk to Mr. Williamson", "Look over the river flat"]:
 		await _use(main, prompt)
 		_check(screens.is_open, prompt)
@@ -385,6 +409,7 @@ func _find_home(main: Node3D) -> void:
 	await _press(JOY_BUTTON_A)
 	await _press(JOY_BUTTON_A)
 	_check(not screens.is_open and player.is_on_floor(), "you can walk around your home")
+	await _walk_indoors(main)
 	main._choose_again()
 	await _wait(0.4)
 	_check(journey.home == null and journey.date_text().contains("1849"), "you can go back and choose again")
@@ -507,6 +532,9 @@ func _use(main: Node3D, prompt: String) -> void:
 	var land: Land = main.world.land
 	var inward := signf(land.road_x(found.at.z) - found.at.x)
 	var from := land.on_ground(found.at.x + inward * 1.8, found.at.z)
+	# Indoors the floor is higher than the ground.
+	if main.world.scenery.room_at(found.at) != null:
+		from.y = found.at.y
 	player.spawn(from + Vector3.UP * 0.1, inward * PI / 2.0)
 	await _wait(0.15)
 	await _press(JOY_BUTTON_X)

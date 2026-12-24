@@ -2,7 +2,8 @@ extends Node
 ## Saves pictures of the game to build/screenshots, and small copies to
 ## build/small that GitHub prints into its log.
 ## Run: godot --path . --resolution 1920x1200 res://tests/screenshots.tscn -- salem
-## The last word is the place to photograph: salem, clifton_forge, great_road, alleghany, new_river or valley.
+## The last word is the place to photograph: salem, clifton_forge, great_road, alleghany, new_river,
+## valley, people or indoors.
 
 const FOLDER := "res://build/screenshots"
 const SMALL := "res://build/small"
@@ -26,6 +27,10 @@ func _ready() -> void:
 	match OS.get_cmdline_user_args()[0]:
 		"salem":
 			await _salem()
+		"people":
+			await _people()
+		"indoors":
+			await _indoors()
 		"clifton_forge":
 			await _clifton_forge()
 		"valley":
@@ -51,6 +56,55 @@ func _salem() -> void:
 	await _from(-70.0, 1.0, -0.45, "07-signpost")
 	_main.use("store")
 	await _shoot("08-trade")
+
+
+## Portraits, out on the grass in front of the road.
+func _people() -> void:
+	_screens.close()
+	_main.enter("great_road")
+	var land: Land = _main.world.land
+	var looks := [
+		{"coat": Color("3a3f4a"), "vest": Color("6a3f36"), "hair": Color("5a3a22")},
+		{"woman": true, "coat": Color("5c3340"), "apron": Builder.WHITE, "hair": Color("6a3a20")},
+		{"coat": Color("6a4a2e"), "hat": Color("8c7650"), "beard": true, "hair": Color("7a4a26"), "arms": "hip"},
+		{"woman": true, "coat": Color("3f5566"), "hat": Color("d8d0bc"), "shawl": Color("7a4a44")},
+		{"skin": People.BROWN_SKIN, "sleeves": true, "coat": Color("8a7a60"), "apron": Color("4a3323"), "hair": Color("15110f")},
+		{"coat": Color("2e2a33"), "hat": Color("1b1a1a"), "hat_style": "top", "vest": Color("7d6a3c"), "hair": Color("8a8580")},
+	]
+	for i in looks.size():
+		var body := People.figure(looks[i])
+		body.position = land.by_road(60.0, 4.0 + i * 0.95)
+		body.rotation.y = PI
+		_main.world.add_child(body)
+	_main.world.mow(land.by_road(60.0, 6.4), Vector2(9.0, 6.0))
+	await _from(63.8, 6.4, 0.0, "50-people")
+	for i in looks.size():
+		_player.spawn(land.by_road(60.95, 4.0 + i * 0.95 + 0.28), 0.29)
+		await _shoot("5%d-face" % (i + 1))
+	_player.spawn(land.by_road(59.2, 4.9 - 1.1), PI + 0.95)
+	await _shoot("57-behind")
+
+
+func _indoors() -> void:
+	_load_wagon()
+	_screens.close()
+	var number := 60
+	for room: Room in _main.world.scenery.rooms:
+		await _inside(room, "%d-%s" % [number, room.kind])
+		number += 1
+	await _from(46.0, 0.0, -0.75, "66-store-front")
+	_main.enter("clifton_forge")
+	await _inside(_main.world.scenery.rooms[0], "67-williamson")
+	_main._settle(HomeSite.in_clifton_forge(), 9)
+	_screens.close()
+	await _inside(_main.world.scenery.rooms[1], "68-your-cabin")
+
+
+## From just inside the door, looking toward the back.
+func _inside(room: Room, title: String) -> void:
+	_player.spawn(room.spot(-0.4, room.size.y * 0.5 - 0.5), room.node.rotation.y - 0.12)
+	_main.world.shade(_player.global_position, 10.0)
+	await _shoot(title)
 
 
 func _clifton_forge() -> void:

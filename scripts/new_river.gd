@@ -20,7 +20,7 @@ func _init(into: World) -> void:
 	_covered_bridge()
 	_gate()
 	house(72.0, -1.0, 7.0, Vector2(6.5, 5.0), {"wall": WHITE, "sign": "TOLL", "stack": STONE})
-	var keeper := person(80.0, -4.4, {"coat": Color("39424e"), "hat": Color("2a221c"), "hair": Color("8a8580")})
+	var keeper := person(80.0, -4.4, {"coat": Color("39424e"), "hat": Color("2a221c"), "hair": Color("8a8580"), "beard": true, "arms": "hip"})
 	world.spots.append(Spot.new(keeper, "Talk to the toll keeper", world.used.emit.bind("toll"), 4.0))
 	house(-88.0, -1.0, 11.0, Vector2(13.0, 7.0), {
 		"wall": LOG, "logs": true, "storeys": 2, "chimneys": 2, "stack": STONE, "porch": true,
@@ -81,7 +81,7 @@ func _covered_bridge() -> void:
 				)
 		var wall := BoxShape3D.new()
 		wall.size = Vector3(long, tall, 0.4)
-		_wall(wall, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, tall * 0.5, z)))
+		wall(wall, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, tall * 0.5, z)))
 	_gable_roof(kit, Vector3(long, tall + 0.1, wide + 0.2), 1.9, weathered, SHINGLE)
 	# Stone piers, and an abutment at each end.
 	for i in 5:
@@ -95,7 +95,7 @@ func _covered_bridge() -> void:
 	sign_board(portal, "INGLES  BRIDGE", Vector3(0, tall + 0.65, 0.25))
 	var deck := BoxShape3D.new()
 	deck.size = Vector3(long, 0.6, wide)
-	_wall(deck, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, -0.3, 0)))
+	wall(deck, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, -0.3, 0)))
 
 
 ## A bar across the road that lifts once the toll is paid.

@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        place: [salem, clifton_forge, great_road, alleghany, new_river, valley]
+        place: [salem, clifton_forge, great_road, alleghany, new_river, valley, people, indoors]
     steps:
       - uses: actions/checkout@v4
       - name: Get Godot

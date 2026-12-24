@@ -79,7 +79,7 @@ func place_level() -> float:
 func _settlement() -> void:
 	house(62.0, -1.0, 8.0, Vector2(10.0, 7.0), {
 		"wall": LOG, "logs": true, "storeys": 2, "chimneys": 2, "stack": STONE, "porch": true,
-		"sign": "WILLIAMSON",
+		"sign": "WILLIAMSON", "inside": "home",
 	})
 	house(40.0, -1.0, 9.0, Vector2(7.0, 5.5), {"wall": LOG, "logs": true, "stack": STONE})
 	house(46.0, 1.0, 7.5, Vector2(7.0, 5.0), {"wall": BOARD, "stack": STONE})
@@ -133,7 +133,7 @@ func _furnace(z: float, aside: float) -> void:
 	_smoke(node, Vector3(0, tall + 0.6, 0), 1.5)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(base, tall, base)
-	_wall(shape, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, tall * 0.5, 0)))
+	wall(shape, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, tall * 0.5, 0)))
 
 
 ## A long open shed by the water, with a hearth, a trip hammer and a wheel.
@@ -191,7 +191,7 @@ func _forge(z: float, aside: float) -> void:
 	]:
 		var shape := BoxShape3D.new()
 		shape.size = box[0]
-		_wall(shape, node.transform * Transform3D(Basis.IDENTITY, box[1]))
+		wall(shape, node.transform * Transform3D(Basis.IDENTITY, box[1]))
 
 
 func _glow(holder: Node3D, at: Vector3, size: Vector3, reach: float) -> void:
@@ -216,16 +216,20 @@ func _glow(holder: Node3D, at: Vector3, size: Vector3, reach: float) -> void:
 
 
 func _people() -> void:
-	var clerk := person(-4.0, -5.2, {"coat": Color("2f3a33"), "hat": Color("2a221c")})
+	var clerk := person(-4.0, -5.2, {"coat": Color("2f3a33"), "hat": Color("2a221c"), "beard": true, "arms": "hip"})
 	world.spots.append(Spot.new(clerk, "Trade with the ironworks", world.used.emit.bind("forge")))
 	var hammerman := person(-15.5, 9.6, {
-		"skin": People.BROWN_SKIN, "coat": Color("b7a98c"), "apron": Color("4a3323"),
+		"skin": People.BROWN_SKIN, "coat": Color("b7a98c"), "apron": Color("4a3323"), "sleeves": true,
 		"hair": Color("15110f"),
 	})
 	world.spots.append(Spot.new(hammerman, "Talk to the hammerman", world.used.emit.bind("hammerman")))
-	var williamson := person(61.0, -5.6, {"coat": Color("54412f"), "hat": Color("6e5b40"), "hair": Color("9a938a")})
+	var parlor := room("home")
+	var williamson := parlor.person(1.9, -1.2, {
+		"coat": Color("54412f"), "vest": Color("6f6a4c"), "hair": Color("9a938a"), "beard": true,
+	})
+	parlor.person(2.9, 1.5, {"woman": true, "coat": Color("4a5a4c"), "apron": WHITE, "hair": Color("7a736a")}, 1.0)
 	world.spots.append(Spot.new(williamson, "Talk to Mr. Williamson", world.used.emit.bind("williamson")))
-	person(-26.0, -8.0, {"skin": People.BROWN_SKIN, "coat": Color("8a7a60"), "hat": Color("5a4a34"), "turn": 0.6})
+	person(-26.0, -8.0, {"skin": People.BROWN_SKIN, "coat": Color("8a7a60"), "sleeves": true, "hat": Color("5a4a34"), "turn": 0.6})
 	var flat := land.by_road(34.0, 12.0)
 	world.keep_clear(flat, 13.0)
 	world.spots.append(Spot.new(flat, "Look over the river flat", world.used.emit.bind("flat"), 6.0))

@@ -14,7 +14,7 @@ func _init(into: World) -> void:
 	# Openings on the low side, so that you can see how far you have come.
 	for z: float in [70.0, -50.0, -138.0]:
 		world.keep_clear(land.by_road(z, -20.0), 19.0)
-	var teamster := person(94.0, 4.0, {"coat": Color("4f4a3c"), "hat": Color("7a6544")})
+	var teamster := person(94.0, 4.0, {"coat": Color("4f4a3c"), "hat": Color("7a6544"), "beard": true, "hair": Color("6b4526")})
 	world.spots.append(Spot.new(teamster, "Talk to the teamster", world.used.emit.bind("teamster")))
 
 
@@ -37,7 +37,7 @@ func _spring() -> void:
 	add_child(node)
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(0.8, 1.0, 3.2)
-	_wall(shape, Transform3D(Basis.IDENTITY, at + Vector3.UP * 0.4))
+	wall(shape, Transform3D(Basis.IDENTITY, at + Vector3.UP * 0.4))
 	world.keep_clear(at, 5.0)
 	world.spots.append(Spot.new(at, "Water the team at the spring", world.used.emit.bind("spring"), 4.0))
 
@@ -59,5 +59,5 @@ func _boulders() -> void:
 		)
 		var shape := SphereShape3D.new()
 		shape.radius = size * 0.85
-		_wall(shape, Transform3D(Basis.IDENTITY, at + Vector3.UP * size * 0.2))
+		wall(shape, Transform3D(Basis.IDENTITY, at + Vector3.UP * size * 0.2))
 	add_child(kit.node())

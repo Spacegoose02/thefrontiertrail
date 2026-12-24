@@ -100,6 +100,12 @@ func _come_home() -> void:
 		z = world.scenery.plots[i]
 		side = signf(Valley.ASIDE[i])
 	world.scenery.raise_cabin(i)
+	if not journey.lost.has(1):
+		var cabin: Room = world.scenery.rooms.back()
+		if journey.plays_woman:
+			cabin.person(1.3, 0.9, {"coat": Color("56483a"), "sleeves": true, "hair": Color("5a3a22"), "beard": true}, 0.7)
+		else:
+			cabin.person(1.3, 0.9, {"woman": true, "coat": Color("5a6a7a"), "apron": Color("d8d0bc")}, 0.7)
 	for spot: Spot in world.spots.duplicate():
 		if i >= 0 or spot.prompt in ["Talk to Mr. Williamson", "Choose your road"]:
 			world.spots.erase(spot)
@@ -135,7 +141,8 @@ func _physics_process(delta: float) -> void:
 		_make_camp()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	world.shade(player.global_position, delta)
 	var near := Spot.nearest(world.spots, player.global_position, player.yaw)
 	hud.show_prompt(near.prompt if near != null and not screens.is_open else "")
 

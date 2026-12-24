@@ -27,7 +27,7 @@ func _init(into: World, found: Array[HomeSite]) -> void:
 		_site(i)
 	var near: float = plots[2]
 	house(near - 24.0, -1.0, 9.0, Vector2(8.0, 6.0), {"wall": LOG, "logs": true, "stack": STONE, "porch": true})
-	var farmer := person(near - 21.0, -6.0, {"coat": Color("5d4b38"), "hat": Color("8c7650")})
+	var farmer := person(near - 21.0, -6.0, {"coat": Color("5d4b38"), "hat": Color("c2a668"), "hat_style": "straw", "sleeves": true, "arms": "hip"})
 	world.spots.append(Spot.new(farmer, "Talk to the farmer", world.used.emit.bind("farmer")))
 
 

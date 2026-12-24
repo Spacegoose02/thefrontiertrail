@@ -23,7 +23,7 @@ void fragment() {
 	float held = smoothstep(0.35, 0.8, upward) * season_snow * 0.8;
 	// Less green than a wet northern wood.
 	bark = mix(vec3(dot(bark, vec3(0.3, 0.59, 0.11))) * vec3(1.06, 1.0, 0.93), bark, 0.45);
-	ALBEDO = mix(bark * COLOR.r * (1.0 - 0.35 * season_wet), SNOW, held);
+	ALBEDO = mix(bark * clamp(COLOR.r, 0.0, 1.0) * (1.0 - 0.35 * season_wet), SNOW, held);
 	NORMAL = relief(NORMAL, VERTEX, UV, slope);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.2;

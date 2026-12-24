@@ -86,6 +86,8 @@ func _apply_graphics() -> void:
 	_air.glow_intensity = 0.45
 	_air.glow_bloom = 0.02
 	_air.glow_hdr_threshold = 1.3
+	# A glint of sun on something small must not spread into a ball of light.
+	_air.glow_hdr_luminance_cap = 3.0
 	_sun.directional_shadow_mode = (
 		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if level == Settings.LOW
 		else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS

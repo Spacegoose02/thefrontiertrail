@@ -40,6 +40,7 @@ void vertex() {
 }
 
 void fragment() {
+	vec3 leaf_tone = clamp(leaf_color, 0.0, 1.0);
 	vec2 cell = vec2(1.0 / KINDS, 0.5);
 	vec2 at = (clamp(UV, 0.004, 0.996) + vec2(kind, 0.0)) * cell;
 	vec4 leafy = texture(pictures, at);
@@ -55,14 +56,14 @@ void fragment() {
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = at * vec2(textureSize(pictures, 0));
 
-	vec3 color = mix(leaf_color * seen.r * 1.32 * mix(1.15, 0.55, UV.y), vec3(0.105, 0.088, 0.075) * (0.5 + seen.r), seen.g);
+	vec3 color = mix(leaf_tone * seen.r * 1.32 * mix(1.15, 0.55, UV.y), vec3(0.105, 0.088, 0.075) * (0.5 + seen.r), seen.g);
 	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	float held = smoothstep(-0.1, 0.8, dot(crown, up)) * season_snow * (evergreen ? 0.6 : 0.35);
 	// It lies on the boughs, not in the hollows under them.
 	held *= mix(0.25, 1.5, smoothstep(0.20, 0.40, seen.r));
 	ALBEDO = mix(color, SNOW, clamp(held, 0.0, 1.0));
 	NORMAL = normalize(crown + across * (seen.b - 0.5) * 2.2);
-	BACKLIGHT = leaf_color * (1.0 - seen.g) * clamp(1.0 - held, 0.0, 1.0) * 0.35;
+	BACKLIGHT = leaf_tone * (1.0 - seen.g) * clamp(1.0 - held, 0.0, 1.0) * 0.35;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.05;
 }

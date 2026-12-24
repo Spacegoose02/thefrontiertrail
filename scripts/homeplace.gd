@@ -346,10 +346,10 @@ func _draw_cabin() -> void:
 		for i in 5:
 			for back: float in [-1.0, 1.0]:
 				var x := (i - 2) * CABIN.x * 0.245
-				kit.box(Vector3(0.7, 1.4, 0.5), Vector3(x, -0.45, back * CABIN.y * 0.5), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
+				kit.box(Vector3(0.7, 1.4 - 0.01 * (i % 3), 0.5 + 0.03 * (i % 3)), Vector3(x, -0.45, back * CABIN.y * 0.5), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
 		for x: float in [-1.0, 1.0]:
 			for i in 3:
-				kit.box(Vector3(0.5, 1.4, 0.7), Vector3(x * CABIN.x * 0.5, -0.45, (i - 1) * 1.9), MeshKit.snowy(Builder.STONE.darkened(0.06)))
+				kit.box(Vector3(0.52, 1.37, 0.7), Vector3(x * CABIN.x * 0.5, -0.45, (i - 1) * 1.9), MeshKit.snowy(Builder.STONE.darkened(0.06)))
 	var rows: int = [0, 0, 2, 5, 8, 8][stage]
 	for i in rows:
 		var y := 0.43 + i * 0.36
@@ -395,9 +395,9 @@ func _draw_growth() -> void:
 	if what == "room":
 		for i in 4:
 			for back: float in [-1.0, 1.0]:
-				kit.box(Vector3(0.7, 1.4, 0.5), Vector3(end - 0.3 - i * 0.66, -0.45, back * front), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
+				kit.box(Vector3(0.7, 1.4 - 0.01 * (i % 3), 0.5 + 0.03 * (i % 3)), Vector3(end - 0.3 - i * 0.66, -0.45, back * front), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
 		for i in 6:
-			kit.box(Vector3(0.5, 1.4, 0.75), Vector3(left, -0.45, (i - 2.5) * 0.95), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
+			kit.box(Vector3(0.52 + 0.03 * (i % 3), 1.38 - 0.01 * (i % 3), 0.75), Vector3(left, -0.45, (i - 2.5) * 0.95), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
 		for i in (8 if stage > 1 else 0):
 			var tone := MeshKit.snowy(Builder.LOG.lightened(0.05 * (i % 3) + 0.06))
 			var stick := 0.35 if i % 2 == 0 else 0.1
@@ -417,8 +417,8 @@ func _draw_frame(kit: MeshKit, stage: int, left: float, right: float, back: floa
 	for i in 12:
 		kit.box(Vector3(wide / 12.0 - 0.04, 1.5, 0.5), Vector3(left + (i + 0.5) * wide / 12.0, -0.5, back), MeshKit.snowy(Builder.STONE.darkened(0.05 * (i % 3))))
 	for i in 4:
-		kit.box(Vector3(0.5, 1.5, 0.62), Vector3(left, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
-		kit.box(Vector3(0.5, 1.5, 0.62), Vector3(right, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 2))))
+		kit.box(Vector3(0.52, 1.48, 0.62), Vector3(left, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 3))))
+		kit.box(Vector3(0.52, 1.48, 0.62), Vector3(right, -0.5, back + 0.4 + i * 0.66), MeshKit.snowy(Builder.STONE.darkened(0.04 * (i % 2))))
 	if stage < 2:
 		return
 	var pine := Color(0.66, 0.52, 0.34)
@@ -521,7 +521,7 @@ func _draw_water(kit: MeshKit) -> void:
 	var dug := home.is_fixed("well")
 	for i in 9:
 		var angle := i * TAU / 9.0
-		var high := 0.75 if dug else 0.2
+		var high := (0.75 if dug else 0.2) + 0.012 * (i % 3)
 		kit.box(Vector3(0.62, high, 0.3), at + Vector3(cos(angle) * 0.85, high * 0.5 - 0.05, sin(angle) * 0.85),
 			MeshKit.snowy(Builder.STONE.darkened(0.06 * (i % 3))), Basis(Vector3.UP, PI / 2.0 - angle))
 	kit.cone(0.75, 0.75, 0.04, 10, at + Vector3.UP * (0.3 if dug else 0.06), Color(0.15, 0.24, 0.27))

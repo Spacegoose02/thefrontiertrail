@@ -243,10 +243,26 @@ def bark(which, turn=False):
 
 
 def grass():
-    color = load(TREES / "src/app/public/grass.jpg")
+    """Short turf: thousands of thin blades lying every way, with old thatch below."""
     clumps = noise(9, 9)
-    color = color * (0.66 + 0.68 * clumps)[:, :, None]
-    return surface(color, blur(gray(color), 0.8) * 2.2 + clumps, 5.0, 0.96, 0.55)
+    own = np.random.default_rng(1850)  # Leaves the luck of the later pictures alone.
+    color = np.full((SIZE, SIZE, 3), 0.30, np.float32)
+    height = np.zeros((SIZE, SIZE), np.float32)
+    count = 42000
+    for i in range(count):
+        x, y = own.integers(0, SIZE, 2)
+        turn, long = own.uniform(0, 2 * np.pi), own.uniform(22, 60)
+        dx, dy = int(np.cos(turn) * long), int(np.sin(turn) * long)
+        light = own.uniform(0.75, 1.15) * (0.32 + 0.30 * i / count)
+        warm = own.uniform(-0.06, 0.06)
+        for ox in {0, -SIZE if x + dx >= SIZE else SIZE if x + dx < 0 else 0}:
+            for oy in {0, -SIZE if y + dy >= SIZE else SIZE if y + dy < 0 else 0}:
+                a, b = (int(x + ox), int(y + oy)), (int(x + ox + dx), int(y + oy + dy))
+                thick = 1 if i % 3 else 2
+                cv2.line(color, a, b, (light * (1 + warm), light, light * (1 - warm)), thick, cv2.LINE_AA)
+                cv2.line(height, a, b, 0.4 + 0.6 * i / count, thick, cv2.LINE_AA)
+    color = color * (0.88 + 0.24 * clumps)[:, :, None]
+    return surface(color, blur(height, 1.0), 1.6, 0.96, 0.8, 0.9)
 
 
 def dirt():

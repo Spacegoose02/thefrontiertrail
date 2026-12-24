@@ -34,6 +34,8 @@ void vertex() {
 }
 
 void fragment() {
+	float open = clamp(open_sky, 0.0, 1.0);
+	vec3 leaf_tone = clamp(leaf_color, 0.0, 1.0);
 	vec4 leaf = texture(sprigs, UV);
 	// Small copies of a sprig lose their thin parts, so far leaves are thickened.
 	float shrunk = max(textureQueryLod(sprigs, UV).x, 0.0);
@@ -42,15 +44,15 @@ void fragment() {
 	ALPHA_ANTIALIASING_EDGE = 0.30;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(sprigs, 0));
 
-	vec3 color = leaf_color * leaf.r * 2.0;
+	vec3 color = leaf_tone * leaf.r * 2.0;
 	color = mix(color, vec3(0.055, 0.038, 0.025), leaf.g * 0.8);
 	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	float held = smoothstep(0.1, 0.7, dot(crown, up)) * season_snow * (evergreen ? 0.75 : 0.5);
-	ALBEDO = mix(color * open_sky, SNOW, held * smoothstep(0.25, 0.6, leaf.r + 0.15));
-	AO = open_sky;
+	ALBEDO = mix(color * open, SNOW, held * smoothstep(0.25, 0.6, leaf.r + 0.15));
+	AO = open;
 	AO_LIGHT_AFFECT = 0.45;
-	NORMAL = crown;
-	BACKLIGHT = leaf_color * (1.0 - held) * 0.55 * open_sky;
+	NORMAL = normalize(crown);
+	BACKLIGHT = leaf_tone * (1.0 - held) * 0.55 * open;
 	ROUGHNESS = 0.72;
 	SPECULAR = 0.22;
 }

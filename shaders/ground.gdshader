@@ -137,7 +137,7 @@ void fragment() {
 	float rough = mix(detail.b, 0.45, wet * 0.6);
 	float puddle = smoothstep(0.55, 0.80, value_noise(p * 0.55 + 9.0) * 0.55 + rut * 0.5) * road * smoothstep(0.35, 0.9, season_wet);
 	color = mix(color, vec3(0.030, 0.025, 0.018), puddle * 0.8);
-	rough = mix(rough, 0.04, puddle);
+	rough = mix(rough, 0.12, puddle);
 
 	// Snow lies thinner on the road and under the far woods.
 	float cover = smoothstep(0.0, 0.55, season_snow * 1.25 - value_noise(p * 0.35) * 0.45 - 0.12 * fine);
@@ -145,7 +145,7 @@ void fragment() {
 	cover *= 1.0 - 0.8 * steep;
 	lay(p, DRIFT, 3.1, SNOW, cover, 0.6, color, detail);
 
-	ALBEDO = color;
+	ALBEDO = clamp(color, 0.0, 1.0);
 	ROUGHNESS = mix(rough, 0.7, cover);
 	SPECULAR = 0.35;
 	vec2 slope = (detail.rg * 2.0 - 1.0) * smoothstep(120.0, 30.0, seen) * (1.0 - puddle);

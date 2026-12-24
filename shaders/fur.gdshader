@@ -31,8 +31,8 @@ void fragment() {
 	if (hair < out_way * 0.86 + 0.05) {
 		discard;
 	}
-	vec3 color = pow(COLOR.rgb, vec3(2.2));
-	ALBEDO = color * mix(0.45, 1.25, out_way) * mix(0.7, 1.35, hair);
+	vec3 color = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
+	ALBEDO = color * mix(0.45, 1.25, clamp(out_way, 0.0, 1.0)) * mix(0.7, 1.35, hair);
 	ROUGHNESS = 0.7;
 	SPECULAR = 0.25;
 }

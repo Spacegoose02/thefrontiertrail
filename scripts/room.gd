@@ -339,7 +339,7 @@ func _bed(x: float, z: float, quilt := Color("6b4a48")) -> void:
 	_box(Vector3(0.88, 0.16, 1.85), x, 0.48, z, CLOTH)
 	_box(Vector3(0.93, 0.14, 1.25), x, 0.52, z + 0.28, quilt)
 	for i in 3:
-		_box(Vector3(0.935, 0.145, 0.10), x, 0.521, z - 0.12 + i * 0.4, quilt.lightened(0.25))
+		_box(Vector3(0.950, 0.160, 0.10), x, 0.520, z - 0.12 + i * 0.4, quilt.lightened(0.25))
 	_kit.ball(Vector3(0.32, 0.09, 0.19), Vector3(x, floor_y + 0.60, z - 0.68), Color("b8b2a2"))
 	_kit.of(MeshKit.GUESS)
 	for sx: float in [-1.0, 1.0]:
@@ -443,7 +443,7 @@ func _smithy() -> void:
 	_kit.surface = MeshKit.RUBBLE
 	_box(Vector3(1.5, 0.85, 1.3), right - 0.75, 0.42, back + 1.2, stone, true)
 	_box(Vector3(0.35, 1.3, 1.3), right - 0.17, 1.4, back + 1.2, stone.darkened(0.25))
-	_box(Vector3(1.5, 0.5, 1.3), right - 0.75, 2.05, back + 1.2, stone.lightened(0.05))
+	_box(Vector3(1.54, 0.5, 1.36), right - 0.77, 2.05, back + 1.2, stone.lightened(0.05))
 	_box(Vector3(1.0, 0.5, 0.9), right - 0.5, 2.5, back + 1.2, stone)
 	_kit.surface = MeshKit.GUESS
 	for side: float in [-1.0, 1.0]:

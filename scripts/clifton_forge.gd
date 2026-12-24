@@ -113,7 +113,7 @@ func _furnace(z: float, aside: float) -> void:
 		var wide := lerpf(base, base * 0.68, float(i) / (courses - 1))
 		var tone := STONE.lightened(0.05 * ((i * 2) % 3)).darkened(0.05)
 		kit.box(Vector3(wide, tall / courses + 0.02, wide), Vector3(0, (i + 0.5) * tall / courses, 0), tone)
-	kit.box(Vector3(base, 3.0, base), Vector3(0, -1.2, 0), STONE)
+	kit.box(Vector3(base + 0.16, 3.0, base + 0.16), Vector3(0, -1.2, 0), STONE)
 	var face := base * 0.5
 	kit.of(MeshKit.SMOOTH).box(Vector3(3.2, 3.4, 0.3), Vector3(0, 1.7, face), Color(0.09, 0.07, 0.06))
 	kit.of(MeshKit.ROCK).box(Vector3(4.2, 0.5, 0.5), Vector3(0, 3.6, face), STONE.lightened(0.12))

@@ -54,7 +54,7 @@ void fragment() {
 		deep = VERTEX.z - there.z / there.w;
 	}
 	deep = max(deep, 0.0);
-	vec3 floor_color = textureLod(behind, bent, 0.0).rgb;
+	vec3 floor_color = clamp(textureLod(behind, bent, 0.0).rgb, 0.0, 4.0);
 	vec3 clear = exp(-deep * vec3(1.15, 0.62, 0.72));
 	vec3 murk = vec3(0.020, 0.040, 0.032);
 
@@ -71,7 +71,7 @@ void fragment() {
 
 	ALBEDO = mix(mix(murk, vec3(0.70, 0.74, 0.74), foam), SNOW * 0.9, ice);
 	EMISSION = floor_color * clear * (1.0 - foam) * (1.0 - ice);
-	ROUGHNESS = mix(mix(0.06, 0.6, foam), 0.5, ice);
+	ROUGHNESS = mix(mix(0.12, 0.6, foam), 0.5, ice);
 	SPECULAR = 0.5;
 	// Fades out where it meets the bank.
 	ALPHA = clamp(deep * 9.0 + ice, 0.0, 1.0);

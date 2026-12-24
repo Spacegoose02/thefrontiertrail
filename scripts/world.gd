@@ -99,7 +99,8 @@ func lightning() -> void:
 
 
 ## Keeps grass out of a rectangle, turned by [param turn] around the vertical.
-func mow(middle: Vector3, size: Vector2, turn := 0.0) -> void:
+## With [param much] below 1 it is only cut short.
+func mow(middle: Vector3, size: Vector2, turn := 0.0, much := 1.0) -> void:
 	var reach := size.length() * 0.5
 	var side := _mown.get_width()
 	var from := Vector2i(((Vector2(middle.x, middle.z) + Vector2.ONE * (Land.INNER - reach)) / MOWN_DOT).floor())
@@ -110,7 +111,7 @@ func mow(middle: Vector3, size: Vector2, turn := 0.0) -> void:
 			var z := (row + 0.5) * MOWN_DOT - Land.INNER - middle.z
 			var inside := Vector3(x, 0.0, z).rotated(Vector3.UP, -turn)
 			if absf(inside.x) <= size.x * 0.5 and absf(inside.z) <= size.y * 0.5:
-				_mown.set_pixel(column, row, Color.WHITE)
+				_mown.set_pixel(column, row, Color(maxf(much, _mown.get_pixel(column, row).r), 0.0, 0.0))
 	if not _mown_changed:
 		_mown_changed = true
 		_show_mown.call_deferred()

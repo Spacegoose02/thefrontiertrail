@@ -33,12 +33,13 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 color = tone;
+	vec3 shade = clamp(tone, 0.0, 1.0);
+	vec3 color = shade;
 	float cover = 1.0;
 	if (sprig > -0.5) {
 		vec4 leaf = texture(sprigs, UV);
 		cover = leaf.a;
-		color = mix(tone * leaf.r * 2.0, tone * 0.6, leaf.g * 0.8);
+		color = mix(shade * leaf.r * 2.0, shade * 0.6, leaf.g * 0.8);
 	} else {
 		// A pale rib down the middle, fine veins beside it, and a dry tip.
 		float across = abs(UV.x - 0.5) * 2.0;

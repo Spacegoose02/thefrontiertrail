@@ -234,7 +234,7 @@ func _build_wagon() -> void:
 		kit.of(MeshKit.PAINTED)
 		for board in 3:
 			kit.box(Vector3(0.05, 0.198, 3.4), Vector3(side * 0.6, 0.99 + board * 0.205, 0), blue.darkened(0.06 * (board % 2)))
-			kit.box(Vector3(1.22, 0.198, 0.05), Vector3(0, 0.99 + board * 0.205, side * 1.68), blue)
+			kit.box(Vector3(1.17, 0.19, 0.05), Vector3(0, 0.99 + board * 0.205, side * 1.68), blue)
 		kit.of(MeshKit.WOOD)
 		for i in 5:
 			kit.box(Vector3(0.04, 0.70, 0.07), Vector3(side * 0.645, 1.20, (i - 2) * 0.78), wood.darkened(0.15))
@@ -315,7 +315,7 @@ func _wheel(radius: float) -> Node3D:
 	var red := Color(0.38, 0.17, 0.12)
 	var kit := MeshKit.new()
 	var parts := 32
-	kit.of(MeshKit.PAINTED)
+	kit.of(MeshKit.SMOOTH)
 	for i in parts:
 		var turned := Basis(Vector3.RIGHT, i * TAU / parts)
 		var long := TAU * (radius - 0.045) / parts + 0.012

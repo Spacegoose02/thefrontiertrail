@@ -75,9 +75,10 @@ void fragment() {
 	vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	vec3 own = (VIEW_MATRIX * vec4(facing, 0.0)).xyz;
 	NORMAL = normalize(up + own * 0.45);
-	ALBEDO = tint * (1.0 - 0.3 * season_wet);
-	BACKLIGHT = tint * 0.55 * height_up;
-	AO = mix(0.45, 1.0, height_up);
+	vec3 blade = clamp(tint, 0.0, 1.0);
+	ALBEDO = blade * (1.0 - 0.3 * season_wet);
+	BACKLIGHT = blade * 0.55 * clamp(height_up, 0.0, 1.0);
+	AO = mix(0.45, 1.0, clamp(height_up, 0.0, 1.0));
 	AO_LIGHT_AFFECT = 0.5;
 	ROUGHNESS = mix(0.80, 0.45, season_wet);
 	SPECULAR = 0.18;

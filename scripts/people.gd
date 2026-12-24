@@ -459,7 +459,7 @@ func _make_head(skull: Node3D) -> void:
 	var eyes := StandardMaterial3D.new()
 	eyes.albedo_texture = preload("res://art/people/eyes.png")
 	eyes.albedo_color = Color(0.86, 0.86, 0.86)
-	eyes.roughness = 0.12
+	eyes.roughness = 0.2
 	_face_mesh.set_surface_override_material(0, skin)
 	_face_mesh.set_surface_override_material(1, eyes)
 	_face_mesh.set_surface_override_material(2, _locks("eyebrow001" if woman else "eyebrow010", hair.darkened(0.3) * 3.0))

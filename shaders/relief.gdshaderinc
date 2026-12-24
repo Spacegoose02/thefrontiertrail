@@ -13,7 +13,7 @@ vec3 relief(vec3 normal, vec3 at, vec2 uv, vec2 slope) {
 	vec3 tangent = side * uv_across.x + other * uv_down.x;
 	vec3 bitangent = side * uv_across.y + other * uv_down.y;
 	float most = max(dot(tangent, tangent), dot(bitangent, bitangent));
-	if (most <= 0.0) {
+	if (!(most > 1e-20)) {
 		return normal;
 	}
 	float scale = inversesqrt(most);

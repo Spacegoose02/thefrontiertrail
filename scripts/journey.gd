@@ -1,0 +1,259 @@
+class_name Journey
+extends RefCounted
+## Everything about one trip: who is going, what they carry, and where and when they are.
+## Screens and scenes only read this and call its functions, so that a second
+## player can share the same journey later.
+
+signal changed
+
+const GOODS_PATH := "res://data/goods.json"
+const START_MONEY := 20000
+const WAGON_LIMIT := 2400
+const FOOD_PER_PERSON := 2.5
+const GRAIN_PER_PAIR := 25.0
+const MONTHS := [
+	["October", 31], ["November", 30], ["December", 31], ["January", 31], ["February", 28],
+	["March", 31], ["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31],
+	["September", 30],
+]
+const WOMEN: Array[String] = [
+	"Martha", "Sarah", "Eliza", "Hannah", "Lucy", "Nancy", "Rebecca", "Catherine", "Susan", "Jane",
+]
+const MEN: Array[String] = [
+	"John", "William", "Samuel", "James", "Henry", "Thomas", "Jacob", "Andrew", "George", "David",
+]
+
+var land_seed := 1849
+var place := "salem"
+var day := 0
+var miles := 0
+var money := START_MONEY
+## Your name, your spouse, a daughter and a son.
+var names: Array[String] = ["Martha", "John", "Lucy", "Samuel"]
+var plays_woman := true
+## What is in the wagon, counted in the units it is sold in.
+var stock := {}
+## Food eaten out of an opened sack or side, in pounds.
+var _opened_food := 0.0
+var _opened_grain := 0.0
+
+var goods: Array[Dictionary] = []
+
+
+func _init(new_seed: int) -> void:
+	land_seed = new_seed
+	var file := FileAccess.get_file_as_string(GOODS_PATH)
+	var table: Variant = JSON.parse_string(file)
+	if not table is Dictionary:
+		push_error("Could not read " + GOODS_PATH)
+		return
+	for item: Dictionary in table["goods"]:
+		goods.append(item)
+		stock[item["id"]] = 0
+
+
+func choose_traveler(woman: bool) -> void:
+	if woman == plays_woman:
+		return
+	plays_woman = woman
+	var spouse := names[1]
+	names[1] = names[0]
+	names[0] = spouse
+	changed.emit()
+
+
+## Steps person [param who] to the next name that nobody else in the party has.
+func next_name(who: int) -> void:
+	var list := WOMEN if is_woman(who) else MEN
+	var at := list.find(names[who])
+	for i in list.size():
+		at = (at + 1) % list.size()
+		if not names.has(list[at]):
+			names[who] = list[at]
+			break
+	changed.emit()
+
+
+func is_woman(who: int) -> bool:
+	match who:
+		0: return plays_woman
+		1: return not plays_woman
+		2: return true
+	return false
+
+
+func item(id: String) -> Dictionary:
+	for entry in goods:
+		if entry["id"] == id:
+			return entry
+	return {}
+
+
+func sold_at(shop: String) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for entry in goods:
+		if entry["price"].has(shop):
+			found.append(entry)
+	return found
+
+
+func count(id: String) -> int:
+	return int(stock.get(id, 0))
+
+
+func price(id: String, shop: String) -> int:
+	return int(item(id)["price"][shop])
+
+
+## Empty when you can buy one, otherwise the reason you cannot.
+func why_not_buy(id: String, shop: String) -> String:
+	var entry := item(id)
+	if price(id, shop) > money:
+		return "You cannot afford that."
+	if count(id) >= int(entry["max"]):
+		return "That is as many as you can use."
+	if entry["kind"] == "team":
+		var other := "horses" if id == "oxen" else "oxen"
+		if count(other) > 0:
+			return "Oxen and horses will not pull together. Sell the others back first."
+	elif load_pounds() + int(entry["pounds"]) > WAGON_LIMIT:
+		return "The wagon is full."
+	return ""
+
+
+func buy(id: String, shop: String) -> String:
+	var reason := why_not_buy(id, shop)
+	if reason == "":
+		money -= price(id, shop)
+		stock[id] = count(id) + 1
+		changed.emit()
+	return reason
+
+
+func sell(id: String, shop: String) -> String:
+	if count(id) < 1:
+		return "You have none to sell."
+	money += price(id, shop)
+	stock[id] = count(id) - 1
+	changed.emit()
+	return ""
+
+
+func team() -> String:
+	if count("oxen") > 0:
+		return "oxen"
+	return "horses" if count("horses") > 0 else ""
+
+
+func team_pairs() -> int:
+	return count(team()) if team() != "" else 0
+
+
+func load_pounds() -> int:
+	var total := 0
+	for entry in goods:
+		total += int(entry["pounds"]) * count(entry["id"])
+	return total
+
+
+func can_haul() -> int:
+	if team() == "":
+		return 0
+	return mini(WAGON_LIMIT, int(item(team())["hauls"]) * team_pairs())
+
+
+func food_pounds() -> float:
+	var total := -_opened_food
+	for entry in goods:
+		if entry["kind"] == "food":
+			total += float(entry["pounds"]) * count(entry["id"])
+	return maxf(total, 0.0)
+
+
+func food_days() -> int:
+	return int(food_pounds() / (FOOD_PER_PERSON * names.size()))
+
+
+## What stops you leaving town, if anything.
+func why_not_leave() -> String:
+	if team() == "":
+		return "You have nothing to pull the wagon. The livery stable sells oxen and horses."
+	if load_pounds() > can_haul():
+		return "Your team can haul %d lb, and the wagon holds %d lb. Buy more animals or sell something back." % [
+			can_haul(), load_pounds()
+		]
+	if food_days() < 5:
+		return "You have food for %d days. Do not leave with less than five days' worth. The store sells flour and bacon." % food_days()
+	return ""
+
+
+## Lets days pass on the road. Returns what happened, in plain words.
+func travel(days: int, distance: int) -> String:
+	day += days
+	miles += distance
+	var need := FOOD_PER_PERSON * names.size() * days
+	var had := food_pounds()
+	_eat(need)
+	var words := "Your party ate %d lb of food." % int(minf(need, had))
+	if had < need:
+		words += " It was not enough, and everyone is hungry."
+	else:
+		words += " You have enough for %d more days." % food_days()
+	if team() == "horses":
+		words += "\n" + _feed_horses(GRAIN_PER_PAIR * team_pairs() * days)
+	changed.emit()
+	return words
+
+
+func _eat(pounds: float) -> void:
+	_opened_food += pounds
+	# Bacon and flour go down together, whichever there is more of first.
+	while _opened_food > 0.0:
+		var flour := count("flour") * 100
+		var bacon := count("bacon") * 25
+		if flour + bacon == 0:
+			_opened_food = 0.0
+			return
+		var id := "flour" if flour >= bacon else "bacon"
+		var size := float(item(id)["pounds"])
+		if _opened_food < size:
+			return
+		_opened_food -= size
+		stock[id] = count(id) - 1
+
+
+func _feed_horses(pounds: float) -> String:
+	var had := count("grain") * 50.0 - _opened_grain
+	_opened_grain += pounds
+	while _opened_grain >= 50.0 and count("grain") > 0:
+		_opened_grain -= 50.0
+		stock["grain"] = count("grain") - 1
+	if count("grain") == 0:
+		_opened_grain = 0.0
+	if had < pounds:
+		return "The horses ran short of grain and are losing strength."
+	return "The horses ate %d lb of grain." % int(pounds)
+
+
+func date_text() -> String:
+	var left := day
+	var year := 1849
+	var month := 0
+	while left >= int(MONTHS[month][1]):
+		left -= int(MONTHS[month][1])
+		month = (month + 1) % MONTHS.size()
+		if month == 3:
+			year += 1
+	return "%s %d, %d" % [MONTHS[month][0], left + 1, year]
+
+
+static func dollars(cents: int) -> String:
+	return "$%d.%02d" % [cents / 100, cents % 100]
+
+
+func supplies_text() -> String:
+	var lines: Array[String] = []
+	for entry in goods:
+		if count(entry["id"]) > 0:
+			lines.append("%d  ×  %s" % [count(entry["id"]), entry["name"]])
+	return "\n".join(lines) if not lines.is_empty() else "The wagon is empty."

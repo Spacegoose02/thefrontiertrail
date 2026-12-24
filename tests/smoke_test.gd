@@ -13,6 +13,11 @@ func _ready() -> void:
 	# This scene keeps running while paused, so the game under it must not inherit that.
 	main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	menu.close()
+	await _wait(0.5)
+	await _play_salem(main)
+	await _visit_clifton_forge(main)
+	_check_journey_rules()
+	main.enter("great_road")
 	await _wait(1.0)
 
 	_check(player.is_on_floor(), "player stands on the ground")
@@ -72,7 +77,7 @@ func _ready() -> void:
 	await _wait(0.1)
 	_button(JOY_BUTTON_A, false)
 	await _wait(0.1)
-	_check(not menu.visible and not get_tree().paused, "A on Keep walking resumes")
+	_check(not menu.visible and not get_tree().paused, "A on the first button resumes")
 
 	# Walk straight out from the middle until the woods stop you.
 	for direction in 4:
@@ -86,13 +91,163 @@ func _ready() -> void:
 		var above := player.position.y - _ground(main, player)
 		_check(away < World.WALK_RADIUS + 0.5 and above > -0.3, "edge %d holds (%.1f m)" % [direction, away])
 
-	var same := Land.new(1849)
-	var other := Land.new(1850)
+	await _lead_to_camp(main)
+
+	var same := Land.new(Place.named("great_road", 1849))
+	var other := Land.new(Place.named("great_road", 1850))
 	_check(same.height(40.0, 90.0) == main.world.land.height(40.0, 90.0), "same seed, same land")
 	_check(other.height(40.0, 90.0) != same.height(40.0, 90.0), "new seed, new land")
 
 	print("SMOKE TEST: ", "all passed" if _failures == 0 else "%d failed" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
+
+
+## Goes from the first screen to being ready to leave, using only the controller.
+func _play_salem(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	_check(screens.is_open and get_tree().paused, "the traveler screen opens first")
+	await _press(JOY_BUTTON_A)
+	_check(not journey.plays_woman and journey.names[0] == "John", "A switches to playing a man")
+	for i in 5:
+		await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	_check(not screens.is_open and not get_tree().paused, "Begin starts the game")
+	_check(player.is_on_floor() or player.velocity.y <= 0.0, "player stands in Salem")
+	_check(journey.why_not_leave() != "", "cannot leave without a team")
+
+	await _use(main, "Trade at the livery stable")
+	_check(screens.is_open, "X opens the livery")
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	_check(journey.count("oxen") == 2 and journey.money == 10000, "A buys oxen")
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	await _press(JOY_BUTTON_A)
+	_check(journey.count("oxen") == 1 and journey.money == 15000, "D-pad left, then A, sells one back")
+	await _press(JOY_BUTTON_START)
+	_check(main.get_node("PauseMenu").visible and not screens.visible, "Menu pauses over the shop")
+	await _press(JOY_BUTTON_B)
+	_check(screens.visible and get_tree().paused, "B goes back to the shop")
+	await _press(JOY_BUTTON_B)
+	_check(not screens.is_open and not get_tree().paused, "B leaves the shop")
+
+	await _use(main, "Trade at the store")
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	_check(journey.food_pounds() == 200.0, "A buys flour")
+	await _press(JOY_BUTTON_B)
+	for prompt: String in ["See the physician", "Talk to the tavern keeper", "Talk to the county clerk"]:
+		await _use(main, prompt)
+		_check(screens.is_open, prompt)
+		await _press(JOY_BUTTON_B)
+	await _press(JOY_BUTTON_Y)
+	_check(screens.is_open, "Y opens the journal")
+	await _press(JOY_BUTTON_B)
+	_check(journey.why_not_leave() == "", "ready to leave")
+
+
+func _visit_clifton_forge(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	await _use(main, "Choose your road")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	await _wait(0.5)
+	_check(journey.place == "clifton_forge" and journey.day == 4, "the north road reaches Clifton Forge")
+	_check(journey.food_pounds() == 160.0, "four days of food are eaten")
+	await _press(JOY_BUTTON_A)
+	for prompt: String in ["Talk to the hammerman", "Talk to Mr. Williamson", "Look over the river flat"]:
+		await _use(main, prompt)
+		_check(screens.is_open, prompt)
+		await _press(JOY_BUTTON_B)
+	var money := journey.money
+	await _use(main, "Trade with the ironworks")
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_B)
+	_check(journey.money == money + 300, "the ironworks pays more for flour")
+
+	var land: Land = main.world.land
+	var bank := land.river_x(20.0) - land.place.river_width * 0.5 - 5.0
+	player.spawn(land.on_ground(bank, 20.0) + Vector3.UP * 0.2, -PI / 2.0)
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	await _wait(6.0)
+	_stick(JOY_AXIS_LEFT_Y, 0.0)
+	var depth := land.water_depth(player.position.x, player.position.z)
+	_check(depth > 0.1 and depth < 1.0, "you can wade in but not across (%.1f m deep)" % depth)
+
+	await _use(main, "Choose your road")
+	await _press(JOY_BUTTON_A)
+	await _wait(0.5)
+	await _press(JOY_BUTTON_A)
+	_check(journey.place == "salem" and journey.day == 8, "the road south goes back to Salem")
+
+
+func _lead_to_camp(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	main.enter("great_road")
+	await _wait(0.5)
+	var wagon: Wagon = main.wagon
+	var land: Land = main.world.land
+	var start := wagon.z
+	# Walks ahead of the team the way a player would, a few meters at a time.
+	Engine.time_scale = 4.0
+	for i in 400:
+		if screens.is_open:
+			break
+		var z := maxf(wagon.nose_z() - 6.0, -160.0)
+		player.spawn(land.by_road(z, 0.0) + Vector3.UP * 0.1, 0.0)
+		await _wait(0.5)
+	Engine.time_scale = 1.0
+	_check(start - wagon.z > 150.0, "the wagon follows you (%.0f m)" % (start - wagon.z))
+	_check(screens.is_open and main.journey.miles == 112, "the day ends at camp")
+	await _press(JOY_BUTTON_A)
+	_check(not screens.is_open, "you can walk around camp")
+
+
+## The sums behind the screens, without playing them.
+func _check_journey_rules() -> void:
+	var journey := Journey.new(1)
+	_check(journey.buy("oxen", "livery") == "" and journey.buy("horses", "livery") != "", "teams do not mix")
+	for i in 9:
+		journey.buy("flour", "store")
+	_check(journey.why_not_leave().contains("haul"), "an overloaded wagon cannot leave")
+	journey = Journey.new(1)
+	journey.buy("horses", "livery")
+	journey.buy("flour", "store")
+	_check(journey.travel(20, 1).contains("hungry"), "running out of food is reported")
+	_check(journey.food_pounds() == 0.0, "food never goes below nothing")
+	_check(journey.travel(1, 1).contains("horses ran short"), "horses need grain")
+	journey.day = 92
+	_check(journey.date_text() == "January 1, 1850", "the year turns (%s)" % journey.date_text())
+
+
+## Stands in front of a spot and presses X.
+func _use(main: Node3D, prompt: String) -> void:
+	var player: Player = main.get_node("Player")
+	var found: Spot = null
+	for spot: Spot in main.world.spots:
+		if spot.prompt == prompt:
+			found = spot
+	_check(found != null, "found: " + prompt)
+	if found == null:
+		return
+	var land: Land = main.world.land
+	var inward := signf(land.road_x(found.at.z) - found.at.x)
+	var from := land.on_ground(found.at.x + inward * 1.8, found.at.z)
+	player.spawn(from + Vector3.UP * 0.1, inward * PI / 2.0)
+	await _wait(0.15)
+	await _press(JOY_BUTTON_X)
+
+
+func _press(button: JoyButton) -> void:
+	_button(button, true)
+	await _wait(0.06)
+	_button(button, false)
+	await _wait(0.06)
 
 
 func _check(ok: bool, what: String) -> void:

@@ -218,23 +218,9 @@ func _glow(holder: Node3D, at: Vector3, size: Vector3, reach: float) -> void:
 
 
 func _people(for_sale: bool) -> void:
-	var clerk := person(-4.0, -5.2, {"coat": Color("2f3a33"), "hat": Color("2a221c"), "beard": true, "arms": "hip"})
-	world.spots.append(Spot.new(clerk, "Trade with the ironworks", world.used.emit.bind("forge")))
-	var hammerman := person(-15.5, 9.6, {
-		"skin": People.BROWN_SKIN, "coat": Color("b7a98c"), "apron": Color("4a3323"), "sleeves": true, "curly": true,
-		"hair": Color("15110f"),
-	})
-	world.spots.append(Spot.new(hammerman, "Talk to the hammerman", world.used.emit.bind("hammerman")))
-	var parlor := room("home")
-	var williamson := parlor.person(1.9, -1.2, {
-		"coat": Color("54412f"), "vest": Color("6f6a4c"), "hair": Color("9a938a"), "beard": true,
-	})
-	parlor.person(2.9, 1.5, {"woman": true, "coat": Color("4a5a4c"), "apron": WHITE, "hair": Color("7a736a")}, 1.0)
-	world.spots.append(Spot.new(williamson, "Talk to Mr. Williamson", world.used.emit.bind("williamson")))
-	person(-26.0, -8.0, {"skin": People.BROWN_SKIN, "coat": Color("8a7a60"), "sleeves": true, "curly": true, "hair": Color("15110f"), "hat": Color("5a4a34"), "turn": 0.6})
-	walker([Vector2(70.0, -4.4), Vector2(30.0, -4.6), Vector2(4.0, -4.2), Vector2(30.0, -4.6)], {
-		"coat": Color("5a4636"), "hat": Color("7a6544"), "sleeves": true, "beard": true, "hair": Color("6b4526"),
-	})
+	town = Town.new(self, "clifton_forge")
+	town.spoken_to.connect(func(who: String) -> void: world.used.emit("talk:" + who))
+	add_child(town)
 	var flat := land.by_road(34.0, 12.0)
 	world.keep_clear(flat, 13.0)
 	if for_sale:
@@ -243,6 +229,3 @@ func _people(for_sale: bool) -> void:
 	world.keep_clear(land.by_road(HOME_Z, 12.0), 8.0)
 	var path := land.by_road(14.0, land.place.river_offset + place_half() + 5.0)
 	world.spots.append(Spot.new(path, "Look along the river path", world.used.emit.bind("path"), 5.0))
-	person(33.0, land.place.river_offset + place_half() + 6.5, {
-		"woman": true, "coat": Color("4c5f56"), "hat": Color("d8d0bc"), "turn": 0.5,
-	})

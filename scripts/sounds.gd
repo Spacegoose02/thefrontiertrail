@@ -72,7 +72,81 @@ func _loop(samples: PackedFloat32Array) -> AudioStreamPlayer:
 	return player
 
 
-func _wave(samples: PackedFloat32Array) -> AudioStreamWAV:
+## Sounds that come from a place in the world, worked out once when first needed.
+static var _waves := {}
+
+
+static func wave_of(what: String) -> AudioStreamWAV:
+	if not _waves.has(what):
+		var samples: PackedFloat32Array
+		match what:
+			"anvil":
+				samples = _ring([2140.0, 3370.0, 5230.0, 6810.0], 0.7, 7.0, 0.22)
+			"bell":
+				samples = _ring([392.0, 786.0, 942.0, 1180.0, 1571.0], 3.2, 1.3, 0.30)
+			"chop":
+				samples = _ring([180.0, 410.0, 730.0], 0.25, 24.0, 0.5)
+			_:
+				samples = _fiddle()
+		_waves[what] = _wave(samples)
+		if what == "fiddle":
+			_waves[what].loop_mode = AudioStreamWAV.LOOP_FORWARD
+			_waves[what].loop_end = samples.size()
+	return _waves[what]
+
+
+## Struck metal or wood: a few pitches that die away, the high ones first.
+static func _ring(pitches: Array[float], seconds: float, fade: float, loud: float) -> PackedFloat32Array:
+	var samples := PackedFloat32Array()
+	samples.resize(int(seconds * RATE))
+	for i in samples.size():
+		var at := float(i) / RATE
+		var sum := 0.0
+		for k in pitches.size():
+			sum += sin(TAU * pitches[k] * at) * exp(-at * fade * (1.0 + 0.6 * k)) / (1.0 + 0.5 * k)
+		samples[i] = sum * loud * minf(at * 900.0, 1.0) * clampf((seconds - at) * 12.0, 0.0, 1.0)
+	return samples
+
+
+## A made-up reel in D, two parts of eight bars, for one fiddle.
+static func _fiddle() -> PackedFloat32Array:
+	# Steps above the low D string, an eighth note each. -1 holds the last note.
+	var tune: Array[int] = [
+		12, 16, 19, 16, 24, 19, 16, 19, 21, 23, 24, 21, 19, -1, 16, 14,
+		12, 16, 19, 16, 24, 19, 16, 12, 14, 16, 14, 11, 7, -1, 9, 11,
+		12, 16, 19, 16, 24, 19, 16, 19, 21, 23, 24, 21, 19, -1, 24, 26,
+		28, 26, 24, 21, 19, 16, 14, 16, 12, -1, 12, 14, 12, -1, 19, 21,
+		24, -1, 28, 24, 26, 24, 21, 19, 21, -1, 24, 21, 19, 16, 14, 12,
+		24, -1, 28, 24, 26, 24, 21, 24, 26, 28, 26, 23, 19, -1, 21, 23,
+		24, -1, 28, 24, 26, 24, 21, 19, 21, 24, 21, 19, 16, 19, 16, 14,
+		12, 16, 19, 16, 14, 11, 7, 11, 12, -1, 12, 14, 12, -1, 7, 9,
+	]
+	var note := int(0.155 * RATE)
+	var samples := PackedFloat32Array()
+	samples.resize(note * tune.size())
+	var phase := 0.0
+	var pitch := 293.66
+	var low := 0.0
+	var since := 0
+	for n in tune.size():
+		if tune[n] >= 0:
+			pitch = 146.83 * pow(2.0, tune[n] / 12.0)
+			since = 0
+		for i in note:
+			var at := float(since) / RATE
+			since += 1
+			var shake := 1.0 + 0.0045 * sin(TAU * 5.6 * at) * clampf(at * 5.0, 0.0, 1.0)
+			phase = fposmod(phase + pitch * shake / RATE, 1.0)
+			# A bowed string is close to a saw wave, softened by the wooden body.
+			low += ((phase * 2.0 - 1.0) - low) * 0.34
+			var bow := minf(at * 28.0, 1.0) * (0.72 + 0.28 * exp(-at * 9.0))
+			if i > note - 180 and (n + 1 == tune.size() or tune[n + 1] >= 0):
+				bow *= 0.45 + 0.55 * (note - i) / 180.0
+			samples[n * note + i] = low * bow * (0.17 if n % 4 == 0 else 0.13)
+	return samples
+
+
+static func _wave(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for i in samples.size():

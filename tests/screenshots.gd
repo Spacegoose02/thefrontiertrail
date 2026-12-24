@@ -2,8 +2,10 @@ extends Node
 ## Saves pictures of the game to build/screenshots, and small copies to
 ## build/small that GitHub prints into its log.
 ## Run: godot --path . --resolution 1920x1200 res://tests/screenshots.tscn -- salem
-## The last word is the place to photograph: salem, clifton_forge, great_road, alleghany, new_river,
-## valley, people, indoors, seasons, building, growing, weather or hunting.
+## The first word after the dashes is what to photograph, and any more pick single
+## pictures by how their names begin. The places are: salem, clifton_forge, great_road, alleghany, new_river,
+## valley, people, indoors, seasons, building, growing, weather, hunting,
+## townsfolk or happenings.
 
 const FOLDER := "res://build/screenshots"
 const SMALL := "res://build/small"
@@ -19,6 +21,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(SMALL)
 	SaveGame.path = "user://screenshots.save"
 	SaveGame.forget()
+	Happenings.quiet = true
 	_main = load("res://scenes/main.tscn").instantiate()
 	add_child(_main)
 	get_viewport().disable_3d = true
@@ -32,6 +35,10 @@ func _ready() -> void:
 			await _salem()
 		"people":
 			await _people()
+		"townsfolk":
+			await _townsfolk()
+		"happenings":
+			await _happenings()
 		"indoors":
 			await _indoors()
 		"seasons":
@@ -105,6 +112,118 @@ func _people() -> void:
 	await _shoot("58-walking")
 
 
+## The people of both towns at their day, and the jobs they give you.
+func _townsfolk() -> void:
+	_load_wagon()
+	_screens.close()
+	var journey: Journey = _main.journey
+	for who in ["harlan", "fry", "tuck", "ned"]:
+		Folk.meet(journey, who)
+	await _at_hour(11.0)
+	await _near("fry", 3.2, "t01-gossip", "fry")
+	await _near("rusk", 2.3, "t02-smith")
+	await _near("lyle", 2.6, "t03-bench")
+	await _near("patsy", 3.0, "t04-patsy")
+	_main.use("talk:harlan")
+	await _shoot("t05-conversation")
+	_screens.close()
+	for job: String in ["wood", "herbs", "stray"]:
+		Errands.start(journey, job)
+	Errands.advance(journey, "wood", 2)
+	await _wait(0.3)
+	await _from(49.0, -6.2, 0.75, "t06-woodyard")
+	var chores: Chores = _main.world.scenery.town.chores
+	var at := chores._bushes()[0]
+	_player.spawn(_main.world.land.on_ground(at.x, at.z + 2.6), 0.0)
+	await _shoot("t07-witch-hazel")
+	at = chores._ox.position
+	_player.spawn(_main.world.land.on_ground(at.x + 1.0, at.z + 4.0), 0.2)
+	await _shoot("t08-ox")
+	await _at_hour(17.8)
+	await _near("ketch", 3.4, "t09-fiddler")
+	_player.spawn(_main.world.scenery.room("tavern").spot(-0.6, 1.7), _main.world.scenery.room("tavern").node.rotation.y - 0.6)
+	await _shoot("t10-tavern-evening")
+	_main.enter("clifton_forge")
+	await _at_hour(11.0)
+	await _near("ned", 2.4, "t11-hammerman")
+	await _near("jubal", 2.6, "t12-charcoal")
+	await _near("smith", 2.6, "t13-mrs-smith")
+	Errands.start(journey, "pigs")
+	await _wait(0.3)
+	_main.world.scenery.town.chores._pick_up()
+	await _from(-6.0, -8.0, 0.9, "t14-iron")
+
+
+## People met on the road, callers at the gate, and the family in the yard.
+func _happenings() -> void:
+	_load_wagon()
+	Happenings.quiet = false
+	_main.enter("great_road")
+	Happenings.quiet = true
+	_screens.close()
+	var where: Vector2 = _main.world.meetings[1]
+	for id: String in ["kesslers", "stroud", "nuts", "peddler", "drover", "hunter"]:
+		_clear_meetings()
+		_main._place_meeting(id, where)
+		await _wait(0.3)
+		await _from(where.x + (9.5 if id == "drover" else 4.6), where.y * (0.1 if id == "drover" else 0.45), 0.45, "h1-" + id)
+	await _use_meeting("h2-hunter")
+	_main.enter("valley")
+	_main._settle(_main._sites[1])
+	_finish(["cabin", "fence"])
+	_main.homestead.weeks = 30
+	_main.homestead.hearth = true
+	_day_with("clear", _main.journey.day + 21)
+	var place: Homeplace = _main.world.scenery.homeplace
+	for id: String in ["kesslers_back", "stroud_back", "surveyor", "preacher", "hunter_home", "shelter"]:
+		_main.journey.ties["caller"] = id
+		_main._greet_caller()
+		_main._on_journey_changed()
+		await _wait(0.3)
+		await _from(place.wagon_z() + 11.0, place._side * -0.6, -0.6 * place._side, "h3-" + id)
+	await _yard_view(-3.0, -9.5, -3.0, 0.0, "h4-family")
+	_main._talk_to_family(1)
+	await _shoot("h5-talk")
+
+
+func _clear_meetings() -> void:
+	for one in _main.world.get_children():
+		if one is Meeting:
+			_main.world.spots.erase(one.spot)
+			one.queue_free()
+
+
+func _use_meeting(title: String) -> void:
+	for one in _main.world.get_children():
+		if one is Meeting and not one.is_queued_for_deletion():
+			one.spot.action.call()
+	await _shoot(title)
+	_screens.close()
+
+
+## Everyone where they belong at this hour, with a moment to settle.
+func _at_hour(hour: float) -> void:
+	_main.outdoors.hour = hour
+	_main.world.scenery.town.hour = hour
+	_main.world.scenery.town.settle()
+	await _wait(1.2)
+
+
+## In front of someone, looking at them.
+func _near(who: String, away: float, title: String, saying := "") -> void:
+	var town: Town = _main.world.scenery.town
+	var body := town.person(who)
+	var ahead := Vector3.FORWARD.rotated(Vector3.UP, body.rotation.y + 0.35)
+	_player.spawn(body.position + ahead * away, body.rotation.y + 0.35 + PI)
+	_player.pitch = -0.06
+	_main.world.shade(_player.global_position, 10.0)
+	_main.hud.show_message("", 0.0)
+	await _wait(0.5)
+	if saying != "":
+		town.say(saying, Townsfolk.PAIRS["fry+poole"][1][0], 60.0)
+	await _shoot(title)
+
+
 func _indoors() -> void:
 	_load_wagon()
 	_screens.close()
@@ -141,7 +260,7 @@ func _clifton_forge() -> void:
 	await _from(12.0, 2.0, 0.55, "11-furnace")
 	await _from(-4.0, 4.0, -0.75, "12-forge")
 	await _from(-10.0, 3.0, -1.35, "13-rock-in-the-gorge")
-	_main.use("hammerman")
+	_main.use("talk:ned")
 	await _shoot("14-hammerman")
 
 
@@ -398,6 +517,9 @@ func _from(z: float, aside: float, yaw: float, title: String) -> void:
 
 
 func _shoot(title: String) -> void:
+	var only := Array(OS.get_cmdline_user_args().slice(1))
+	if not only.is_empty() and not only.any(func(start: String) -> bool: return title.begins_with(start)):
+		return
 	# Drawing the land is slow without a graphics card, so it is only drawn here,
 	# and at full size only once everything has settled.
 	var view := get_viewport()

@@ -8,6 +8,8 @@ const BROWN_SKIN := Color(0.38, 0.24, 0.17)
 const LINEN := Color(0.84, 0.80, 0.71)
 const LEATHER := Color(0.17, 0.12, 0.09)
 const HEAD_AT := 1.625
+## How far a sitting person's hips come down, onto a bench.
+const SIT_DROP := 0.46
 const NOTICES := 6.5
 const GREETS := 3.6
 const GREETING_TIME := 1.7
@@ -25,6 +27,19 @@ const TONES: Array[Color] = [
 ]
 ## Layers of a beard or of cropped hair.
 const FUR := 7
+
+## You have just come close enough to be greeted.
+signal noticed
+## The end of the way given to [method go].
+signal arrived
+
+## What they are busy with while they stand: "" for nothing, or talk, sit, sweep,
+## hammer, fiddle or pump.
+var doing := ""
+## Whom they turn to while talking to each other, or INF for nobody.
+var attention := Vector3.INF
+## Everyone's pace is a little different, and children run.
+var speed := WALK_SPEED
 
 var _look: Dictionary
 var _head := Node3D.new()
@@ -44,6 +59,14 @@ var _land: Land
 var _path: Array[Vector3] = []
 var _next := 0
 var _resting := 0.0
+## Somewhere to be, as points to pass. Where [member _fixed] is true the height of
+## the point counts, as on floors and steps. Elsewhere they walk on the ground.
+var _way: Array[Vector3] = []
+var _fixed: Array[bool] = []
+var _held: Array[Node3D] = []
+var _sitting := 0.0
+var _blocked := 0.0
+var _last_beat := 0
 var _pace := 0.0
 var _step := 0.0
 ## The bare head, kept so that hair and features can follow its shape.
@@ -58,7 +81,7 @@ static func figure(look: Dictionary) -> People:
 
 
 func _init(look: Dictionary) -> void:
-	_look = look
+	_look = look.duplicate()
 	add_child(_body)
 	_choose_face()
 	var kit := MeshKit.new()
@@ -94,8 +117,13 @@ func _process(delta: float) -> void:
 			if away < GREETS and not _met:
 				_met = true
 				_greeting = GREETING_TIME
+				noticed.emit()
 	if away > NOTICES * 1.5:
 		_met = false
+	if attention != Vector3.INF and away > GREETS:
+		var them := to_local(attention)
+		turn = clampf(atan2(-them.x, -them.z), -1.0, 1.0)
+		tilt = 0.04 * sin(_time * 2.3)
 	_greeting = maxf(_greeting - delta, 0.0)
 	var greet := sin(PI * _greeting / GREETING_TIME)
 	var ease_in := 1.0 - exp(-4.0 * delta)
@@ -107,10 +135,13 @@ func _process(delta: float) -> void:
 	_face_mesh.set_blend_shape_value(1, 0.25 + 0.7 * greet)
 	_body.scale.z = 1.0 + 0.012 * sin(_time * 1.6)
 
-	var speed := 0.0
-	if not _path.is_empty():
-		speed = _stroll(delta, camera)
-	_pace = lerpf(_pace, speed / WALK_SPEED, 1.0 - exp(-7.0 * delta))
+	var pace := 0.0
+	if not _way.is_empty():
+		pace = _walk_on(delta, camera)
+	elif not _path.is_empty():
+		pace = _stroll(delta, camera)
+	_pace = lerpf(_pace, pace / WALK_SPEED, 1.0 - exp(-7.0 * delta))
+	_sitting = lerpf(_sitting, 1.0 if doing == "sit" and _way.is_empty() and not _hips.is_empty() else 0.0, 1.0 - exp(-5.0 * delta))
 	_move_limbs(greet)
 
 
@@ -137,12 +168,110 @@ func _stroll(delta: float, camera: Camera3D) -> float:
 	return 0.0
 
 
+## Sets off along a way. They emit [signal arrived] at the end of it.
+func go(land: Land, way: Array[Vector3], fixed: Array[bool]) -> void:
+	_land = land
+	_way = way.duplicate()
+	_fixed = fixed.duplicate()
+
+
+## True once each time a hammer comes down.
+func beat_fell() -> bool:
+	var beat := int(_time * 0.75 + 0.13)
+	var fell := beat != _last_beat
+	_last_beat = beat
+	return fell and _pace < 0.1
+
+
+func is_walking() -> bool:
+	return not _way.is_empty()
+
+
+## Stands somewhere at once, without walking there.
+func stand(at: Vector3, facing: float) -> void:
+	_way.clear()
+	_fixed.clear()
+	position = at
+	rotation.y = facing
+
+
+func _walk_on(delta: float, camera: Camera3D) -> float:
+	var to := _way[0] - position
+	var rise := to.y
+	to.y = 0.0
+	var left := to.length()
+	if left < 0.16:
+		_way.pop_front()
+		_fixed.pop_front()
+		if _way.is_empty():
+			arrived.emit()
+		return speed
+	rotation.y = lerp_angle(rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-8.0 * delta))
+	if camera != null:
+		var you := to_local(camera.global_position)
+		if you.z < 0.4 and you.z > -1.5 and absf(you.x) < 0.6 and absf(you.y) < 2.4:
+			_blocked += delta
+			# Nobody waits for ever. They squeeze by.
+			if _blocked < 6.0:
+				return 0.0
+		else:
+			_blocked = maxf(_blocked - delta, 0.0)
+	var step := minf(speed * delta, left)
+	position += to / left * step
+	if _fixed[0]:
+		position.y += rise * step / left
+	else:
+		position.y = _land.height(position.x, position.z)
+	return speed
+
+
+## Puts something in their hands: broom, basket, mug, sack, letter, fiddle or
+## nothing. It goes with them until they are given something else.
+func hold(what: String) -> void:
+	for one in _held:
+		one.queue_free()
+	_held.clear()
+	if what == "":
+		return
+	var right := MeshKit.new()
+	# The middle of the closed hand, measured from the elbow.
+	var hand := Vector3(-0.01, -0.31, -0.10)
+	match what:
+		"broom":
+			right.of(MeshKit.WOOD).limb([hand + Vector3(-0.10, 0.55, 0.10), hand + Vector3(0.06, -0.62, -0.30)], [0.013, 0.014], Color(0.50, 0.38, 0.24), 7)
+			right.of(MeshKit.STRAW).cone(0.10, 0.03, 0.30, 12, hand + Vector3(0.075, -0.72, -0.335), Color(0.66, 0.54, 0.30), Basis(Vector3.RIGHT, 0.33))
+		"basket":
+			right.of(MeshKit.STRAW).cone(0.12, 0.17, 0.17, 16, hand + Vector3(0, -0.27, 0), Color(0.52, 0.38, 0.21))
+			right.ring(0.155, 0.17, hand + Vector3(0, -0.19, 0), Color(0.42, 0.30, 0.17), 18)
+			right.of(MeshKit.CLOTH).ball(Vector3(0.13, 0.05, 0.13), hand + Vector3(0, -0.18, 0), LINEN)
+		"mug":
+			right.of(MeshKit.SMOOTH, 0.5).cone(0.045, 0.04, 0.11, 14, hand + Vector3(-0.03, 0.02, -0.03), Room.TIN)
+		"sack":
+			right.of(MeshKit.CLOTH).ball(Vector3(0.17, 0.24, 0.14), hand + Vector3(0.03, -0.20, 0), Room.CLOTH, Basis.IDENTITY, 0.02)
+		"letter":
+			right.of(MeshKit.CLOTH).box(Vector3(0.012, 0.11, 0.16), hand + Vector3(-0.03, -0.02, -0.05), Color(0.86, 0.81, 0.69))
+		"fiddle":
+			right.of(MeshKit.WOOD).limb([hand + Vector3(-0.30, 0.02, -0.02), hand + Vector3(0.34, 0.02, 0.02)], [0.006, 0.006], Color(0.35, 0.20, 0.11), 6)
+			var body := MeshKit.new()
+			var tone := Color(0.40, 0.19, 0.08)
+			body.of(MeshKit.SMOOTH, 0.7)
+			body.ball(Vector3(0.105, 0.03, 0.10), Vector3(-0.10, 1.475, -0.17), tone)
+			body.ball(Vector3(0.085, 0.03, 0.09), Vector3(-0.15, 1.475, -0.31), tone)
+			body.limb([Vector3(-0.15, 1.50, -0.34), Vector3(-0.23, 1.51, -0.60)], [0.016, 0.013], Color(0.10, 0.07, 0.06), 7)
+			var fiddle := body.node()
+			_body.add_child(fiddle)
+			_held.append(fiddle)
+	var node := right.node()
+	_elbows[1].add_child(node)
+	_held.append(node)
+
+
 func _move_limbs(greet: float) -> void:
 	_step += _pace * get_process_delta_time() * WALK_SPEED * PI / 0.70
 	var stride := sin(_step)
 	var sway := sin(_time * 0.7) * 0.02
-	_body.position.y = -0.022 * absf(stride) * _pace
-	_body.rotation.z = sway * 0.4 + 0.015 * cos(_step) * _pace
+	_body.position.y = -0.022 * absf(stride) * _pace - SIT_DROP * _sitting
+	_body.rotation = Vector3(0, 0, sway * 0.4 + 0.015 * cos(_step) * _pace)
 	if _skirt != null:
 		_skirt.rotation = Vector3(0.035 * stride, 0.05 * cos(_step), 0.03 * sin(_step * 0.5)) * _pace
 	for i in 2:
@@ -150,6 +279,8 @@ func _move_limbs(greet: float) -> void:
 		if not _hips.is_empty():
 			_hips[i].rotation.x = 0.36 * stride * side * _pace + 0.03 * _pace
 			_knees[i].rotation.x = -0.75 * maxf(cos(_step) * side, 0.0) * _pace - 0.06 * _pace
+			_hips[i].rotation.x += 1.42 * _sitting
+			_knees[i].rotation.x -= 1.36 * _sitting
 		_shoulders[i].rotation = Vector3(-0.32 * stride * side * _pace + sway * side * 0.6, 0, 0)
 		_elbows[i].rotation = Vector3(0.22 * _pace, 0, 0)
 	var pose: String = _look.get("arms", "clasped" if _look.get("woman", false) else "down")
@@ -159,11 +290,45 @@ func _move_limbs(greet: float) -> void:
 		var up := smoothstep(0.0, 0.72, beat) if beat < 0.75 else 1.0 - smoothstep(0.75, 0.88, beat)
 		_shoulders[1].rotation.x = lerpf(0.42, 1.55, up)
 		_elbows[1].rotation.x = lerpf(0.72, 1.45, up)
+	elif _pace < 0.3 and doing != "" and doing != "sit":
+		_gesture()
 	elif pose != "clasped" and greet > 0.0:
 		var free := 0 if pose == "hip" else 1
 		_shoulders[free].rotation.x += 0.45 * greet
 		_elbows[free].rotation.x += 1.75 * greet
 		_elbows[free].rotation.z += (0.25 * sin(_time * 9.0) + 0.1) * greet * (1.0 if free == 0 else -1.0)
+
+
+## The arms, for whatever they are doing where they stand.
+func _gesture() -> void:
+	var swing := sin(_time * 2.6)
+	match doing:
+		"talk":
+			var much := 0.5 + 0.5 * sin(_time * 0.9)
+			_shoulders[1].rotation.x += 0.30 * much
+			_elbows[1].rotation.x += (0.95 + 0.25 * sin(_time * 3.1)) * much
+		"sweep":
+			_shoulders[0].rotation = Vector3(0.50, 0, 0.30 + 0.10 * swing)
+			_elbows[0].rotation.x = 1.0
+			_shoulders[1].rotation = Vector3(0.42 + 0.16 * swing, 0, -0.12)
+			_elbows[1].rotation.x = 0.55
+			_body.rotation.y = 0.12 * swing
+		"hammer":
+			var beat := fmod(_time * 0.75, 1.0)
+			var up := smoothstep(0.0, 0.72, beat) if beat < 0.75 else 1.0 - smoothstep(0.75, 0.88, beat)
+			_shoulders[1].rotation.x = lerpf(0.42, 1.55, up)
+			_elbows[1].rotation.x = lerpf(0.72, 1.45, up)
+		"pump":
+			for i in 2:
+				_shoulders[i].rotation.x = 0.95 + 0.35 * swing
+				_elbows[i].rotation.x = 0.55 - 0.2 * swing
+		"fiddle":
+			var bow := sin(_time * 7.5) * (0.7 + 0.3 * sin(_time * 1.1))
+			_shoulders[0].rotation = Vector3(1.05, 0.25, 0.0)
+			_elbows[0].rotation.x = 0.85
+			_shoulders[1].rotation = Vector3(0.95, 0, 0.42 + 0.10 * bow)
+			_elbows[1].rotation = Vector3(1.05, 0.35 * bow, 0)
+			_head.rotation.z = 0.12
 
 
 ## Sets someone walking from point to point, around and around.

@@ -59,6 +59,16 @@ func _ready() -> void:
 	reset_physics_interpolation()
 
 
+## Somebody else's wagon, without a team and short of a wheel.
+static func stranded(land: Land) -> Node3D:
+	var whole := Wagon.new(land, 0.0)
+	var body := whole._body
+	whole.remove_child(body)
+	whole._wheels[1].free()
+	whole.free()
+	return body
+
+
 ## Hitches the animals you own. Safe to call again whenever that changes.
 func hitch(kind: String, pairs: int) -> void:
 	if kind == animal and pairs == _pairs.size():

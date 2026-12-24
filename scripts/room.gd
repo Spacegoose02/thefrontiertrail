@@ -16,6 +16,8 @@ var node: Node3D
 ## Width and depth of the floor between the walls, and its height.
 var size: Vector2
 var floor_y: float
+## How far from the middle the porch or doorstep ends, and where its steps reach the ground.
+var steps := Vector2.ZERO
 ## The flames and light in the hearth, hidden while the fire is out.
 var fire: Array[Node3D] = []
 

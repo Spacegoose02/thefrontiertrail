@@ -22,7 +22,7 @@ const MONTHS := [
 const SAVED: Array[String] = [
 	"land_seed", "place", "day", "miles", "hours", "river_stage", "money", "plays_woman", "stock",
 	"_opened_food", "_opened_grain", "surname",
-	"heat", "wet", "sticks", "shots", "strikes", "strain",
+	"heat", "wet", "sticks", "shots", "strikes", "strain", "ties",
 ]
 const WOMEN: Array[String] = [
 	"Martha", "Sarah", "Eliza", "Hannah", "Lucy", "Nancy", "Rebecca", "Catherine", "Susan", "Jane",
@@ -77,6 +77,9 @@ var shots := 0
 var strikes := 0
 ## Health the family lost on the way, to cold nights and falls.
 var strain := 0.0
+## Everyone you have come to know, what they told you, the jobs you took on and
+## the promises you made. [Folk], [Errands] and [Wayside] keep it.
+var ties := {}
 
 var goods: Array[Dictionary] = []
 

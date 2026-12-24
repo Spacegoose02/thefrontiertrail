@@ -33,6 +33,8 @@ var _rock_spots: Array[Vector3] = []
 var _trees := {}
 var _rocks := {}
 var _spots: Array[Spot] = []
+## Children who run about, each with the spot for talking to them.
+var _wanderers: Array[Array] = []
 ## Everything drawn again whenever something changes.
 var _changing: Node3D
 var _cabin_up := false
@@ -183,6 +185,7 @@ func refresh() -> void:
 	for spot in _spots:
 		_world.spots.erase(spot)
 	_spots.clear()
+	_wanderers.clear()
 	_draw_trees()
 	_draw_rocks()
 	_draw_cabin()
@@ -957,6 +960,30 @@ func _draw_family() -> void:
 			body.position = room.spot(inside.x, inside.y)
 			body.rotation.y = room.node.rotation.y + PI + 0.5 * (who % 4 - 2)
 		_changing.add_child(body)
+		_offer(body.position, "Talk to %s" % journey.names[who], "talk", who, 1.9)
+		_spots[-1].shy = 0.8
+		if out:
+			_keep_busy(body, _spots[-1], who)
+
+
+## Grown people have work in their hands, and children cannot keep still.
+func _keep_busy(body: People, spot: Spot, who: int) -> void:
+	var years := home.journey.age(who)
+	if years >= 3 and years < 14:
+		var from := body.position
+		var to := from + _along(3.6 if who % 2 == 0 else -3.6) + _away(-1.6)
+		body.stroll(_land, [from, _land.on_ground(to.x, to.z)])
+		_wanderers.append([body, spot])
+	elif who % 3 == 1:
+		body.hold("broom")
+		body.doing = "sweep"
+	elif who % 3 == 2:
+		body.hold("basket")
+
+
+func _process(_delta: float) -> void:
+	for one in _wanderers:
+		one[1].at = one[0].position
 
 
 ## Everyone's clothes and hair, the same each time. Children grow year by year.

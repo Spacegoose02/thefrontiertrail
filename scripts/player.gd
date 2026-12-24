@@ -32,7 +32,10 @@ var riding := false
 var crouching := false
 ## From 0 to 1 while looking down the sights. Steadies everything you do.
 var aiming := 0.0
+## Below 1 while carrying something heavy.
+var laden := 1.0
 
+var _carried: Node3D
 var _running := false
 var _run_latched := false
 var _bob_phase := 0.0
@@ -49,6 +52,18 @@ func spawn(at: Vector3, facing: float) -> void:
 	pitch = 0.0
 	reset_physics_interpolation()
 	_place_camera()
+
+
+## Shows something held in both arms, or nothing. [param pace] is how fast you
+## can walk with it.
+func carry(what: Node3D, pace := 1.0) -> void:
+	if _carried != null:
+		_carried.queue_free()
+	_carried = what
+	laden = pace if what != null else 1.0
+	if what != null:
+		what.position = Vector3(0, -0.40, -0.62)
+		camera.add_child(what)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -89,7 +104,7 @@ func _physics_process(delta: float) -> void:
 	_update_running(stick)
 
 	var target := Vector3(stick.x, 0.0, stick.y).rotated(Vector3.UP, yaw)
-	target *= (CROUCH_SPEED if crouching else (RUN_SPEED if _running else WALK_SPEED)) * lerpf(1.0, 0.5, aiming)
+	target *= (CROUCH_SPEED if crouching else (RUN_SPEED if _running else WALK_SPEED)) * lerpf(1.0, 0.5, aiming) * laden
 	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
 	var flat := Vector3(velocity.x, 0.0, velocity.z).lerp(target, 1.0 - exp(-accel * delta))
 	flat = _stop_at_water(_stop_at_edge(flat))

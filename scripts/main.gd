@@ -46,6 +46,9 @@ var hunt: Hunt
 ## The day you last hunted from camp.
 var _hunted_on := -1
 var _barn_left := 0.0
+var parley: Parley
+## Whoever has come to your gate, while they wait there.
+var _caller: Meeting
 
 @onready var player: Player = $Player
 @onready var hud: Hud = $Hud
@@ -58,6 +61,8 @@ func _ready() -> void:
 	add_child(outdoors)
 	outdoors.collapsed.connect(_on_collapsed)
 	outdoors.struck.connect(_on_struck)
+	parley = Parley.new(screens)
+	parley.wants.connect(use)
 	player.edge_radius = World.WALK_RADIUS
 	player.reached_edge.connect(hud.show_message.bind("The woods are too thick to go on."))
 	player.reached_deep_water.connect(hud.show_message.bind("The river is too deep here."))
@@ -135,7 +140,15 @@ func _build(place_id: String, home: Homestead) -> void:
 	world.name = "World"
 	world.used.connect(use)
 	add_child(world)
-	world.build(Place.named(place_id, journey.land_seed, journey.river_stage), _sites, home)
+	_caller = null
+	var place := Place.named(place_id, journey.land_seed, journey.river_stage)
+	var met := Happenings.on_road(journey) if homestead == null and place_id == journey.place else []
+	var land := Land.new(place)
+	for one: Array in met:
+		world.meetings.append(Vector2(one[1], Meeting.side_at(land, place.has_fence, one[1]) * Meeting.ASIDE))
+	world.build(place, _sites, home)
+	for i in met.size():
+		_place_meeting(met[i][0], world.meetings[i])
 	World.set_season(journey.day, homestead.snow if homestead != null else 0.0)
 	player.riding = false
 	player.land = world.land
@@ -189,6 +202,15 @@ func enter(place_id: String, keep := true) -> void:
 
 	if homestead != null:
 		_come_home()
+	elif place_id in Outdoors.TOWNS:
+		_wagon_spot = Spot.new(wagon.global_position, "See to the wagon", _use_town_wagon, 4.0)
+		_wagon_spot.shy = 1.5
+		world.spots.append(_wagon_spot)
+	parley.journey = journey
+	parley.town = world.scenery.town if world.scenery != null else null
+	if parley.town != null:
+		parley.town.begin(journey, outdoors.now())
+		parley.town.chores.said.connect(hud.show_message)
 	_on_journey_changed()
 	if keep:
 		save()
@@ -209,6 +231,7 @@ func _come_home() -> void:
 func _wake_up() -> void:
 	var place: Homeplace = world.scenery.homeplace
 	place.refresh()
+	_greet_caller()
 	World.set_season(journey.day, homestead.snow)
 	_shown_hour = homestead.hour
 	world.set_time(journey.day, _shown_hour, homestead.weather())
@@ -250,6 +273,9 @@ func _do_at_home(what: String, i: int) -> void:
 			return
 		"bench":
 			_use_bench()
+			return
+		"talk":
+			_talk_to_family(i)
 			return
 		"plant":
 			var ready := homestead.crops_ready()
@@ -316,6 +342,7 @@ func _sleep(month: bool) -> void:
 		homestead.carry_on()
 	else:
 		homestead.sleep()
+	Happenings.choose_caller(journey, homestead)
 	_wake_up()
 	save()
 	var words := "\n\n".join(homestead.news)
@@ -552,6 +579,13 @@ func _process(delta: float) -> void:
 	if hunt != null:
 		hunt.sky = outdoors.sky
 		hud.show_rifle(hunt.rifle.ready_words())
+	if parley.town != null and world.scenery != null and world.scenery.town == parley.town:
+		parley.town.set_hour(outdoors.now(), outdoors.sky)
+	if homestead == null and parley.town != null and (outdoors.hour > 17.4) != (_status_hour > 17.4):
+		_status_hour = outdoors.hour
+		_on_journey_changed()
+	if homestead == null and journey.place == "clifton_forge":
+		_wagon_spot.at = world.land.by_road(wagon.z, 0.0)
 	world.shade(player.global_position, delta)
 	var near := Spot.nearest(world.spots, player.global_position, player.yaw)
 	hud.show_prompt(near.prompt if near != null and not screens.is_open else "")
@@ -570,7 +604,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		outdoors.lay_fire()
 	elif event.is_action_pressed("journal"):
 		get_viewport().set_input_as_handled()
-		screens.journal(journey, world.place.title, _todo(), "" if homestead == null else homestead.stores_text() + "\n\n" + homestead.people_text())
+		screens.journal(journey, world.place.title, "\n".join([_todo()] + Errands.hints(journey)), "" if homestead == null else homestead.stores_text() + "\n\n" + homestead.people_text())
 
 
 func _watch_the_climb() -> void:
@@ -860,6 +894,83 @@ func _go_up() -> void:
 	hud.show_message("Lead the wagon up. Watch your team, and let them rest.", 6.0)
 
 
+func _place_meeting(id: String, where: Vector2) -> Meeting:
+	var meeting := Meeting.new(world, id, where.x, where.y, func(who: Meeting) -> void: _meet(id, _done_meeting.bind(who)))
+	world.add_child(meeting)
+	return meeting
+
+
+## Something that happens to you, and what you do about it. [param then] is
+## called once it is over.
+func _meet(id: String, then: Callable) -> void:
+	var title: String = Happenings.ALL[id]["title"]
+	var choices := []
+	for one: Array in Happenings.choices(journey, id, homestead):
+		choices.append([one[0], func() -> void: _came_of(id, one[1], then)])
+	screens.choose(title, Happenings.words(journey, id), choices)
+	# Nothing is decided by stepping back, unless the days on the road are waiting.
+	if Happenings.ALL[id]["where"] != "leg":
+		screens.on_cancel(screens.close)
+
+
+func _came_of(id: String, does: Callable, then: Callable) -> void:
+	var hours := journey.hours
+	var hour := outdoors.now()
+	var words: String = does.call()
+	if homestead != null:
+		outdoors.work(maxf(homestead.hour - hour, 0.0))
+	elif Happenings.ALL[id]["where"] == "road":
+		outdoors.hour += maxi(journey.hours - hours, 0)
+	if words == "":
+		then.call()
+		return
+	var choices := [["Go on", then]]
+	if Happenings.sells(id):
+		choices.push_front(["See what else there is", _meet.bind(id, then)])
+	screens.choose(Happenings.ALL[id]["title"], words, choices)
+
+
+## They stay where they are, but there is no more to say.
+func _done_meeting(meeting: Meeting) -> void:
+	world.spots.erase(meeting.spot)
+	if meeting == _caller:
+		_caller.queue_free()
+		_caller = null
+		world.scenery.homeplace.refresh()
+		save()
+	screens.close()
+	_on_journey_changed()
+
+
+## Puts this week's caller at the gate, and takes away last week's.
+func _greet_caller() -> void:
+	if _caller != null:
+		world.spots.erase(_caller.spot)
+		_caller.queue_free()
+		_caller = null
+	var who: String = journey.ties.get("caller", "")
+	if who != "":
+		var place: Homeplace = world.scenery.homeplace
+		_caller = _place_meeting(who, Vector2(place.wagon_z() + 7.0, place._side * 2.4))
+
+
+func _talk_to_family(who: int) -> void:
+	var words := Kinfolk.words(journey, homestead, who)
+	var wish := Kinfolk.wish(journey, homestead, who)
+	var choices := []
+	if not wish.is_empty():
+		words += "\n\n" + String(wish["ask"])
+		choices.append([wish["button"], func() -> void:
+			var hour := homestead.hour
+			var came := Kinfolk.grant(journey, homestead, who, wish)
+			outdoors.work(homestead.hour - hour)
+			world.scenery.homeplace.refresh()
+			save()
+			screens.choose(journey.names[who], came, [["Go on", screens.close]])])
+	choices.append(["Get back to work", screens.close])
+	screens.choose(journey.names[who], words, choices)
+
+
 ## Answers the player using something in the world.
 func use(what: String) -> void:
 	match what:
@@ -877,13 +988,13 @@ func use(what: String) -> void:
 				"\"We feed a good many hands and grow nothing. I buy flour and bacon at mountain prices.\"")
 		"roads":
 			_leave_salem()
-		"williamson":
-			screens.choose(Talk.LINES[what][0], Talk.LINES[what][1], [
-				["Ask about land here", func() -> void:
-					var lot := HomeSite.in_clifton_forge()
-					_offer(lot, _settle.bind(lot))],
-				["Goodbye", screens.close],
-			])
+		"lot":
+			var lot := HomeSite.in_clifton_forge()
+			_offer(lot, _settle.bind(lot))
+		"bed":
+			_take_bed()
+		"farmer":
+			parley.farmer()
 		"toll":
 			_choose_crossing()
 		"open_gate":
@@ -896,12 +1007,59 @@ func use(what: String) -> void:
 			if what.contains(":"):
 				var parts := what.split(":")
 				var i := int(parts[1])
-				if parts[0] == "claim":
+				if parts[0] == "talk":
+					parley.open(parts[1])
+				elif parts[0] == "claim":
 					_offer(_sites[i], _settle.bind(_sites[i]))
 				else:
 					_look_over(parts[0], i)
 				return
 			screens.tell(Talk.LINES[what][0], Talk.LINES[what][1])
+
+
+## Your wagon while it stands in a town.
+func _use_town_wagon() -> void:
+	screens.choose("The wagon", "%s\n\nThe wagon holds %d lb, and your team can haul %d lb." % [
+		journey.supplies_text(), journey.load_pounds(), journey.can_haul()
+	], [
+		["Sleep in the wagon until morning", _night_in_town.bind(false)],
+		["Lighten the load", screens.lighten.bind(journey)],
+		["Done", screens.close],
+	])
+
+
+func _take_bed() -> void:
+	if homestead != null:
+		screens.tell("Mrs. Crane", "\"You have a bed of your own to go to.\"")
+		return
+	if Folk.flag(journey, "free_bed"):
+		Folk.set_flag(journey, "free_bed", false)
+	elif journey.money < Parley.BED_PRICE:
+		screens.tell("Mrs. Crane", "\"Then it will have to be your wagon tonight. I would split wood for me, if I were you.\"")
+		return
+	else:
+		journey.pay(Parley.BED_PRICE)
+	_night_in_town(true)
+
+
+## The rest of today goes by, and it is morning. Supper comes with a bed.
+func _night_in_town(bed: bool) -> void:
+	var words := Talk.NIGHTS[journey.day % Talk.NIGHTS.size()] if bed else "You sleep under the canvas, with the town going quiet around you a window at a time."
+	if bed:
+		journey.day += 1
+		journey.hours = 0
+		journey.strain = maxf(journey.strain - COLD_STRAIN, 0.0)
+	else:
+		words += "\n\n" + journey.travel(1, 0)
+	outdoors.hour = 7.6
+	World.set_season(journey.day)
+	world.set_time(journey.day, outdoors.hour, journey.sky(outdoors.hour))
+	if parley.town != null:
+		parley.town.hour = outdoors.hour
+		parley.town.settle()
+	journey.changed.emit()
+	save()
+	screens.choose(journey.date_text(), words, [["Get up", screens.close]])
 
 
 func _leave_salem() -> void:
@@ -913,11 +1071,11 @@ func _leave_salem() -> void:
 		"Two roads out of Salem",
 		"Food for %d days, and %s in hand." % [journey.food_days(), Journey.dollars(journey.money)],
 		[
-			["West on the Great Road, toward the New River", _go_west],
-			["North to Clifton Forge  (%d days)" % NORTH_DAYS, _go.bind(
+			["West on the Great Road, toward the New River", _wave_goodbye.bind(_go_west)],
+			["North to Clifton Forge  (%d days)" % NORTH_DAYS, _wave_goodbye.bind(_go.bind(
 				"clifton_forge", NORTH_DAYS, NORTH_MILES, "North by Fincastle",
 				"The road follows the valley past Fincastle, then goes down the James to where the Jackson River comes in. The hills close in, and you smell charcoal smoke before you see the forge."
-			)],
+			))],
 			["Stay a while longer", screens.close],
 		]
 	)
@@ -944,6 +1102,15 @@ func _leave_forge() -> void:
 	)
 
 
+## Friends come out to see you off, if you have made any, and then the road begins.
+func _wave_goodbye(go_on: Callable) -> void:
+	var words := Folk.send_off(journey)
+	if words == "":
+		go_on.call()
+	else:
+		screens.choose("Leaving Salem", words, [["Wave, and go on", go_on]])
+
+
 func _go_west() -> void:
 	screens.close()
 	enter("great_road")
@@ -953,9 +1120,17 @@ func _go_west() -> void:
 ## Lets days pass on the road, then builds the next place behind the screen.
 func _go(to: String, days: int, distance: int, title: String, words: String, night := "") -> void:
 	var happened := journey.travel(days, distance)
-	enter(to)
 	if night != "":
 		words = night + "\n\n" + words
+	var trouble := Happenings.on_leg(journey)
+	if trouble == "":
+		_arrive(to, title, words, happened)
+	else:
+		_meet(trouble, _arrive.bind(to, title, words, happened))
+
+
+func _arrive(to: String, title: String, words: String, happened: String) -> void:
+	enter(to)
 	screens.choose(title, "%s\n\n%s\n\nIt is %s." % [words, happened, journey.date_text()], [
 		["Go on", func() -> void:
 			screens.close()
@@ -981,11 +1156,11 @@ func _on_journey_changed() -> void:
 		_status_hour = homestead.hour
 		hud.show_status("%s\n%s\n%s\n%s" % [
 			"%s.  %s" % [journey.date_text(), Almanac.WEATHER_WORDS[homestead.weather()]],
-			homestead.light_text(), homestead.stores_text(), homestead.todo()
+			homestead.light_text(), homestead.stores_text(), "\n".join((["Someone is at the gate"] if _caller != null and hunt == null else []) + [homestead.todo()] + Errands.hints(journey))
 		])
 		return
 	hud.show_status("%s\n%s\n%s" % [
-		journey.date_text(), Journey.dollars(journey.money), _todo()
+		journey.date_text(), Journey.dollars(journey.money), "\n".join([_todo()] + Errands.hints(journey))
 	])
 
 
@@ -997,6 +1172,8 @@ func _todo() -> String:
 	if homestead != null:
 		return homestead.todo()
 	match journey.place:
+		"salem", "clifton_forge" when outdoors.hour > 17.4:
+			return "The day is over. Sleep at the tavern or in your wagon" if journey.place == "salem" else "The day is over. Sleep in your wagon"
 		"salem":
 			if journey.team() == "":
 				return "Buy a team at the livery stable"

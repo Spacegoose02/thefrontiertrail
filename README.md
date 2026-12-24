@@ -7,6 +7,13 @@ In Salem you choose who you are, go into the shops to buy a team and supplies, a
 - **West** on the Great Road to the first night's camp, then up Alleghany Mountain, where a tired team can let the wagon roll back, and down to the New River. Pay to use the bridge, ford it, or float the wagon. In the valley beyond, look over three pieces of land and buy one.
 - **North** to Clifton Forge, an ironworks on the Jackson River that pays more for flour and bacon. You can settle there too.
 
+Both towns are full of people with names, and days of their own. They open up shop, walk to dinner, gossip in the street and sit by the tavern fire at night. Talk to them and they remember you.
+
+- **Take on work.** Carry parcels, split logs, pump the blacksmith's bellows, lead home a stray ox, find witch hazel for the doctor, or take a letter to someone who has waited a long time for it.
+- **Make friends.** They greet you by name, pass on news worth having, and come out to see you off.
+- **Stop on the road.** A family with a broken wheel, a peddler, a drover with his cattle all over the road. What you do for some of them comes back to you later.
+- **Stay the night.** Sleep at the tavern or in your wagon.
+
 The weather finds you on either road. At camp you can gather sticks, strike a fire and sleep warm, or take the rifle into the woods for meat.
 
 Then you live on it. Each day at home stands for a week, and each job takes some of the daylight. When you sleep, the week goes by.
@@ -16,6 +23,7 @@ Then you live on it. Each day at home stands for a week, and each job takes some
 - **Build.** Raise a cabin from the foundation to the roof before the cold, then fence the field and put up a barn. Add a second room later, and then a farmhouse.
 - **Farm.** Buy seed at the store, plow, and plant corn, winter wheat, pumpkins and a garden, each in its own season. Fence and hoe them, then bring them in to eat or sell.
 - **Raise a family.** Give everyone the names you like. Have children, make matches and take in a child with nowhere to go, as long as the house has room. Everyone gets older, and more hands make quicker work.
+- **Answer the gate.** Neighbors, travelers and old friends turn up, some to help and some to ask for it. Your own family has things to say too, and now and then a wish.
 - **Mind the weather.** Thunderstorms, heavy rain, snow and blizzards roll in and pass. Rain soaks you, cold wears you down, and a fire or a roof brings you back. Lightning can fell a tree or set the barn alight.
 - **Guard the crops.** Straw from the harvest holds the soil and takes the edge off a frost. A ditch turns floods, a brush windbreak stops the wind, and a scarecrow keeps off the crows.
 - **Make food last.** Fresh meat turns in warm weather, and roots freeze. Smoke or salt the meat, dry pumpkins by the fire, and dig a root cellar.
@@ -76,6 +84,12 @@ The game picks a level the first time it runs. Change it under **Graphics** in t
 | `scripts/place.gd` | The settings for each place |
 | `scripts/salem.gd`, `scripts/clifton_forge.gd`, `scripts/alleghany.gd`, `scripts/new_river.gd`, `scripts/valley.gd` | What stands in each place, made with `scripts/builder.gd` |
 | `scripts/people.gd` | Everyone you meet: faces, clothes and how they move |
+| `scripts/townsfolk.gd` | Who lives in each town: their looks, their day, and what they talk about |
+| `scripts/town.gd`, `scripts/critter.gd` | Moves the people about by the hour, with their talk, the bell, the hens and the dog |
+| `scripts/folk.gd`, `scripts/parley.gd` | What people know and think of you, and the conversations |
+| `scripts/errands.gd`, `scripts/chores.gd` | The jobs you can take on: the rules, and the things to do |
+| `scripts/happenings.gd`, `scripts/meeting.gd` | What happens on the road and who comes to the gate |
+| `scripts/kinfolk.gd` | What your family says and wishes for |
 | `scripts/room.gd` | The insides of the buildings you can enter |
 | `scripts/home_site.gd` | What a piece of land is like |
 | `scripts/homestead.gd` | Every rule of living at home: jobs, crafting, building, crops, winter, health |

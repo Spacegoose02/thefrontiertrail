@@ -36,6 +36,20 @@ Invented: the toll, which is set high enough to make the choice matter, the ford
 
 The faces, the clothes and the insides of the buildings are invented, in a general style of the 1840s. None is copied from a portrait or a surviving room.
 
+## The people you know
+
+Everyone with a name is invented, and so are their jobs, their pay and what they say. What stands behind them:
+
+- **Dinah and Ned.** She is hired to the tavern and he to the ironworks, away from the people who own them. [Hiring out](https://encyclopediavirginia.org/entries/hiring-out-of-the-enslaved/) was common in Virginia. Marriages between enslaved people had [no standing in law](https://en.wikipedia.org/wiki/Slave_marriages_in_the_United_States). Ned saves his overwork pay to buy their freedom. The sums are invented.
+- **Jubal.** He burns charcoal and is free. A Virginia law of 1806 said that anyone freed who stayed more than twelve months could be [seized and sold](https://encyclopediavirginia.org/primary-documents/an-act-to-amend-the-several-laws-concerning-slaves-1806/). Later, people could ask to be allowed to stay.
+- **Enoch Lyle.** The British attack on [Craney Island](https://en.wikipedia.org/wiki/Battle_of_Craney_Island) was turned back on June 22, 1813.
+- **Dr. Pell's witch hazel.** It flowers in [mid to late fall](https://www.fs.usda.gov/wildflowers/plant-of-the-week/hamamelis_virginiana.shtml), and its bark was an old remedy. In life the first week of October is early for it.
+- **The surveyor.** The line from Lynchburg toward Tennessee was [chartered in 1849 and finished in 1856](https://www.virginiaplaces.org/rail/vt.html). Its men with flags at your gate are invented.
+- **The drover.** Cattle and hogs were [walked to market](https://www.ncpedia.org/drovers) through these mountains. This drove, its route and its five weeks are invented.
+- **Peddlers, circuit riders, land swindlers and barn raisings** are here from general knowledge.
+
+Who you meet on the road, who comes to the gate and how often are game rules.
+
 ## Home sites
 
 The valley, the land for sale, its prices and the farmer are invented, and so is the lot at Clifton Forge. The dangers are ones settlers knew: bad water, floods, hunger, cold and bears. How likely each is, and how much food a winter takes, are game rules.

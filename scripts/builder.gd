@@ -26,6 +26,8 @@ var land: Land
 var rooms: Array[Room] = []
 ## Your own land, when it is here.
 var homeplace: Homeplace
+## The people who live here, in the towns.
+var town: Town
 ## The smoke from your own chimney.
 var chimney_smoke: Node3D
 var _solid := StaticBody3D.new()
@@ -115,8 +117,9 @@ func house(z: float, side: float, setback: float, size: Vector2, look: Dictionar
 		shape.size = Vector3(wide + 0.3, tall + 3.0, deep + 0.3)
 		wall(shape, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, tall * 0.5, 0)))
 	else:
-		_way_in(node, wide, deep, look)
+		var steps := _way_in(node, wide, deep, look)
 		var place := Room.new(self, inside, node, Vector2(wide - 0.4, deep - 0.4), FLOOR)
+		place.steps = steps
 		place.furnish(int(look.get("chimneys", 1)) > 0 and inside != "smithy")
 		rooms.append(place)
 	if look.has("sign"):
@@ -319,8 +322,9 @@ func _log_lining(kit: MeshKit, wide: float, deep: float, base: float, look: Dict
 			kit.box(Vector3(0.03, 0.28, deep - 0.4), Vector3(s * (wide * 0.5 - 0.205), y, 0), tone)
 
 
-## Everything you bump into or walk on, and the steps up to the door.
-func _way_in(node: Node3D, wide: float, deep: float, look: Dictionary) -> void:
+## Everything you bump into or walk on, and the steps up to the door. Returns
+## how far out the top and the foot of those steps are.
+func _way_in(node: Node3D, wide: float, deep: float, look: Dictionary) -> Vector2:
 	var door: float = BARN_DOOR.x if look.get("barn", false) else DOOR.x
 	var beside := (wide - door) * 0.5
 	for box: Array in [
@@ -368,6 +372,7 @@ func _way_in(node: Node3D, wide: float, deep: float, look: Dictionary) -> void:
 		# Each step is a little broader than the one above, so that no two sides meet.
 		steps.of(MeshKit.ROCK).box(Vector3(broad + 0.05 * i, 0.8, 0.04 + 0.04 * i + out), Vector3(0, top - 0.4, edge - 0.02 * i + out * 0.5), STONE.lightened(0.04 * i))
 	node.add_child(steps.node())
+	return Vector2(edge, edge + run)
 
 
 func _openings(

@@ -182,6 +182,14 @@ func wound(clean: bool) -> void:
 		bleeding = _luck.randf_range(3.0, 6.0)
 
 
+## Laid on its side at once, for one that somebody else has shot.
+func lie_dead() -> void:
+	mood = Mood.DOWN
+	_body.rotation.z = PI * 0.5
+	_body.position.y = float(KINDS[kind]["thick"]) * 0.8
+	_neck.rotation.x = -0.3
+
+
 func _go_down() -> void:
 	mood = Mood.DOWN
 	var tween := create_tween()

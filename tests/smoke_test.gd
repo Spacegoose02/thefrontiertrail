@@ -1,7 +1,7 @@
 extends Node
 ## Plays the game with a pretend controller and checks that it responds.
 ## Run: godot --headless --path . res://tests/smoke_test.tscn -- towns
-## The last word picks a part: towns, road, home, year or weather. Without one, all run.
+## The last word picks a part: towns, life, road, home, year or weather. Without one, all run.
 
 var _failures := 0
 
@@ -10,6 +10,8 @@ func _ready() -> void:
 	# Never touches a real saved journey.
 	SaveGame.path = "user://smoke_test.save"
 	SaveGame.forget()
+	# Callers and chance meetings are only for the part that is about them.
+	Happenings.quiet = true
 	var main: Node3D = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	var menu: PauseMenu = main.get_node("PauseMenu")
@@ -19,11 +21,21 @@ func _ready() -> void:
 	await _wait(0.5)
 	var parts := OS.get_cmdline_user_args()
 	if parts.is_empty():
-		parts = ["towns", "road", "home", "year", "weather"]
+		parts = ["towns", "life", "road", "home", "year", "weather"]
 	if parts.has("towns"):
 		await _play_salem(main)
+		_check_routes(main)
 		await _visit_clifton_forge(main)
 		_check_journey_rules()
+	if parts.has("life"):
+		await _work_in_salem(main)
+		await _work_in_clifton_forge(main)
+		await _sleep_in_town(main)
+		Happenings.quiet = false
+		await _meet_on_the_road(main)
+		_check_happenings()
+		await _callers_and_family(main)
+		Happenings.quiet = true
 	if parts.has("road"):
 		_outfit(main)
 		await _try_controls(main)
@@ -182,8 +194,9 @@ func _play_salem(main: Node3D) -> void:
 	_check(journey.why_not_leave() != "", "cannot leave without a team")
 
 	await _walk_indoors(main)
-	await _use(main, "Trade at the livery stable")
-	_check(screens.is_open, "X opens the livery")
+	await _talk(main, "tuck")
+	_check(screens.is_open and Folk.has_met(journey, "tuck"), "X talks to Mr. Tuck")
+	await _press(JOY_BUTTON_A)
 	await _press(JOY_BUTTON_A)
 	await _press(JOY_BUTTON_A)
 	_check(journey.count("oxen") == 2 and journey.money == 10000, "A buys oxen")
@@ -197,14 +210,15 @@ func _play_salem(main: Node3D) -> void:
 	await _press(JOY_BUTTON_B)
 	_check(not screens.is_open and not get_tree().paused, "B leaves the shop")
 
-	await _use(main, "Trade at the store")
+	await _talk(main, "harlan")
+	await _press(JOY_BUTTON_A)
 	await _press(JOY_BUTTON_A)
 	await _press(JOY_BUTTON_A)
 	_check(journey.food_pounds() == 200.0, "A buys flour")
 	await _press(JOY_BUTTON_B)
-	for prompt: String in ["See the physician", "Talk to the tavern keeper", "Talk to the county clerk"]:
-		await _use(main, prompt)
-		_check(screens.is_open, prompt)
+	for who in Townsfolk.in_town("salem"):
+		await _talk(main, who)
+		_check(screens.is_open and Folk.has_met(journey, who), "you can talk to %s" % Townsfolk.FOLK[who]["name"])
 		await _press(JOY_BUTTON_B)
 	await _press(JOY_BUTTON_Y)
 	_check(screens.is_open, "Y opens the journal")
@@ -234,6 +248,33 @@ func _walk_indoors(main: Node3D) -> void:
 	Engine.time_scale = 1.0
 
 
+## Nobody's way through the day may lead through a wall or a counter.
+func _check_routes(main: Node3D) -> void:
+	var town: Town = main.world.scenery.town
+	var space: PhysicsDirectSpaceState3D = main.world.get_world_3d().direct_space_state
+	var walls: RID = main.world.scenery._solid.get_rid()
+	var bad: Array[String] = []
+	var tried := {}
+	for who in Townsfolk.in_town(town.id):
+		var stops: Array = []
+		for slot: Array in Townsfolk.FOLK[who]["day"]:
+			stops.append_array(slot[1] + ([slot[1][0]] if slot[1].size() > 1 else []))
+		for i in stops.size() - 1:
+			if stops[i] == stops[i + 1] or tried.has([stops[i], stops[i + 1]]):
+				continue
+			tried[[stops[i], stops[i + 1]]] = true
+			var from: Vector3 = town._stand(stops[i])[0]
+			for point: Array in town.route(stops[i], stops[i + 1]):
+				var to: Vector3 = point[0]
+				for up: float in [0.62, 1.3]:
+					var ray := PhysicsRayQueryParameters3D.create(from + Vector3.UP * up, to + Vector3.UP * up)
+					var hit := space.intersect_ray(ray)
+					if not hit.is_empty() and hit["rid"] == walls:
+						bad.append("%s to %s near %s" % [stops[i], stops[i + 1], hit["position"].snapped(Vector3.ONE * 0.1)])
+				from = to
+	_check(bad.is_empty() and tried.size() > 20, "every way through %s is clear (%d ways) %s" % [town.id, tried.size(), "\n        ".join(bad)])
+
+
 func _visit_clifton_forge(main: Node3D) -> void:
 	var player: Player = main.get_node("Player")
 	var screens: Screens = main.get_node("Screens")
@@ -245,13 +286,18 @@ func _visit_clifton_forge(main: Node3D) -> void:
 	_check(journey.place == "clifton_forge" and journey.day == 4, "the north road reaches Clifton Forge")
 	_check(journey.food_pounds() == 160.0, "four days of food are eaten")
 	await _press(JOY_BUTTON_A)
+	_check_routes(main)
 	await _walk_indoors(main)
-	for prompt: String in ["Talk to the hammerman", "Talk to Mr. Williamson", "Look over the river flat"]:
-		await _use(main, prompt)
-		_check(screens.is_open, prompt)
+	for who in Townsfolk.in_town("clifton_forge"):
+		await _talk(main, who)
+		_check(screens.is_open and Folk.has_met(journey, who), "you can talk to %s" % Townsfolk.FOLK[who]["name"])
 		await _press(JOY_BUTTON_B)
+	await _use(main, "Look over the river flat")
+	_check(screens.is_open, "Look over the river flat")
+	await _press(JOY_BUTTON_B)
 	var money := journey.money
-	await _use(main, "Trade with the ironworks")
+	await _talk(main, "teague")
+	await _press(JOY_BUTTON_A)
 	await _press(JOY_BUTTON_DPAD_LEFT)
 	await _press(JOY_BUTTON_A)
 	await _press(JOY_BUTTON_B)
@@ -478,7 +524,7 @@ func _settle_in_clifton_forge(main: Node3D) -> void:
 	main.enter("clifton_forge")
 	screens.close()
 	await _wait(0.3)
-	await _use(main, "Talk to Mr. Williamson")
+	await _talk(main, "williamson")
 	await _press(JOY_BUTTON_A)
 	await _press(JOY_BUTTON_A)
 	await _wait(0.4)
@@ -1087,6 +1133,303 @@ func _push_until_rolling(main: Node3D) -> void:
 	await _wait(0.1)
 
 
+## Presses the button on the open screen that starts with these words.
+func _pick(main: Node3D, words: String) -> void:
+	for button: Button in main.get_node("Screens").find_children("*", "Button", true, false):
+		if button.text.begins_with(words) and not button.is_queued_for_deletion():
+			button.pressed.emit()
+			await _wait(0.05)
+			return
+	_check(false, "a button for: %s, on: %s" % [words, _reading(main).left(120)])
+
+
+## Everything written on the open screen.
+func _reading(main: Node3D) -> String:
+	var words := ""
+	for label: Label in main.get_node("Screens").find_children("*", "Label", true, false):
+		words += label.text + "\n"
+	return words
+
+
+## Asks someone for work and takes it.
+func _take_job(main: Node3D, who: String, job: String) -> void:
+	await _talk(main, who)
+	await _pick(main, Errands.JOBS[job]["ask"])
+	await _pick(main, Errands.JOBS[job]["yes"])
+	await _pick(main, "Get to it")
+	_check(Errands.is_on(main.journey, job), "took the job: " + job)
+
+
+## Says a job is done, and checks the pay.
+func _report(main: Node3D, who: String, job: String) -> void:
+	var before: int = main.journey.money
+	await _talk(main, who)
+	await _pick(main, "\"It is done.\"")
+	_check(Errands.has_done(main.journey, job) and main.journey.money == before + int(Errands.JOBS[job]["pay"]), "paid for: " + job)
+	main.get_node("Screens").close()
+
+
+func _set_town_hour(main: Node3D, hour: float) -> void:
+	main.outdoors.hour = hour
+	main.world.scenery.town.hour = hour
+	main.world.scenery.town.settle()
+	await _wait(0.1)
+
+
+func _work_in_salem(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	_outfit(main)
+	await _wait(0.3)
+	var journey: Journey = main.journey
+
+	await _take_job(main, "harlan", "parcels")
+	for who: String in ["pell", "poole", "marsh"]:
+		await _talk(main, who)
+		await _pick(main, "Hand over the parcel")
+		screens.close()
+	await _report(main, "harlan", "parcels")
+	_check(Errands.offer(journey, "harlan") == "", "no more parcels until tomorrow")
+
+	await _take_job(main, "crane", "wood")
+	for i in Errands.LOGS * 2:
+		await _use(main, "Swing the axe")
+		await _wait(0.6)
+	_check(Errands.is_ready(journey, "wood"), "five logs are split")
+	await _report(main, "crane", "wood")
+	_check(Folk.flag(journey, "free_bed"), "the bed is free tonight")
+
+	await _take_job(main, "rusk", "bellows")
+	var chores: Chores = main.world.scenery.town.chores
+	await _wait(0.1)
+	player.spawn(chores._bellows.at + Vector3(0, 0.1, 0.5), 0.0)
+	for i in 400:
+		if Errands.is_ready(journey, "bellows"):
+			break
+		if chores._heat < 0.65:
+			chores._pump()
+		await _wait(0.05)
+	await _report(main, "rusk", "bellows")
+
+	await _take_job(main, "pell", "herbs")
+	for i in Errands.BUSHES:
+		await _use(main, "Cut some witch hazel")
+	await _report(main, "pell", "herbs")
+	_check(journey.count("quinine") == 1, "the doctor gives a bottle of quinine")
+
+	await _take_job(main, "tuck", "stray")
+	await _use(main, "Take hold of the rope")
+	_check(Errands.step(journey, "stray") == 1, "the ox follows")
+	Engine.time_scale = 4.0
+	for i in 300:
+		if Errands.is_ready(journey, "stray"):
+			break
+		var ox: Vector3 = chores._ox.position
+		var ahead := ox.move_toward(main.world.land.by_road(-33.0, -7.5), 5.0)
+		player.spawn(main.world.land.on_ground(ahead.x, ahead.z) + Vector3.UP * 0.1, 0.0)
+		await _wait(0.3)
+	Engine.time_scale = 1.0
+	await _report(main, "tuck", "stray")
+
+	await _take_job(main, "marsh", "packet")
+	await _talk(main, "dinah")
+	await _pick(main, "Do you have family here?")
+	screens.close()
+	await _take_job(main, "dinah", "word")
+
+	# The man with the deeds, and the clerk who knows him.
+	journey.money = 5000
+	Folk.hear(journey, "vance:offer")
+	await _talk(main, "vance")
+	await _pick(main, "Buy the forty acres")
+	screens.close()
+	_check(journey.money == 3500 and Folk.flag(journey, "paper"), "the deed costs fifteen dollars")
+	await _talk(main, "marsh")
+	await _pick(main, "Show him the deed")
+	screens.close()
+	await _talk(main, "vance")
+	await _pick(main, "\"The clerk would like")
+	screens.close()
+	_check(journey.money == 5000 and not Folk.flag(journey, "paper"), "and he gives it back")
+
+
+func _work_in_clifton_forge(main: Node3D) -> void:
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	_check(Folk.send_off(journey) != "" and Folk.send_off(journey) == "", "friends see you off, once")
+	main.enter("clifton_forge")
+	await _wait(0.3)
+	await _talk(main, "williamson")
+	await _pick(main, "Give him the packet")
+	screens.close()
+	await _talk(main, "ned")
+	await _pick(main, "Give him the letter")
+	screens.close()
+	_check(journey.count("wheel") > 0 and Errands.is_on(journey, "word_back"), "Ned gives you a wheel and a message")
+	await _take_job(main, "martha_w", "basket")
+	await _talk(main, "smith")
+	await _pick(main, "Give her the basket")
+	screens.close()
+	_check(Errands.has_done(journey, "basket"), "Mrs. Smith takes the basket")
+	await _take_job(main, "teague", "pigs")
+	for i in Errands.PIGS:
+		await _use(main, "Pick up a pig of iron")
+		_check(main.get_node("Player").laden > 0.0, "a bar is heavy")
+		await _use(main, "Set the iron down")
+	await _report(main, "teague", "pigs")
+
+
+## Saved and loaded, then a bed at the tavern and a night in the wagon.
+func _sleep_in_town(main: Node3D) -> void:
+	var screens: Screens = main.get_node("Screens")
+	main.enter("salem")
+	var ties: Dictionary = main.journey.ties.duplicate(true)
+	main.load_from(SaveGame.read())
+	await _wait(0.2)
+	var journey: Journey = main.journey
+	_check(journey.ties == ties and not ties.is_empty(), "what people know of you is saved")
+	await _talk(main, "dinah")
+	await _pick(main, "Tell her")
+	screens.close()
+	_check(Errands.has_done(journey, "word_back"), "Dinah has her message")
+	await _set_town_hour(main, 19.5)
+	var day: int = journey.day
+	var money: int = journey.money
+	await _talk(main, "crane")
+	await _pick(main, "A bed for the night")
+	_check(journey.day == day + 1 and journey.money == money, "the free bed is free")
+	await _pick(main, "Get up")
+	_check(absf(main.outdoors.hour - 7.6) < 0.1, "you wake in the morning")
+	await _use(main, "See to the wagon")
+	await _pick(main, "Sleep in the wagon")
+	await _pick(main, "Get up")
+	_check(journey.day == day + 2, "and you can sleep in the wagon")
+	var old := journey.to_save()
+	old.erase("ties")
+	_check(Journey.from_save(old).ties.is_empty(), "journeys saved before there were people still load")
+
+
+func _meet_on_the_road(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	for place: String in ["great_road", "alleghany"]:
+		_outfit(main)
+		main.enter(place)
+		await _wait(0.3)
+		var met := Happenings.on_road(main.journey)
+		_check(met.size() == 2, "two meetings on " + place)
+		for one: Array in met:
+			var spot: Spot = _reachable(main, Happenings.ALL[one[0]]["prompt"])[0]
+			var z: float = one[1]
+			_check(main.world.land.water_depth(spot.at.x, spot.at.z) <= 0.0 and absf(spot.at.x - main.world.land.road_x(z)) > 4.0, "%s stands beside the road" % one[0])
+			await _use(main, spot.prompt)
+			_check(screens.is_open and _reading(main).contains(Happenings.ALL[one[0]]["title"]), "you can talk to " + one[0])
+			await _press(JOY_BUTTON_B)
+			_check(not screens.is_open and not Happenings.has_happened(main.journey, one[0]), "and step back to think")
+			await _use(main, spot.prompt)
+			await _press(JOY_BUTTON_A)
+			await _pick(main, "Go on" if one[0] != "peddler" else "See what else")
+			screens.close()
+			_check(Happenings.has_happened(main.journey, one[0]), "and it is done")
+	# Every trouble on the long days ends with you arriving.
+	for id: String in Happenings.ALL:
+		if Happenings.ALL[id]["where"] == "leg":
+			var done := [false]
+			main._meet(id, func() -> void: done[0] = true)
+			await _press(JOY_BUTTON_A)
+			if not done[0]:
+				await _pick(main, "Go on")
+			_check(done[0], "the road goes on after: " + id)
+	screens.close()
+	var days: int = main.journey.day
+	main._go("clifton_forge", 4, 50, "North", "Words.")
+	for i in 4:
+		if screens.is_open:
+			await _press(JOY_BUTTON_A)
+	_check(main.world.place.id == "clifton_forge" and main.journey.day >= days + 4, "a journey of days arrives")
+
+
+## Every choice in every happening can be made, and leaves sensible numbers.
+func _check_happenings() -> void:
+	var tried := 0
+	for id: String in Happenings.ALL:
+		for rich: bool in [true, false]:
+			for i in 9:
+				var journey := Journey.new(40 + i)
+				var home: Homestead = null
+				if Happenings.ALL[id]["where"] == "home":
+					journey.place = "valley"
+					home = Homestead.new(journey, HomeSite.in_valley(1849)[1])
+				if rich:
+					journey.buy("oxen", "livery")
+					for what: String in ["flour", "bacon", "coffee", "quinine", "laudanum", "powder", "wheel"]:
+						journey.stock[what] = 3
+				else:
+					journey.money = 0
+				var able := Happenings.choices(journey, id, home)
+				if i >= able.size():
+					break
+				var words: String = able[i][1].call()
+				tried += 1
+				var bad := words.contains("{") or words.contains("%") or Happenings.words(journey, id).contains("{") or journey.money < 0
+				for what: String in journey.stock:
+					bad = bad or journey.count(what) < 0
+				if bad or not Happenings.has_happened(journey, id):
+					_check(false, "%s, choice %d: %s" % [id, i, words])
+	_check(tried > 60, "%d choices tried" % tried)
+
+
+func _callers_and_family(main: Node3D) -> void:
+	var screens: Screens = main.get_node("Screens")
+	_outfit(main)
+	main.enter("valley")
+	screens.close()
+	main._settle(main._sites[1])
+	screens.close()
+	await _wait(0.3)
+	var journey: Journey = main.journey
+	var home: Homestead = main.homestead
+	var came := {}
+	var luck_home := Homestead.new(journey, home.site)
+	Folk.set_flag(journey, "kesslers_helped")
+	for week in 40:
+		luck_home.weeks = week
+		Happenings.choose_caller(journey, luck_home)
+		if journey.ties.has("caller"):
+			came[week] = journey.ties["caller"]
+	_check(came.size() >= 8 and came.size() <= 20 and came.values()[0] == "kesslers_back", "%d callers in 40 weeks, friends first" % came.size())
+	for id: String in ["kesslers_back", "peddler_home", "surveyor"]:
+		journey.ties["caller"] = id
+		main._wake_up()
+		main._on_journey_changed()
+		var logs := home.logs
+		await _use(main, Happenings.ALL[id]["prompt"])
+		_check(screens.is_open, "caller at the gate: " + id)
+		await _press(JOY_BUTTON_A)
+		if screens.is_open:
+			await _pick(main, "Go on")
+		_check(main._caller == null and not screens.is_open and _reachable(main, Happenings.ALL[id]["prompt"]).is_empty(), "and then they go")
+		if id == "kesslers_back":
+			_check(home.logs == logs + 20, "Mr. Kessler leaves twenty logs")
+	for who in range(1, journey.names.size()):
+		main._do_at_home("talk", who)
+		_check(screens.is_open and _reading(main).contains("\""), "%s has something to say" % journey.names[who])
+		screens.close()
+	var wished := false
+	for week in 60:
+		home.weeks = week
+		for who in range(1, journey.names.size()):
+			var wish := Kinfolk.wish(journey, home, who)
+			if not wish.is_empty() and not wished:
+				wished = true
+				_check(Kinfolk.grant(journey, home, who, wish) != "" and Kinfolk.wish(journey, home, who).is_empty(), "a wish can be granted, and is not asked again at once")
+	_check(wished, "now and then someone wishes for something")
+	home.weeks = 1
+	main.save()
+	main.load_from(SaveGame.read())
+	_check(Happenings.has_happened(main.journey, "surveyor"), "who has called is saved")
+
+
 ## The sums behind the screens, without playing them.
 func _check_journey_rules() -> void:
 	var journey := Journey.new(1)
@@ -1102,6 +1445,20 @@ func _check_journey_rules() -> void:
 	_check(journey.travel(1, 1).contains("horses ran short"), "horses need grain")
 	journey.day = 92
 	_check(journey.date_text() == "January 1, 1850", "the year turns (%s)" % journey.date_text())
+
+
+## Stands in front of someone in the town and presses X.
+func _talk(main: Node3D, who: String) -> void:
+	var player: Player = main.get_node("Player")
+	var town: Town = main.world.scenery.town
+	var body := town.person(who)
+	if not body.visible:
+		_check(false, "%s is about" % who)
+		return
+	var ahead := Vector3.FORWARD.rotated(Vector3.UP, body.rotation.y)
+	player.spawn(body.position + ahead * 1.1 + Vector3.UP * 0.1, body.rotation.y + PI)
+	await _wait(0.15)
+	await _press(JOY_BUTTON_X)
 
 
 ## Stands in front of a spot and presses X.

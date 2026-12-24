@@ -26,6 +26,10 @@ var spots: Array[Spot] = []
 ## Whatever was built here, if anything.
 var scenery: Builder
 
+## Places by the road where people will be met: how far along it, and how far
+## to its right. Set before building.
+var meetings: Array[Vector2] = []
+
 ## Circles kept free of trees and rocks: x, z and radius.
 var _clear: Array[Vector3] = []
 var _air: Air
@@ -63,6 +67,8 @@ func build(where: Place, sites: Array[HomeSite] = [], home: Homestead = null) ->
 			scenery = CliftonForge.new(self, home)
 	if scenery != null:
 		add_child(scenery)
+	for one in meetings:
+		keep_clear(land.by_road(one.x, one.y), Meeting.ROOM)
 	_add_woods()
 	_add_rocks()
 	if place.has_fence:

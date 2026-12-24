@@ -125,3 +125,11 @@ season_snow={
 "type": "float",
 "value": 0.0
 }
+season_wet={
+"type": "float",
+"value": 0.0
+}
+season_wind={
+"type": "vec2",
+"value": Vector2(0.9, 0.35)
+}

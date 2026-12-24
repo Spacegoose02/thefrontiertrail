@@ -210,7 +210,7 @@ func _tree(kind: ArrayMesh, i: int) -> Node3D:
 	one.instance_count = 1
 	var size := luck.randf_range(0.72, 0.95)
 	one.set_instance_transform(0, Transform3D(Basis(Vector3.UP, luck.randf() * TAU).scaled(Vector3.ONE * size), Vector3.ZERO))
-	var leaves: Color = World.OAK_LEAVES[luck.randi() % World.OAK_LEAVES.size()]
+	var leaves: Color = Woods.FALL[0][luck.randi() % Woods.FALL[0].size()]
 	leaves.a = luck.randf()
 	one.set_instance_custom_data(0, leaves)
 	var node := MultiMeshInstance3D.new()

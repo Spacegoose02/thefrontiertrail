@@ -124,21 +124,25 @@ func _light(at: Vector3, color: Color, energy: float, reach: float) -> void:
 func _hearth(z := 0.0) -> void:
 	var x := size.x * 0.5
 	var stone := Color(0.42, 0.39, 0.36)
+	_kit.surface = MeshKit.RUBBLE
 	for side: float in [-1.0, 1.0]:
 		_box(Vector3(0.55, 1.35, 0.35), x - 0.27, 0.67, z + side * 0.78, stone.lightened(0.04 * side))
 	_box(Vector3(0.55, 1.4, 1.95), x - 0.27, 2.02, z, stone)
 	_box(Vector3(0.08, 1.35, 1.25), x - 0.05, 0.67, z, Color(0.07, 0.06, 0.05))
+	_kit.of(MeshKit.HEWN)
 	_box(Vector3(0.72, 0.12, 2.15), x - 0.34, 1.42, z, DARK_WOOD)
+	_kit.of(MeshKit.ROCK)
 	_box(Vector3(0.95, 0.05, 1.95), x - 0.47, 0.025, z, stone.darkened(0.2))
+	_kit.of(MeshKit.BARK)
 	_block(Vector3(0.6, 2.7, 1.95), x - 0.28, 1.35, z)
 	for i in 3:
 		_kit.cone(0.06, 0.055, 0.85, 7, Vector3(x - 0.30 + 0.09 * (i - 1), floor_y + 0.12 + 0.10 * (i % 2), z),
 			Color(0.16, 0.11, 0.08), Basis(Vector3.UP, 0.25 * (i - 1)) * Basis(Vector3.RIGHT, PI / 2.0))
-	for i in 5:
-		var tall := 0.15 + 0.08 * (2 - absi(i - 2))
-		_flame(Vector3(x - 0.30, floor_y + 0.14 + tall * 0.7, z - 0.24 + i * 0.12), Vector3(0.05, tall, 0.06),
-			Color(1.0, 0.48, 0.13), 2.4)
-	_light(Vector3(x - 0.85, floor_y + 0.65, z), Color(1.0, 0.55, 0.26), 2.4, 6.5)
+	_kit.of(MeshKit.GUESS)
+	node.add_child(Fire.embers(Vector3(0.25, 0.05, 0.7), Vector3(x - 0.32, floor_y + 0.09, z), _luck))
+	var fire := Fire.new(0.62, 2.4, 6.5).light_from(Vector3(-0.55, 0.55, 0.0))
+	fire.position = Vector3(x - 0.30, floor_y + 0.10, z)
+	node.add_child(fire)
 	# A kettle on a crane.
 	_kit.cone(0.012, 0.012, 0.42, 5, Vector3(x - 0.42, floor_y + 1.12, z), IRON)
 	_kit.ball(Vector3(0.15, 0.13, 0.15), Vector3(x - 0.42, floor_y + 0.84, z), IRON)
@@ -178,17 +182,18 @@ func _chair(x: float, z: float, turn: float) -> void:
 func _barrel(x: float, z: float, big := 1.0) -> void:
 	var at := Vector3(x, floor_y, z)
 	var tone := WOOD.lightened(_luck.randf() * 0.08)
-	_kit.cone(0.24 * big, 0.29 * big, 0.42 * big, 12, at + Vector3.UP * 0.21 * big, tone)
-	_kit.cone(0.29 * big, 0.24 * big, 0.42 * big, 12, at + Vector3.UP * 0.63 * big, tone)
+	_kit.cone(0.24 * big, 0.29 * big, 0.42 * big, 20, at + Vector3.UP * 0.21 * big, tone)
+	_kit.cone(0.29 * big, 0.24 * big, 0.42 * big, 20, at + Vector3.UP * 0.63 * big, tone)
 	for y: float in [0.12, 0.33, 0.51, 0.72]:
 		var out := lerpf(0.294, 0.262, absf(y - 0.42) / 0.3)
-		_kit.cone(out * big, out * big, 0.035, 12, at + Vector3.UP * y * big, IRON.lightened(0.1))
+		_kit.cone(out * big, out * big, 0.035, 20, at + Vector3.UP * y * big, IRON.lightened(0.1))
 	_block(Vector3(0.52, 0.84, 0.52) * big, x, 0.42 * big, z)
 
 
 func _sack(x: float, y: float, z: float, turn := 0.0) -> void:
 	var at := Vector3(x, floor_y + y, z)
-	_kit.ball(Vector3(0.30, 0.15, 0.20), at + Vector3.UP * 0.14, CLOTH.darkened(_luck.randf() * 0.12), Basis(Vector3.UP, turn), 0.012)
+	_kit.of(MeshKit.CLOTH).ball(Vector3(0.30, 0.15, 0.20), at + Vector3.UP * 0.14, CLOTH.darkened(_luck.randf() * 0.12), Basis(Vector3.UP, turn), 0.03)
+	_kit.of(MeshKit.GUESS)
 
 
 ## Shelves against the back wall, filled with small things.
@@ -219,13 +224,17 @@ func _thing(x: float, y: float, z: float, goods: String) -> float:
 	if goods == "bottles" or pick < 0.42:
 		var glass: Array[Color] = [Color("35513b"), Color("5a3a1c"), Color("8a9aa0"), Color("2f4660")]
 		var tone: Color = glass[_luck.randi() % 4]
-		_kit.cone(0.045, 0.045, 0.16, 8, at + Vector3(0.05, 0.08, 0), tone)
-		_kit.cone(0.018, 0.016, 0.07, 6, at + Vector3(0.05, 0.195, 0), tone.lightened(0.1))
+		_kit.of(MeshKit.SMOOTH, 0.9).cone(0.045, 0.045, 0.16, 12, at + Vector3(0.05, 0.08, 0), tone)
+		_kit.cone(0.045, 0.018, 0.03, 12, at + Vector3(0.05, 0.175, 0), tone)
+		_kit.cone(0.018, 0.016, 0.06, 10, at + Vector3(0.05, 0.215, 0), tone.lightened(0.1))
+		_kit.of(MeshKit.GUESS)
 		return 0.10
 	if pick < 0.62:
 		var bolts: Array[Color] = [Color("7a3b34"), Color("40566b"), Color("8a7a48"), Color("5d6b4c"), Color("b9ab8c")]
+		_kit.of(MeshKit.CLOTH)
 		for i in 3:
 			_kit.box(Vector3(0.36, 0.075, 0.24), at + Vector3(0.18, 0.04 + i * 0.08, 0), bolts[_luck.randi() % 5])
+		_kit.of(MeshKit.GUESS)
 		return 0.36
 	if pick < 0.82:
 		_kit.cone(0.085, 0.075, 0.20, 10, at + Vector3(0.09, 0.10, 0), Color("a08a68"))
@@ -244,7 +253,8 @@ func _counter(x: float, z: float, long: float) -> void:
 
 
 func _mug(x: float, y: float, z: float) -> void:
-	_kit.cone(0.045, 0.04, 0.11, 9, Vector3(x, floor_y + y + 0.055, z), TIN)
+	_kit.of(MeshKit.SMOOTH, 0.5).cone(0.045, 0.04, 0.11, 14, Vector3(x, floor_y + y + 0.055, z), TIN)
+	_kit.of(MeshKit.GUESS)
 
 
 func _store() -> void:
@@ -316,11 +326,13 @@ func _office() -> void:
 ## A narrow bed along the left or right wall.
 func _bed(x: float, z: float, quilt := Color("6b4a48")) -> void:
 	_box(Vector3(0.95, 0.10, 1.95), x, 0.36, z, DARK_WOOD)
+	_kit.of(MeshKit.CLOTH)
 	_box(Vector3(0.88, 0.16, 1.85), x, 0.48, z, CLOTH)
 	_box(Vector3(0.93, 0.14, 1.25), x, 0.52, z + 0.28, quilt)
 	for i in 3:
 		_box(Vector3(0.935, 0.145, 0.10), x, 0.521, z - 0.12 + i * 0.4, quilt.lightened(0.25))
-	_kit.ball(Vector3(0.32, 0.09, 0.19), Vector3(x, floor_y + 0.60, z - 0.68), Color("d8d2c0"))
+	_kit.ball(Vector3(0.32, 0.09, 0.19), Vector3(x, floor_y + 0.60, z - 0.68), Color("b8b2a2"))
+	_kit.of(MeshKit.GUESS)
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			_box(Vector3(0.07, 0.95 if sz < 0.0 else 0.7, 0.07), x + sx * 0.46, 0.47 if sz < 0.0 else 0.35, z + sz * 0.97, DARK_WOOD)
@@ -378,7 +390,8 @@ func _stable() -> void:
 		_block(Vector3(0.8, 1.6, 2.4), x, 0.8, back + 1.75)
 	for i in 7:
 		var x := size.x * 0.5 - 0.75 - 0.95 * (i % 2)
-		_kit.box(Vector3(0.9, 0.45, 0.6), Vector3(x, floor_y + 0.23 + 0.46 * (i / 4), size.y * 0.5 - 0.6 - 0.65 * (i / 2 % 2)), Color("b8963f").darkened(0.05 * (i % 3)))
+		_kit.of(MeshKit.STRAW).box(Vector3(0.9, 0.45, 0.6), Vector3(x, floor_y + 0.23 + 0.46 * (i / 4), size.y * 0.5 - 0.6 - 0.65 * (i / 2 % 2)), Color("9a834a").darkened(0.05 * (i % 3)))
+	_kit.of(MeshKit.GUESS)
 	_block(Vector3(1.95, 1.0, 1.4), size.x * 0.5 - 1.2, 0.5, size.y * 0.5 - 0.9)
 	_barrel(-size.x * 0.5 + 0.5, size.y * 0.5 - 0.6)
 	_barrel(-size.x * 0.5 + 1.2, size.y * 0.5 - 0.5, 0.8)
@@ -400,8 +413,9 @@ func _barn() -> void:
 			Color("c9a23f"), Basis(Vector3.RIGHT, PI / 2.0) * Basis(Vector3.BACK, 0.5 * (i % 4)))
 	_box(Vector3(2.3, 0.85, 1.9), right - 1.2, 0.42, back + 1.1, Color("b8923a"), true)
 	for i in 7:
-		_kit.box(Vector3(0.9, 0.45, 0.6), Vector3(-right + 0.7 + 0.95 * (i % 2), floor_y + 0.23 + 0.46 * (i / 4), back + 0.5 + 0.65 * (i / 2 % 2)),
-			Color("b8963f").darkened(0.05 * (i % 3)))
+		_kit.of(MeshKit.STRAW).box(Vector3(0.9, 0.45, 0.6), Vector3(-right + 0.7 + 0.95 * (i % 2), floor_y + 0.23 + 0.46 * (i / 4), back + 0.5 + 0.65 * (i / 2 % 2)),
+			Color("9a834a").darkened(0.05 * (i % 3)))
+	_kit.of(MeshKit.GUESS)
 	_block(Vector3(1.95, 1.0, 1.4), -right + 1.2, 0.5, back + 0.8)
 	_barrel(-right + 0.5, size.y * 0.5 - 0.6)
 	_straw(0.0, 0.0, 1.8)
@@ -409,22 +423,26 @@ func _barn() -> void:
 
 
 func _straw(x: float, z: float, wide: float) -> void:
-	_kit.cone(wide * 0.75, wide * 0.6, 0.05, 9, Vector3(x, floor_y + 0.025, z), Color("a88a42"))
+	_kit.of(MeshKit.STRAW).cone(wide * 0.75, wide * 0.6, 0.05, 18, Vector3(x, floor_y + 0.025, z), Color("8f7844"))
+	_kit.of(MeshKit.GUESS)
 
 
 func _smithy() -> void:
 	var back := -size.y * 0.5
 	var right := size.x * 0.5
 	var stone := Color(0.46, 0.39, 0.33)
+	_kit.surface = MeshKit.RUBBLE
 	_box(Vector3(1.5, 0.85, 1.3), right - 0.75, 0.42, back + 1.2, stone, true)
 	_box(Vector3(0.35, 1.3, 1.3), right - 0.17, 1.4, back + 1.2, stone.darkened(0.25))
 	_box(Vector3(1.5, 0.5, 1.3), right - 0.75, 2.05, back + 1.2, stone.lightened(0.05))
 	_box(Vector3(1.0, 0.5, 0.9), right - 0.5, 2.5, back + 1.2, stone)
+	_kit.surface = MeshKit.GUESS
 	for side: float in [-1.0, 1.0]:
 		_box(Vector3(0.12, 1.0, 0.12), right - 1.4, 1.33, back + 1.2 + side * 0.58, IRON)
-	for i in 7:
-		_flame(Vector3(right - 0.95 + 0.15 * (i % 3), floor_y + 0.88, back + 1.0 + 0.15 * (i / 3)), Vector3(0.10, 0.06, 0.10), Color(1.0, 0.42, 0.10), 2.8)
-	_light(Vector3(right - 1.4, floor_y + 1.25, back + 1.4), Color(1.0, 0.50, 0.22), 3.0, 7.5)
+	node.add_child(Fire.embers(Vector3(0.8, 0.12, 0.7), Vector3(right - 0.8, floor_y + 0.88, back + 1.2), _luck))
+	var fire := Fire.new(0.5, 3.0, 7.5).light_from(Vector3(-0.6, 0.4, 0.2))
+	fire.position = Vector3(right - 0.8, floor_y + 0.88, back + 1.2)
+	node.add_child(fire)
 	# Bellows, anvil and trough.
 	_kit.box(Vector3(0.7, 0.10, 1.0), Vector3(right - 0.7, floor_y + 1.05, back + 2.6), WOOD, Basis(Vector3.RIGHT, 0.12))
 	_kit.box(Vector3(0.62, 0.26, 0.9), Vector3(right - 0.7, floor_y + 0.88, back + 2.6), Color("3a271a"), Basis(Vector3.RIGHT, 0.06))
@@ -460,9 +478,10 @@ func _home() -> void:
 	for i in 4:
 		_kit.cone(0.10, 0.12, 0.025, 11, Vector3(-0.15 + 0.36 * i, floor_y + 0.80, back + 1.02 + 0.25 * (i % 2)), TIN)
 	_shelves(size.x * 0.5 - 1.55, 1.5, "store")
-	_kit.cone(0.95, 0.95, 0.018, 18, Vector3(size.x * 0.5 - 1.9, floor_y + 0.01, 0.25), Color("7a4038"))
-	_kit.cone(0.70, 0.70, 0.022, 18, Vector3(size.x * 0.5 - 1.9, floor_y + 0.013, 0.25), Color("b9a67c"))
-	_kit.cone(0.42, 0.42, 0.026, 18, Vector3(size.x * 0.5 - 1.9, floor_y + 0.016, 0.25), Color("44586a"))
+	_kit.of(MeshKit.CLOTH).cone(0.95, 0.95, 0.018, 28, Vector3(size.x * 0.5 - 1.9, floor_y + 0.01, 0.25), Color("7a4038"))
+	_kit.cone(0.70, 0.70, 0.022, 28, Vector3(size.x * 0.5 - 1.9, floor_y + 0.013, 0.25), Color("b9a67c"))
+	_kit.cone(0.42, 0.42, 0.026, 28, Vector3(size.x * 0.5 - 1.9, floor_y + 0.016, 0.25), Color("44586a"))
+	_kit.of(MeshKit.GUESS)
 	_barrel(left + 1.45, back + 0.4, 0.75)
 	_lamp(0.0, back + 1.5, 2.15, 6.0)
 

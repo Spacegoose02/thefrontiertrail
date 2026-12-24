@@ -3,14 +3,16 @@ extends Node3D
 ## Puts up houses, sheds, fences and signs beside the road. Salem and Clifton
 ## Forge are both made from this.
 
-const BRICK := Color(0.56, 0.29, 0.21)
-const WHITE := Color(0.86, 0.84, 0.78)
+const BRICK := Color(0.44, 0.27, 0.215)
+const WHITE := Color(0.74, 0.72, 0.66)
 const LOG := Color(0.42, 0.33, 0.24)
 const BOARD := Color(0.50, 0.41, 0.31)
 const STONE := Color(0.50, 0.48, 0.44)
 const SHINGLE := Color(0.33, 0.28, 0.24)
 const GLASS := Color(0.17, 0.21, 0.25)
-const GREEN := Color(0.20, 0.29, 0.22)
+const GREEN := Color(0.16, 0.22, 0.17)
+## The clay between the logs of a cabin.
+const CHINK := Color(0.60, 0.55, 0.46)
 const STOREY := 2.9
 ## Height of the floor inside a building, above the ground it stands on.
 const FLOOR := 0.29
@@ -65,12 +67,21 @@ func house(z: float, side: float, setback: float, size: Vector2, look: Dictionar
 	var tall := storeys * STOREY
 	var rise: float = look.get("rise", deep * 0.36)
 	var base := 0.25
-	kit.box(Vector3(wide + 0.25, 2.6, deep + 0.25), Vector3(0, base - 1.3, 0), STONE)
+	var made_of := _walls_of(wall_color, look)
+	if look.get("logs", false):
+		wall_color = CHINK
+	kit.of(MeshKit.RUBBLE).box(Vector3(wide + 0.25, 2.6, deep + 0.25), Vector3(0, base - 1.3, 0), STONE)
+	kit.of(made_of)
 	if inside == "":
 		kit.box(Vector3(wide, tall, deep), Vector3(0, base + tall * 0.5, 0), wall_color)
 	else:
 		_hollow(kit, node, wide, deep, base, storeys, wall_color, look)
-	_gable_roof(kit, Vector3(wide, base + tall, deep), rise, wall_color, look.get("roof", SHINGLE))
+	if look.get("logs", false):
+		wall_color = LOG
+		made_of = MeshKit.BOARDS
+	_gable_roof(kit, Vector3(wide, base + tall, deep), rise, wall_color, look.get("roof", SHINGLE), made_of)
+	if made_of in [MeshKit.SIDING, MeshKit.BRICK] and not look.get("barn", false):
+		_cornice(kit, wide, deep, base + tall, base if made_of == MeshKit.SIDING else INF, look.get("trim", WHITE))
 	if look.get("logs", false):
 		_logs(kit, wide, deep, base, tall, _holes(wide, base, look, true), _holes(wide, base, look, false))
 	if look.get("barn", false):
@@ -81,8 +92,12 @@ func house(z: float, side: float, setback: float, size: Vector2, look: Dictionar
 		var x := (wide * 0.5 + 0.32) * (1.0 if end == 0 else -1.0)
 		var top := tall + rise + 1.0
 		var stack: Color = look.get("stack", BRICK.darkened(0.12))
+		kit.of(MeshKit.RUBBLE if stack == STONE else MeshKit.BRICK)
 		kit.box(Vector3(0.65, top * 0.62, 1.5), Vector3(x, top * 0.31, 0), stack)
 		kit.box(Vector3(0.6, top + base, 0.85), Vector3(x, (top + base) * 0.5, 0), stack)
+		# A wider course and the sooty mouth of the flue on top.
+		kit.box(Vector3(0.72, 0.16, 0.97), Vector3(x, top + base - 0.24, 0), MeshKit.snowy(stack.lightened(0.05)))
+		kit.of(MeshKit.SMOOTH).box(Vector3(0.36, 0.02, 0.6), Vector3(x, top + base + 0.005, 0), Color(0.05, 0.045, 0.04))
 	if look.get("porch", false):
 		_porch(kit, wide, deep, base, storeys)
 	if look.get("columns", false):
@@ -108,17 +123,51 @@ func house(z: float, side: float, setback: float, size: Vector2, look: Dictionar
 	return front
 
 
-func _gable_roof(kit: MeshKit, at: Vector3, rise: float, wall: Color, roof: Color) -> void:
+## What a wall of [param color] is built from.
+static func _walls_of(color: Color, look: Dictionary) -> int:
+	if look.get("logs", false):
+		return MeshKit.PLASTER
+	if color == BRICK:
+		return MeshKit.BRICK
+	if look.get("barn", false):
+		return MeshKit.BOARDS
+	return MeshKit.SIDING
+
+
+## [param made_of] is what fills the gable ends. See [MeshKit].
+func _gable_roof(kit: MeshKit, at: Vector3, rise: float, wall: Color, roof: Color, made_of := MeshKit.BOARDS) -> void:
 	var gable := PrismMesh.new()
 	gable.size = Vector3(at.z, rise, at.x)
-	kit.add(gable, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, at.y + rise * 0.5, 0)), wall)
+	kit.of(made_of).add(gable, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, at.y + rise * 0.5, 0)), wall)
 	var slope := Vector2(at.z * 0.5, rise).length()
 	var tilt := atan2(rise, at.z * 0.5)
 	for side: float in [-1.0, 1.0]:
-		var turned := Basis(Vector3.RIGHT, tilt * side)
+		# Turned around for the back, so that the shingles lie the right way up.
+		var turned := Basis(Vector3.UP, 0.0 if side > 0.0 else PI) * Basis(Vector3.RIGHT, tilt)
 		var middle := Vector3(0, at.y + rise * 0.5, side * at.z * 0.25)
-		middle += turned.y * 0.08 + turned.z * side * 0.18
-		kit.box(Vector3(at.x + 0.7, 0.14, slope + 0.42), middle, MeshKit.snowy(roof), turned)
+		middle += turned.y * 0.08 + turned.z * 0.18
+		kit.of(MeshKit.SHINGLE).box(Vector3(at.x + 0.7, 0.10, slope + 0.42), middle, MeshKit.snowy(roof), turned)
+		# Boards along the edges, and rafter ends under the eaves.
+		kit.of(MeshKit.WOOD)
+		for end: float in [-1.0, 1.0]:
+			kit.box(Vector3(0.05, 0.19, slope + 0.40), middle + turned * Vector3(end * (at.x * 0.5 + 0.33), -0.07, 0), roof.lightened(0.10), turned)
+		for i in int(at.x / 0.75):
+			var x := (i + 0.5) * 0.75 - int(at.x / 0.75) * 0.375
+			kit.box(Vector3(0.09, 0.13, 0.55), middle + turned * Vector3(x, -0.11, slope * 0.5 - 0.09), roof.lightened(0.14), turned)
+	kit.of(MeshKit.WOOD).box(Vector3(at.x + 0.72, 0.07, 0.26), Vector3(0, at.y + rise + 0.17, 0), MeshKit.snowy(roof.lightened(0.04)))
+	kit.of(MeshKit.GUESS)
+
+
+## Painted boards under the eaves, and down the corners unless [param foot] is INF.
+func _cornice(kit: MeshKit, wide: float, deep: float, top: float, foot: float, trim: Color) -> void:
+	kit.of(MeshKit.PAINTED)
+	for z: float in [-1.0, 1.0]:
+		kit.box(Vector3(wide + 0.10, 0.26, 0.12), Vector3(0, top - 0.13, z * (deep * 0.5 + 0.03)), trim)
+		if foot == INF:
+			continue
+		for x: float in [-1.0, 1.0]:
+			kit.box(Vector3(0.17, top - foot, 0.17), Vector3(x * (wide * 0.5 - 0.06), (top + foot) * 0.5, z * (deep * 0.5 - 0.06)), trim)
+	kit.of(MeshKit.GUESS)
 
 
 ## How many bays of doors and windows a wall has.
@@ -177,24 +226,31 @@ static func _pierced(kit: MeshKit, long: float, base: float, z: float, thick: fl
 func _hollow(kit: MeshKit, node: Node3D, wide: float, deep: float, base: float, storeys: int, color: Color, look: Dictionary) -> void:
 	var rough: bool = look.get("logs", false) or look.get("barn", false)
 	var lining := color.darkened(0.12) if rough else Room.PLASTER
+	var outer := kit.surface
+	var inner := outer if look.get("barn", false) else MeshKit.PLASTER
 	for face: float in [1.0, -1.0]:
 		var holes := _holes(wide, base, look, face > 0.0)
-		_pierced(kit, wide, base, face * (deep * 0.5 - 0.06), 0.12, holes, color)
-		_pierced(kit, wide - 0.3, base, face * (deep * 0.5 - 0.16), 0.08, holes, lining)
-		kit.box(Vector3(0.12, STOREY, deep), Vector3(face * (wide * 0.5 - 0.06), base + STOREY * 0.5, 0), color)
-		kit.box(Vector3(0.08, STOREY, deep - 0.3), Vector3(face * (wide * 0.5 - 0.16), base + STOREY * 0.5, 0), lining)
+		_pierced(kit.of(outer), wide, base, face * (deep * 0.5 - 0.06), 0.12, holes, color)
+		_pierced(kit.of(inner), wide - 0.3, base, face * (deep * 0.5 - 0.16), 0.08, holes, lining)
+		kit.of(outer).box(Vector3(0.12, STOREY, deep), Vector3(face * (wide * 0.5 - 0.06), base + STOREY * 0.5, 0), color)
+		kit.of(inner).box(Vector3(0.08, STOREY, deep - 0.3), Vector3(face * (wide * 0.5 - 0.16), base + STOREY * 0.5, 0), lining)
 		if not rough:
-			kit.box(Vector3(0.03, 0.18, deep - 0.4), Vector3(face * (wide * 0.5 - 0.21), FLOOR + 0.09, 0), Room.DARK_WOOD)
+			kit.of(MeshKit.WOOD).box(Vector3(0.03, 0.18, deep - 0.4), Vector3(face * (wide * 0.5 - 0.21), FLOOR + 0.09, 0), Room.DARK_WOOD)
 	if storeys > 1:
 		var above := (storeys - 1) * STOREY
-		kit.box(Vector3(wide, above, deep), Vector3(0, base + STOREY + above * 0.5, 0), color)
+		kit.of(outer).box(Vector3(wide, above, deep), Vector3(0, base + STOREY + above * 0.5, 0), color)
+	if look.get("logs", false):
+		_log_lining(kit, wide, deep, base, look)
+	kit.of(MeshKit.WOOD)
 	var planks := int(wide / 0.34)
 	for i in planks:
 		var x := (i + 0.5) * wide / planks - wide * 0.5
 		kit.box(Vector3(wide / planks - 0.012, 0.04, deep - 0.2), Vector3(x, FLOOR - 0.02, 0), BOARD.darkened(0.06 * (i * 7 % 4)))
-	kit.box(Vector3(wide - 0.2, 0.04, deep - 0.2), Vector3(0, base + STOREY - 0.02, 0), BOARD.darkened(0.1))
+	kit.of(MeshKit.BOARDS).box(Vector3(wide - 0.2, 0.04, deep - 0.2), Vector3(0, base + STOREY - 0.02, 0), BOARD.darkened(0.1))
+	kit.of(MeshKit.HEWN)
 	for i in int(wide / 1.3):
 		kit.box(Vector3(0.14, 0.18, deep - 0.3), Vector3((i + 0.5) * 1.3 - int(wide / 1.3) * 0.65, base + STOREY - 0.13, 0), Room.DARK_WOOD.lightened(0.05))
+	kit.of(MeshKit.GUESS)
 
 	var glass := MeshKit.new()
 	for face: float in [1.0, -1.0]:
@@ -211,6 +267,18 @@ func _hollow(kit: MeshKit, node: Node3D, wide: float, deep: float, base: float, 
 	var panes := glass.node(pane)
 	panes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(panes)
+
+
+## The inner faces of the logs, with the clay showing between them.
+func _log_lining(kit: MeshKit, wide: float, deep: float, base: float, look: Dictionary) -> void:
+	kit.of(MeshKit.HEWN)
+	for i in int(STOREY / 0.36):
+		var y := base + 0.18 + i * 0.36
+		var tone := LOG.lightened(0.05 * (i % 3))
+		for s: float in [-1.0, 1.0]:
+			for part in _solid_parts(wide - 0.4, y, _holes(wide, base, look, s > 0.0)):
+				kit.box(Vector3(part.y - part.x, 0.28, 0.03), Vector3((part.x + part.y) * 0.5, y, s * (deep * 0.5 - 0.205)), tone)
+			kit.box(Vector3(0.03, 0.28, deep - 0.4), Vector3(s * (wide * 0.5 - 0.205), y, 0), tone)
 
 
 ## Everything you bump into or walk on, and the steps up to the door.
@@ -259,7 +327,7 @@ func _way_in(node: Node3D, wide: float, deep: float, look: Dictionary) -> void:
 	for i in count:
 		var top := FLOOR - drop * (i + 1) / (count + 1)
 		var out := run * (i + 1) / (count + 1)
-		steps.box(Vector3(broad, 0.8, 0.02 + out), Vector3(0, top - 0.4, edge + out * 0.5), STONE.lightened(0.04 * i))
+		steps.of(MeshKit.ROCK).box(Vector3(broad, 0.8, 0.02 + out), Vector3(0, top - 0.4, edge + out * 0.5), STONE.lightened(0.04 * i))
 	node.add_child(steps.node())
 
 
@@ -278,18 +346,48 @@ func _openings(
 				if enters and storey == 0:
 					_open_bay(kit, x, base, z, face, i == columns / 2 and face > 0.0, trim, shutters, look)
 					continue
+				kit.of(MeshKit.PAINTED)
 				if storey == 0 and i == columns / 2 and face > 0.0:
 					kit.box(Vector3(1.35, 2.35, 0.08), Vector3(x, base + 1.17, z), trim)
 					kit.box(Vector3(1.05, 2.15, 0.14), Vector3(x, base + 1.07, z), shutters)
+					_panels(kit, Vector3(x, base + 1.07, z + face * 0.075), Vector2(1.05, 2.15), shutters)
 					continue
 				var y := base + storey * STOREY + 1.55
 				kit.box(Vector3(1.05, 1.55, 0.07), Vector3(x, y, z), trim)
-				kit.box(Vector3(0.85, 1.35, 0.12), Vector3(x, y, z), GLASS)
-				kit.box(Vector3(0.05, 1.35, 0.15), Vector3(x, y, z), trim)
-				kit.box(Vector3(0.85, 0.05, 0.15), Vector3(x, y, z), trim)
+				kit.of(MeshKit.SMOOTH, 1.0).box(Vector3(0.85, 1.35, 0.08), Vector3(x, y, z), GLASS)
+				kit.of(MeshKit.PAINTED)
+				_sash(kit, Vector3(x, y, z + face * 0.04), 0.03, trim)
+				kit.box(Vector3(1.16, 0.07, 0.17), Vector3(x, y - 0.80, z), trim)
+				if look.get("wall") == BRICK:
+					kit.of(MeshKit.ROCK).box(Vector3(1.35, 0.20, 0.07), Vector3(x, y + 0.87, z), STONE.lightened(0.15))
+					kit.of(MeshKit.PAINTED)
 				if not look.get("logs", false):
 					for s: float in [-1.0, 1.0]:
-						kit.box(Vector3(0.38, 1.5, 0.08), Vector3(x + s * 0.74, y, z), shutters)
+						_shutter(kit, Vector3(x + s * 0.74, y, z), shutters)
+
+
+## The bars between the panes of a window, six over six.
+func _sash(kit: MeshKit, at: Vector3, thick: float, trim: Color) -> void:
+	kit.box(Vector3(WINDOW.x, 0.05, thick + 0.015), at, trim)
+	for i: float in [-1.0, 1.0]:
+		kit.box(Vector3(0.022, WINDOW.y, thick), at + Vector3(i * WINDOW.x / 6.0, 0, 0), trim)
+		kit.box(Vector3(WINDOW.x, 0.022, thick), at + Vector3(0, i * WINDOW.y * 0.25, 0), trim)
+
+
+func _shutter(kit: MeshKit, at: Vector3, color: Color) -> void:
+	kit.box(Vector3(0.38, 1.5, 0.06), at, color.darkened(0.12))
+	for x: float in [-1.0, 1.0]:
+		kit.box(Vector3(0.06, 1.5, 0.09), at + Vector3(x * 0.16, 0, 0), color)
+	for i in 21:
+		var y := (i - 10) * 0.068
+		kit.box(Vector3(0.27, 0.05, 0.085) if i % 10 else Vector3(0.36, 0.08, 0.09), at + Vector3(0, y, 0), color)
+
+
+## Raised panels on a door, two wide and three tall.
+func _panels(kit: MeshKit, at: Vector3, size: Vector2, color: Color) -> void:
+	for x: float in [-1.0, 1.0]:
+		for part: Vector2 in [Vector2(0.36, 0.14), Vector2(0.09, 0.32), Vector2(-0.27, 0.32)]:
+			kit.box(Vector3(size.x * 0.34, size.y * part.y, 0.03), at + Vector3(x * size.x * 0.22, size.y * part.x, 0), color.lightened(0.05))
 
 
 ## The frame of an open doorway or a window you can see through.
@@ -301,6 +399,7 @@ func _open_bay(
 	var y := base + (size.y * 0.5 if door else 1.55)
 	var deep := 0.30
 	var at := z - face * 0.11
+	kit.of(MeshKit.PAINTED)
 	for s: float in [-1.0, 1.0]:
 		kit.box(Vector3(0.10, size.y + 0.1, deep), Vector3(x + s * (size.x * 0.5 + 0.03), y, at), trim)
 	kit.box(Vector3(size.x + 0.16, 0.10, deep), Vector3(x, y + size.y * 0.5 + 0.03, at), trim)
@@ -311,17 +410,17 @@ func _open_bay(
 		kit.box(Vector3(size.x - 0.06, size.y - 0.06, 0.06), hinge + turned * Vector3(size.x * 0.5, 0, 0), shutters, turned)
 		return
 	kit.box(Vector3(size.x + 0.16, 0.10, deep + 0.08), Vector3(x, y - size.y * 0.5 - 0.03, at), trim)
-	kit.box(Vector3(0.04, size.y, 0.05), Vector3(x, y, z - face * 0.10), trim)
-	kit.box(Vector3(size.x, 0.04, 0.05), Vector3(x, y, z - face * 0.10), trim)
+	_sash(kit, Vector3(x, y, z - face * 0.10), 0.04, trim)
 	if not look.get("logs", false):
 		for s: float in [-1.0, 1.0]:
-			kit.box(Vector3(0.38, 1.5, 0.08), Vector3(x + s * 0.74, y, z), shutters)
+			_shutter(kit, Vector3(x + s * 0.74, y, z), shutters)
 
 
 func _logs(
 	kit: MeshKit, wide: float, deep: float, base: float, tall: float,
 	front: Array[Rect2], back: Array[Rect2]
 ) -> void:
+	kit.of(MeshKit.HEWN)
 	var rows := int(tall / 0.36)
 	for i in rows:
 		var y := base + 0.18 + i * 0.36
@@ -333,53 +432,73 @@ func _logs(
 			kit.box(
 				Vector3(0.12, 0.27, deep + 0.9 - stick * 2.0), Vector3(s * wide * 0.5, y, 0), tone
 			)
+	kit.of(MeshKit.GUESS)
 
 
 func _barn_door(kit: MeshKit, deep: float, base: float, open: bool) -> void:
 	var z := deep * 0.5 + 0.04
 	if not open:
-		kit.box(Vector3(3.4, 2.7, 0.06), Vector3(0, base + 1.3, z), Color(0.10, 0.08, 0.06))
+		kit.of(MeshKit.SMOOTH).box(Vector3(3.4, 2.7, 0.06), Vector3(0, base + 1.3, z), Color(0.10, 0.08, 0.06))
 	for s: float in [-1.0, 1.0]:
 		var at := Vector3(s * 2.55, base + 1.3, z + 0.06)
-		kit.box(Vector3(1.65, 2.6, 0.1), at, BOARD.darkened(0.2))
+		kit.of(MeshKit.BOARDS).box(Vector3(1.65, 2.6, 0.1), at, BOARD.darkened(0.2))
+		kit.of(MeshKit.WOOD)
 		for tilt: float in [0.99, -0.99]:
 			kit.box(Vector3(2.7, 0.14, 0.05), at + Vector3(0, 0, 0.07), BOARD, Basis(Vector3.BACK, tilt))
-	kit.box(Vector3(1.2, 1.1, 0.08), Vector3(0, base + 3.6, z), Color(0.10, 0.08, 0.06))
+	kit.of(MeshKit.SMOOTH).box(Vector3(1.2, 1.1, 0.08), Vector3(0, base + 3.6, z), Color(0.10, 0.08, 0.06))
+	kit.of(MeshKit.GUESS)
 
 
 func _porch(kit: MeshKit, wide: float, deep: float, base: float, storeys: int) -> void:
 	var z := deep * 0.5 + 0.95
-	kit.box(Vector3(wide, 0.5, 1.9), Vector3(0, base - 0.22, z), BOARD)
+	var planks := int(wide / 0.24)
+	kit.of(MeshKit.WOOD)
+	for i in planks:
+		var x := (i + 0.5) * wide / planks - wide * 0.5
+		kit.box(Vector3(wide / planks - 0.012, 0.08, 1.94), Vector3(x, base - 0.01, z), BOARD.darkened(0.05 * (i * 7 % 4)))
+	kit.box(Vector3(wide - 0.05, 0.46, 1.86), Vector3(0, base - 0.27, z), BOARD.darkened(0.25))
+	kit.of(MeshKit.PAINTED)
 	for storey in storeys:
 		var top := base + (storey + 1) * STOREY - 0.15
 		if storey < storeys - 1:
 			kit.box(Vector3(wide, 0.16, 1.9), Vector3(0, top + 0.05, z), WHITE)
-			kit.box(Vector3(wide, 0.08, 0.08), Vector3(0, top + 1.0, z + 0.88), WHITE)
+			kit.box(Vector3(wide, 0.07, 0.09), Vector3(0, top + 1.0, z + 0.86), WHITE)
+			kit.box(Vector3(wide, 0.06, 0.06), Vector3(0, top + 0.24, z + 0.86), WHITE)
+			var rails := int(wide / 0.17)
+			for i in rails:
+				kit.box(Vector3(0.03, 0.74, 0.03), Vector3((i + 0.5) * wide / rails - wide * 0.5, top + 0.62, z + 0.86), WHITE)
 		# An even number, so that none stands in front of the door.
 		var posts := (maxi(3, int(wide / 2.8)) | 1) + 1
 		for i in posts:
 			var x := lerpf(-wide * 0.5 + 0.1, wide * 0.5 - 0.1, float(i) / (posts - 1))
 			kit.box(Vector3(0.16, STOREY, 0.16), Vector3(x, top - STOREY * 0.5, z + 0.85), WHITE)
-	kit.box(
+			kit.box(Vector3(0.24, 0.09, 0.24), Vector3(x, top - 0.10, z + 0.85), WHITE)
+			kit.box(Vector3(0.24, 0.14, 0.24), Vector3(x, top - STOREY + 0.22, z + 0.85), WHITE)
+	kit.box(Vector3(wide + 0.1, 0.20, 0.12), Vector3(0, base + storeys * STOREY - 0.14, z + 0.85), WHITE)
+	kit.of(MeshKit.SHINGLE).box(
 		Vector3(wide + 0.4, 0.12, 2.3), Vector3(0, base + storeys * STOREY + 0.08, z), MeshKit.snowy(SHINGLE),
 		Basis(Vector3.RIGHT, 0.16)
 	)
+	kit.of(MeshKit.GUESS)
 
 
 func _portico(kit: MeshKit, wide: float, deep: float, base: float, tall: float) -> void:
 	var z := deep * 0.5 + 1.5
-	kit.box(Vector3(wide * 0.62, 0.5, 3.0), Vector3(0, base - 0.2, z), STONE)
+	kit.of(MeshKit.ROCK).box(Vector3(wide * 0.62, 0.5, 3.0), Vector3(0, base - 0.2, z), STONE)
+	kit.of(MeshKit.PAINTED)
 	for i in 4:
 		var x := lerpf(-wide * 0.27, wide * 0.27, i / 3.0)
-		kit.cone(0.32, 0.26, tall, 10, Vector3(x, base + tall * 0.5, z + 1.1), WHITE)
+		kit.cone(0.32, 0.26, tall, 20, Vector3(x, base + tall * 0.5, z + 1.1), WHITE)
+		kit.box(Vector3(0.78, 0.16, 0.78), Vector3(x, base + 0.12, z + 1.1), WHITE)
+		kit.box(Vector3(0.70, 0.18, 0.70), Vector3(x, base + tall - 0.12, z + 1.1), WHITE)
 	kit.box(Vector3(wide * 0.64, 0.5, 3.1), Vector3(0, base + tall + 0.2, z), WHITE)
 	var pediment := PrismMesh.new()
 	pediment.size = Vector3(wide * 0.64, 1.5, 3.1)
 	kit.add(pediment, Transform3D(Basis.IDENTITY, Vector3(0, base + tall + 1.2, z)), WHITE)
 	var top := base + tall + deep * 0.36
 	kit.box(Vector3(2.0, 1.8, 2.0), Vector3(0, top + 0.5, 0), WHITE)
-	kit.cone(0.95, 0.9, 1.7, 8, Vector3(0, top + 2.2, 0), WHITE)
-	kit.ball(Vector3(1.05, 0.9, 1.05), Vector3(0, top + 3.0, 0), Color(0.30, 0.34, 0.34))
+	kit.cone(0.95, 0.9, 1.7, 16, Vector3(0, top + 2.2, 0), WHITE)
+	kit.of(MeshKit.GUESS).ball(Vector3(1.05, 0.9, 1.05), Vector3(0, top + 3.0, 0), Color(0.30, 0.34, 0.34))
 	kit.cone(0.05, 0.02, 1.4, 5, Vector3(0, top + 4.4, 0), SHINGLE)
 
 
@@ -387,7 +506,7 @@ func _portico(kit: MeshKit, wide: float, deep: float, base: float, tall: float) 
 func sign_board(holder: Node3D, words: String, at: Vector3) -> void:
 	var wide := words.length() * 0.21 + 0.5
 	var kit := MeshKit.new()
-	kit.box(Vector3(wide, 0.6, 0.07), at, Color(0.17, 0.20, 0.17))
+	kit.of(MeshKit.PAINTED).box(Vector3(wide, 0.6, 0.07), at, Color(0.17, 0.20, 0.17))
 	kit.box(Vector3(wide + 0.1, 0.7, 0.04), at + Vector3(0, 0, -0.02), WHITE)
 	holder.add_child(kit.node())
 	var label := Label3D.new()
@@ -545,40 +664,41 @@ func room(kind: String) -> Room:
 
 
 func _smoke(holder: Node3D, at: Vector3, size: float) -> void:
-	var puff := SphereMesh.new()
-	puff.radius = 0.5
-	puff.height = 1.0
-	puff.radial_segments = 8
-	puff.rings = 4
-	var grey := StandardMaterial3D.new()
-	grey.albedo_color = Color(0.45, 0.43, 0.41, 0.32)
-	grey.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	grey.vertex_color_use_as_albedo = true
-	grey.roughness = 1.0
-	puff.material = grey
-	var smoke := CPUParticles3D.new()
-	smoke.mesh = puff
-	smoke.amount = 26
-	smoke.lifetime = 9.0
-	smoke.preprocess = 9.0
+	var smoke := Fire.smoke(size)
 	smoke.position = at
-	smoke.direction = Vector3(0.25, 1.0, 0.1)
-	smoke.spread = 9.0
-	smoke.gravity = Vector3(0.12, 0.05, 0.04)
-	smoke.initial_velocity_min = 1.0
-	smoke.initial_velocity_max = 1.7
-	smoke.scale_amount_min = size
-	smoke.scale_amount_max = size * 1.8
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.35))
-	grow.add_point(Vector2(1.0, 1.0))
-	smoke.scale_amount_curve = grow
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 1))
-	fade.set_color(1, Color(1, 1, 1, 0))
-	smoke.color_ramp = fade
-	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(smoke)
+
+
+## A fire on the ground in a ring of stones, burning and smoking. Free it to put
+## it out.
+func campfire(at: Vector3) -> Node3D:
+	var node := Node3D.new()
+	node.position = at
+	var luck := RandomNumberGenerator.new()
+	luck.seed = hash(at.snapped(Vector3.ONE * 0.1))
+	var kit := MeshKit.new()
+	kit.surface = MeshKit.ROCK
+	for i in 11:
+		var turn := i * TAU / 11.0 + luck.randf_range(-0.1, 0.1)
+		var size := luck.randf_range(0.10, 0.15)
+		kit.ball(Vector3(size, size * 0.75, size * 0.9), Vector3(cos(turn) * 0.52, 0.05, sin(turn) * 0.52),
+			STONE.darkened(luck.randf_range(0.1, 0.35)), Basis(Vector3.UP, i * 1.7), 0.12)
+	kit.cone(0.50, 0.44, 0.03, 16, Vector3.UP * 0.02, Color(0.09, 0.08, 0.075))
+	kit.surface = MeshKit.BARK
+	for i in 6:
+		# Split sticks that lean together over the coals.
+		var lean := Basis(Vector3.UP, i * TAU / 6.0 + luck.randf_range(-0.2, 0.2)) * Basis(Vector3.RIGHT, 0.95)
+		kit.cone(0.045, 0.035, 0.62, 8, lean * Vector3(0, -0.24, 0) + Vector3.UP * 0.24, Color(0.13, 0.095, 0.075), lean)
+	node.add_child(kit.node())
+	node.add_child(Fire.embers(Vector3(0.5, 0.08, 0.5), Vector3.UP * 0.07, luck))
+	var fire := Fire.new(0.62, 3.2, 11.0)
+	fire.position.y = 0.08
+	node.add_child(fire)
+	var smoke := Fire.smoke(0.45, 18)
+	smoke.position.y = 0.9
+	node.add_child(smoke)
+	add_child(node)
+	return node
 
 
 ## Adds something solid.

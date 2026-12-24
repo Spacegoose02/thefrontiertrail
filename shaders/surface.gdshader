@@ -13,6 +13,7 @@ uniform sampler2DArray details : filter_linear_mipmap_anisotropic, repeat_enable
 const float WOOD = 0.0;
 const float RUBBLE = 5.0;
 const float CLOTH = 9.0;
+const float EARTH = 14.0;
 
 varying float upward;
 
@@ -37,8 +38,9 @@ void fragment() {
 	}
 	float rough = mix(detail.b, 0.06, UV2.y);
 	float wet = season_wet * outside * smoothstep(-0.2, 0.5, upward);
-	color *= 1.0 - 0.45 * wet;
-	rough = mix(rough, 0.28, wet * 0.8);
+	bool earth = layer == EARTH;
+	color *= 1.0 - (earth ? 0.22 : 0.45) * wet;
+	rough = mix(rough, earth ? 0.6 : 0.28, wet * 0.8);
 
 	float settled = outside * smoothstep(0.30, 0.55, upward + (detail.g - 0.5) * 0.4);
 	settled *= smoothstep(0.03, 0.35, season_snow - 0.12 * (1.0 - min(picture.g, 1.0)));

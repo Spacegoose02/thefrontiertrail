@@ -120,8 +120,8 @@ func plant() -> void:
 		var pictured := _group(_picture(key[0]), trees, middle)
 		# The card turns to face you, so it needs room on every side.
 		pictured.custom_aabb = pictured.get_aabb().grow(6.0)
-		if key[1]:
-			pictured.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# When the sun is low their shadows are slow to draw, and too far off to miss.
+		pictured.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if key[1] or Vector2(middle.x, middle.z).length() > World.WALK_RADIUS + REACH[Settings.HIGH] + CELL:
 			continue
 		var near := _group(whole(key[0]), trees, middle)
@@ -143,7 +143,7 @@ func _set_reach(copies: Array) -> void:
 	copies[0].visibility_range_end = full
 	copies[1].visibility_range_begin = full
 	copies[1].visibility_range_end = reach
-	copies[2].visibility_range_end = reach
+	copies[2].visibility_range_end = reach * 1.4
 	copies[3].visibility_range_begin = reach
 
 

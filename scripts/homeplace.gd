@@ -607,7 +607,7 @@ func _draw_field() -> void:
 				var at := _field(i + (ridge + 0.5) / 3.0, (part + 0.5) / 11.0)
 				var next := _field(i + (ridge + 0.5) / 3.0, (part + 1.5) / 11.0)
 				var facing := Basis.looking_at(next - at, Vector3.UP)
-				soil.of(MeshKit.EARTH).ball(Vector3(0.40, 0.24, 0.80), at - Vector3.UP * 0.02, MeshKit.snowy(tone.darkened(0.07 * ((part * 5 + ridge) % 3))), facing, 0.05)
+				soil.of(MeshKit.EARTH).ball(Vector3(0.42, 0.21, 1.15), at - Vector3.UP * 0.01, MeshKit.snowy(tone.darkened(0.07 * ((part * 5 + ridge) % 3))), facing, 0.05)
 				soil.of(MeshKit.GUESS)
 				if stubble:
 					soil.cone(0.025, 0.02, 0.3, 5, at + Vector3.UP * 0.28, Color(0.68, 0.57, 0.34))

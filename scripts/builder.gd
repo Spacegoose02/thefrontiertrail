@@ -38,6 +38,8 @@ func house(z: float, side: float, setback: float, size: Vector2, look: Dictionar
 	node.transform = Transform3D(Basis(Vector3.UP, land.heading(z) - side * PI / 2.0), middle)
 	add_child(node)
 	world.keep_clear(middle, maxf(wide, deep) * 0.5 + 4.5)
+	var apron := 4.4 if look.get("porch", false) else 1.2
+	world.mow(node.transform * Vector3(0, 0, apron * 0.5 - 0.3), Vector2(wide + 1.0, deep + apron), node.rotation.y)
 
 	var kit := MeshKit.new()
 	var wall: Color = look.get("wall", BOARD)

@@ -373,7 +373,7 @@ func _find_home(main: Node3D) -> void:
 		await _use(main, prompt)
 		_check(screens.is_open, prompt)
 		await _press(JOY_BUTTON_B)
-	_check(main._sites[0].known.size() == 6, "looking a site over tells you all about it")
+	_check(main._sites[2].known.size() == 6, "looking a site over tells you all about it")
 	journey.money = 0
 	await _use(main, site.title)
 	_check(screens.is_open, "the site can be chosen")

@@ -111,7 +111,7 @@ func _come_home() -> void:
 			["Start a new journey on new land", _new_land],
 		])
 		screens.on_cancel(screens.close), 9.0))
-	var stand := world.land.by_road(z + 5.0, side * 1.0)
+	var stand := world.land.by_road(z + 6.0, side if i < 0 else Valley.ASIDE[i] - side * 13.0)
 	player.spawn(stand + Vector3.UP * 0.1, atan2(stand.x - door.x, stand.z - door.z))
 
 

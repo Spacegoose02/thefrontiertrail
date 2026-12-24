@@ -7,6 +7,8 @@ uniform sampler2D ground_height : filter_linear, repeat_disable;
 uniform float inner;
 uniform float step_size;
 uniform float tile;
+// White where nothing should grow, such as under a floor.
+uniform sampler2D mown : filter_linear, repeat_disable;
 
 varying vec3 tint;
 
@@ -32,6 +34,7 @@ void vertex() {
 	size *= 1.0 - 0.75 * smoothstep(forest_start - 15.0, forest_start + 20.0, length(root));
 	size *= smoothstep(1.0, 5.0, river_distance(root)) * (1.0 - bareness(root));
 	size *= (1.0 - 0.75 * ridge_woods(root)) * (1.0 - river_path(root));
+	size *= 1.0 - textureLod(mown, (root + inner) / (inner * 2.0), 0.0).r;
 	size *= mix(0.65, 1.3, value_noise(root * 0.11));
 
 	float gust = sin(TIME * 1.3 + root.x * 0.09 + root.y * 0.06) * 0.6

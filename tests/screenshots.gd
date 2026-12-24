@@ -122,7 +122,8 @@ func _valley() -> void:
 	await _shoot("40-valley")
 	var names := ["41-bottom", "42-bench", "43-roadside"]
 	for i in 3:
-		await _from(_main.world.scenery.plots[i] + 14.0, 0.0, -0.8 if i == 0 else 0.9, names[i])
+		var side := signf(Valley.ASIDE[i])
+		await _from(_main.world.scenery.plots[i] + 17.0, Valley.ASIDE[i] - side * 13.0, -side * 0.55, names[i])
 	for i in 3:
 		_main.use("claim:%d" % i)
 	_main.use("signs:1")

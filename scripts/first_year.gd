@@ -105,8 +105,8 @@ func _fall(journey: Journey, site: HomeSite, flooded: bool) -> void:
 	elif soil == 1:
 		line = "The harvest is fair. It will see you through."
 	else:
-		hardship += 1
-		line = "The harvest is thin."
+		hardship += 2
+		line = "The harvest is thin, and it will not last until spring."
 		if journey.team() == "":
 			line += " Without a team, you broke the ground by hand."
 		elif not flooded:

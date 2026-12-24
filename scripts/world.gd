@@ -13,6 +13,8 @@ const GRASS_TILE := 84.0
 const GRASS_COUNT := 42000
 const NEAR_TREES_END := 235.0
 const FAR_TREES_END := 540.0
+## Size in meters of one dot in the map of places without grass.
+const MOWN_DOT := 0.4
 
 const OAK_LEAVES: Array[Color] = [
 	Color("a5532a"), Color("b8742c"), Color("c99a3a"), Color("8c4326"), Color("8f8a3c"),
@@ -29,6 +31,9 @@ var scenery: Builder
 
 ## Circles kept free of trees and rocks: x, z and radius.
 var _clear: Array[Vector3] = []
+var _mown: Image
+var _mown_map: ImageTexture
+var _mown_changed := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -66,6 +71,29 @@ func build(where: Place, sites: Array[HomeSite] = []) -> void:
 ## Keeps trees and rocks out of a circle. Call before the woods are planted.
 func keep_clear(at: Vector3, radius: float) -> void:
 	_clear.append(Vector3(at.x, at.z, radius))
+
+
+## Keeps grass out of a rectangle, turned by [param turn] around the vertical.
+func mow(middle: Vector3, size: Vector2, turn := 0.0) -> void:
+	var reach := size.length() * 0.5
+	var side := _mown.get_width()
+	var from := Vector2i(((Vector2(middle.x, middle.z) + Vector2.ONE * (Land.INNER - reach)) / MOWN_DOT).floor())
+	var dots := int(ceilf(reach * 2.0 / MOWN_DOT)) + 1
+	for row in range(maxi(from.y, 0), mini(from.y + dots, side)):
+		for column in range(maxi(from.x, 0), mini(from.x + dots, side)):
+			var x := (column + 0.5) * MOWN_DOT - Land.INNER - middle.x
+			var z := (row + 0.5) * MOWN_DOT - Land.INNER - middle.z
+			var inside := Vector3(x, 0.0, z).rotated(Vector3.UP, -turn)
+			if absf(inside.x) <= size.x * 0.5 and absf(inside.z) <= size.y * 0.5:
+				_mown.set_pixel(column, row, Color.WHITE)
+	if not _mown_changed:
+		_mown_changed = true
+		_show_mown.call_deferred()
+
+
+func _show_mown() -> void:
+	_mown_changed = false
+	_mown_map.update(_mown)
 
 
 ## True on the wooded slopes of a valley, however near the middle they come.
@@ -227,6 +255,10 @@ func _add_grass() -> void:
 	material.set_shader_parameter("inner", Land.INNER)
 	material.set_shader_parameter("step_size", Land.STEP)
 	material.set_shader_parameter("tile", GRASS_TILE)
+	var dots := int(Land.INNER * 2.0 / MOWN_DOT)
+	_mown = Image.create_empty(dots, dots, false, Image.FORMAT_R8)
+	_mown_map = ImageTexture.create_from_image(_mown)
+	material.set_shader_parameter("mown", _mown_map)
 
 	var patch := MultiMesh.new()
 	patch.transform_format = MultiMesh.TRANSFORM_3D

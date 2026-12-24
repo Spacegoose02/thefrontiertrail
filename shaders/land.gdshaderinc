@@ -1,5 +1,7 @@
 // Shared by the ground and the grass so that both agree on where the road is.
 
+#include "season.gdshaderinc"
+
 uniform vec4 road_waves;
 uniform float road_end;
 uniform float forest_start;
@@ -78,5 +80,8 @@ vec3 meadow_color(vec2 p) {
 	vec3 gold = vec3(0.41, 0.30, 0.095);
 	vec3 green = vec3(0.17, 0.205, 0.055);
 	float patches = value_noise(p * 0.045) * 0.65 + value_noise(p * 0.19) * 0.35;
-	return mix(green, gold, smoothstep(0.25, 0.72, patches));
+	vec3 fall = mix(green, gold, smoothstep(0.25, 0.72, patches));
+	vec3 summer = mix(vec3(0.085, 0.17, 0.035), vec3(0.20, 0.27, 0.06), patches);
+	vec3 winter = mix(vec3(0.24, 0.19, 0.11), vec3(0.35, 0.28, 0.16), patches);
+	return mix(mix(fall, summer, season_green), winter, season_dead);
 }

@@ -42,7 +42,7 @@ var _face: Array[PackedVector3Array] = []
 
 ## Looks: woman, skin, coat, vest, legs, hair, hat, hat_style (felt, top or straw),
 ## beard, apron, shawl, sleeves (rolled up, no coat), arms (down, clasped or hip),
-## tall, works (swings a hammer) and curly (short, tight hair).
+## tall, head (bigger on a child), works (swings a hammer) and curly (short, tight hair).
 static func figure(look: Dictionary) -> People:
 	return People.new(look)
 
@@ -59,6 +59,7 @@ func _init(look: Dictionary) -> void:
 	_arms()
 	_head.position.y = HEAD_AT - 0.10
 	_body.add_child(_head)
+	_head.scale = Vector3.ONE * float(look.get("head", 1.0))
 	var head_kit := MeshKit.new()
 	_make_head(head_kit)
 	var head_mesh := head_kit.node()

@@ -17,14 +17,17 @@ var _hammer := Node3D.new()
 var _time := 0.0
 
 
-func _init(into: World) -> void:
+func _init(into: World, home: Homestead = null) -> void:
 	super(into)
 	name = "CliftonForge"
 	_rainbow_rock()
 	_settlement()
 	_furnace(-8.0, -19.0)
 	_forge(-22.0, 16.5)
-	_people()
+	_people(home == null)
+	if home != null:
+		homeplace = Homeplace.new(self, home, HOME_Z, 1.0, 9.0, 18.0, -18.0)
+		add_child(homeplace)
 	signpost(land.by_road(SIGNPOST_Z, -5.0), 0.4, [
 		["Covington, Ohio River", 1.0], ["Fincastle, Salem", -1.0],
 	])
@@ -62,10 +65,6 @@ func _rainbow_rock() -> void:
 	rock.scale = Vector3(0.9, 0.66, 1.15)
 	add_child(rock)
 	world.keep_clear(at + Vector3(-4, 0, 0), 25.0)
-
-
-func raise_cabin(_which: int) -> void:
-	cabin(HOME_Z, 1.0, 9.0)
 
 
 func place_half() -> float:
@@ -215,7 +214,7 @@ func _glow(holder: Node3D, at: Vector3, size: Vector3, reach: float) -> void:
 	holder.add_child(light)
 
 
-func _people() -> void:
+func _people(for_sale: bool) -> void:
 	var clerk := person(-4.0, -5.2, {"coat": Color("2f3a33"), "hat": Color("2a221c"), "beard": true, "arms": "hip"})
 	world.spots.append(Spot.new(clerk, "Trade with the ironworks", world.used.emit.bind("forge")))
 	var hammerman := person(-15.5, 9.6, {
@@ -235,7 +234,8 @@ func _people() -> void:
 	})
 	var flat := land.by_road(34.0, 12.0)
 	world.keep_clear(flat, 13.0)
-	world.spots.append(Spot.new(flat, "Look over the river flat", world.used.emit.bind("flat"), 6.0))
+	if for_sale:
+		world.spots.append(Spot.new(flat, "Look over the river flat", world.used.emit.bind("flat"), 6.0))
 	# Room for a cabin of your own.
 	world.keep_clear(land.by_road(HOME_Z, 12.0), 8.0)
 	var path := land.by_road(14.0, land.place.river_offset + place_half() + 5.0)

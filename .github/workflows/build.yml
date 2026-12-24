@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [towns, road, home]
+        part: [towns, road, home, year]
     steps:
       - uses: actions/checkout@v4
       - name: Get Godot
@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        place: [salem, clifton_forge, great_road, alleghany, new_river, valley, people, indoors]
+        place: [salem, clifton_forge, great_road, alleghany, new_river, valley, people, indoors, seasons, building, growing]
     steps:
       - uses: actions/checkout@v4
       - name: Get Godot

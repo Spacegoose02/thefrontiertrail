@@ -158,6 +158,18 @@ static func painted() -> StandardMaterial3D:
 	return material
 
 
+## For things outdoors that snow can settle on. Colors with an alpha below 1
+## mark where, and [method snowy] makes one.
+static func weathered() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/weathered.gdshader")
+	return material
+
+
+static func snowy(color: Color) -> Color:
+	return Color(color, 0.5)
+
+
 func build(material: Material) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

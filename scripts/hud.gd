@@ -29,7 +29,14 @@ func _ready() -> void:
 	_style(_status, 22, Control.PRESET_TOP_WIDE, 18.0)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_status.offset_right = -24.0
-	_status.offset_bottom = 120.0
+	_status.offset_bottom = 150.0
+	# Long messages grow upward, clear of the prompt.
+	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_message.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_message.offset_left = 180.0
+	_message.offset_right = -180.0
+	_message.offset_top = -340.0
+	_message.offset_bottom = -215.0
 	_message.modulate.a = 0.0
 	_use_pad(not Input.get_connected_joypads().is_empty())
 

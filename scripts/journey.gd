@@ -18,11 +18,20 @@ const MONTHS := [
 	["March", 31], ["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31],
 	["September", 30],
 ]
+const SAVED: Array[String] = [
+	"land_seed", "place", "day", "miles", "hours", "river_stage", "money", "plays_woman", "stock",
+	"_opened_food", "_opened_grain", "surname",
+]
 const WOMEN: Array[String] = [
 	"Martha", "Sarah", "Eliza", "Hannah", "Lucy", "Nancy", "Rebecca", "Catherine", "Susan", "Jane",
+	"Mary", "Elizabeth", "Margaret", "Ann", "Julia", "Emily", "Harriet", "Amanda",
 ]
 const MEN: Array[String] = [
 	"John", "William", "Samuel", "James", "Henry", "Thomas", "Jacob", "Andrew", "George", "David",
+	"Joseph", "Robert", "Charles", "Daniel", "Isaac", "Peter", "Benjamin", "Lewis",
+]
+const SURNAMES: Array[String] = [
+	"Walker", "Harris", "Moore", "Cooper", "Turner", "Bell", "Price", "Miller", "Shaw", "Reed",
 ]
 
 var land_seed := 1849
@@ -36,6 +45,14 @@ var river_stage := 0
 var money := START_MONEY
 ## Your name, your spouse, a daughter and a son.
 var names: Array[String] = ["Martha", "John", "Lucy", "Samuel"]
+## The family name everyone shares.
+var surname := "Walker"
+## More about each person, in the same order as [member names]: woman, the day
+## they were born, whom they are married to, and a number their looks come from.
+var kin: Array[Dictionary] = [
+	{"woman": true, "born": -34 * 365, "with": 1, "looks": 0}, {"woman": false, "born": -36 * 365, "with": 0, "looks": 0},
+	{"woman": true, "born": -15 * 365, "with": -1, "looks": 0}, {"woman": false, "born": -13 * 365, "with": -1, "looks": 0},
+]
 var plays_woman := true
 ## Members of the party who have died, as places in [member names].
 var lost: Array[int] = []
@@ -76,24 +93,69 @@ func choose_traveler(woman: bool) -> void:
 	changed.emit()
 
 
-## Steps person [param who] to the next name that nobody else in the party has.
-func next_name(who: int) -> void:
-	var list := WOMEN if is_woman(who) else MEN
-	var at := list.find(names[who])
+## A name from the time that nobody else in the party has, after [param now] in the list.
+func another_name(who: int, now: String) -> String:
+	return spare_name(is_woman(who), now)
+
+
+func spare_name(woman: bool, after := "") -> String:
+	var list := WOMEN if woman else MEN
+	var at := list.find(after)
 	for i in list.size():
 		at = (at + 1) % list.size()
 		if not names.has(list[at]):
-			names[who] = list[at]
-			break
-	changed.emit()
+			return list[at]
+	return list[at]
+
+
+## Gives someone any name you like. An empty one changes nothing.
+func rename(who: int, to: String) -> void:
+	if to.strip_edges() != "":
+		names[who] = to.strip_edges()
+		changed.emit()
+
+
+func rename_family(to: String) -> void:
+	if to.strip_edges() != "":
+		surname = to.strip_edges()
+		changed.emit()
 
 
 func is_woman(who: int) -> bool:
 	match who:
 		0: return plays_woman
 		1: return not plays_woman
-		2: return true
-	return false
+	return kin[who]["woman"]
+
+
+func age(who: int) -> int:
+	return floori((day - int(kin[who]["born"])) / 365.0)
+
+
+## Whom someone is married to, or -1.
+func married_to(who: int) -> int:
+	return int(kin[who]["with"])
+
+
+func marry(one: int, other: int) -> void:
+	kin[one]["with"] = other
+	kin[other]["with"] = one
+
+
+## Adds someone to the family and returns their place in [member names].
+func join(called: String, woman: bool, years: int, looks: int) -> int:
+	names.append(called)
+	kin.append({"woman": woman, "born": day - years * 365, "with": -1, "looks": looks})
+	return names.size() - 1
+
+
+## Takes someone who has died out of the party.
+func lose(who: int) -> void:
+	lost.append(who)
+	var other := married_to(who)
+	if other >= 0:
+		kin[other]["with"] = -1
+		kin[other]["widowed"] = day
 
 
 func item(id: String) -> Dictionary:
@@ -130,7 +192,7 @@ func why_not_buy(id: String, shop: String) -> String:
 		var other := "horses" if id == "oxen" else "oxen"
 		if count(other) > 0:
 			return "Oxen and horses will not pull together. Sell the others back first."
-	elif load_pounds() + int(entry["pounds"]) > WAGON_LIMIT:
+	elif home == null and load_pounds() + int(entry["pounds"]) > WAGON_LIMIT:
 		return "The wagon is full."
 	return ""
 
@@ -215,6 +277,16 @@ func living() -> int:
 	return names.size() - lost.size()
 
 
+## How many full portions of food the family eats. Small children eat less.
+func mouths() -> float:
+	var total := 0.0
+	for who in names.size():
+		if not lost.has(who):
+			var years := age(who)
+			total += 0.0 if years < 1 else (0.5 if years < 6 else (0.75 if years < 11 else 1.0))
+	return maxf(total, 1.0)
+
+
 func party_text() -> String:
 	var here: Array[String] = []
 	for who in names.size():
@@ -231,26 +303,6 @@ func trade_team() -> void:
 		changed.emit()
 
 
-## Everything that living on a site can change, so that you can go back and choose again.
-func remember() -> Dictionary:
-	return {
-		"money": money, "stock": stock.duplicate(), "day": day, "lost": lost.duplicate(),
-		"food": _opened_food, "grain": _opened_grain, "hours": hours,
-	}
-
-
-func go_back_to(then: Dictionary) -> void:
-	money = then["money"]
-	stock = then["stock"].duplicate()
-	day = then["day"]
-	lost.assign(then["lost"])
-	_opened_food = then["food"]
-	_opened_grain = then["grain"]
-	hours = then["hours"]
-	home = null
-	changed.emit()
-
-
 func food_pounds() -> float:
 	var total := -_opened_food
 	for entry in goods:
@@ -260,7 +312,7 @@ func food_pounds() -> float:
 
 
 func food_days() -> int:
-	return int(food_pounds() / (FOOD_PER_PERSON * living()))
+	return int(food_pounds() / (FOOD_PER_PERSON * mouths()))
 
 
 ## What stops you leaving town, if anything.
@@ -281,7 +333,7 @@ func travel(days: int, distance: int) -> String:
 	day += days
 	hours = 0
 	miles += distance
-	var need := FOOD_PER_PERSON * living() * days
+	var need := FOOD_PER_PERSON * mouths() * days
 	var had := food_pounds()
 	_eat(need)
 	var words := "Your party ate %d lb of food." % int(minf(need, had))
@@ -295,21 +347,32 @@ func travel(days: int, distance: int) -> String:
 	return words
 
 
+func eat(pounds: float) -> void:
+	_eat(pounds)
+	changed.emit()
+
+
 func _eat(pounds: float) -> void:
 	_opened_food += pounds
-	# Bacon and flour go down together, whichever there is more of first.
+	# It all goes down together, whichever there is most of first.
 	while _opened_food > 0.0:
-		var flour := count("flour") * 100
-		var bacon := count("bacon") * 25
-		if flour + bacon == 0:
+		var most := {}
+		for entry in goods:
+			if entry["kind"] != "food" or count(entry["id"]) == 0:
+				continue
+			if most.is_empty() or _pounds_of(entry) > _pounds_of(most):
+				most = entry
+		if most.is_empty():
 			_opened_food = 0.0
 			return
-		var id := "flour" if flour >= bacon else "bacon"
-		var size := float(item(id)["pounds"])
-		if _opened_food < size:
+		if _opened_food < float(most["pounds"]):
 			return
-		_opened_food -= size
-		stock[id] = count(id) - 1
+		_opened_food -= float(most["pounds"])
+		stock[most["id"]] = count(most["id"]) - 1
+
+
+func _pounds_of(entry: Dictionary) -> float:
+	return float(entry["pounds"]) * count(entry["id"])
 
 
 func _feed_horses(pounds: float) -> String:
@@ -341,9 +404,32 @@ static func dollars(cents: int) -> String:
 	return "$%d.%02d" % [cents / 100, cents % 100]
 
 
+func to_save() -> Dictionary:
+	var kept := {"names": names.duplicate(), "lost": lost.duplicate(), "kin": kin.duplicate(true)}
+	for key in SAVED:
+		kept[key] = get(key)
+	return kept.duplicate(true)
+
+
+static func from_save(kept: Dictionary) -> Journey:
+	kept = kept.duplicate(true)
+	var journey := Journey.new(kept["land_seed"])
+	var empty := journey.stock
+	for key in SAVED:
+		if kept.has(key):
+			journey.set(key, kept[key])
+	# Goods added to the game since this was saved.
+	journey.stock.merge(empty)
+	journey.names.assign(kept["names"])
+	journey.lost.assign(kept["lost"])
+	if kept.has("kin"):
+		journey.kin.assign(kept["kin"])
+	return journey
+
+
 func supplies_text() -> String:
 	var lines: Array[String] = []
 	for entry in goods:
 		if count(entry["id"]) > 0:
 			lines.append("%d  ×  %s" % [count(entry["id"]), entry["name"]])
-	return "\n".join(lines) if not lines.is_empty() else "The wagon is empty."
+	return "\n".join(lines) if not lines.is_empty() else "You have no supplies."

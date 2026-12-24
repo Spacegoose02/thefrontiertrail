@@ -48,6 +48,8 @@ func furnish(hearth: bool) -> void:
 			_court()
 		"stable":
 			_stable()
+		"barn":
+			_barn()
 		"smithy":
 			_smithy()
 		_:
@@ -387,6 +389,25 @@ func _stable() -> void:
 	_lamp(3.0, back + 4.6, 2.2, 9.0)
 
 
+## Your own barn: hay, a corn crib and room for the team.
+func _barn() -> void:
+	var back := -size.y * 0.5
+	var right := size.x * 0.5
+	for y: float in [0.35, 0.8, 1.25]:
+		_box(Vector3(2.4, 0.3, 0.06), right - 1.2, y, back + 2.2, WOOD)
+	for i in 12:
+		_kit.cone(0.045, 0.012, 0.24, 6, Vector3(right - 2.1 + 0.17 * i, floor_y + 0.9 + 0.05 * (i % 3), back + 1.5),
+			Color("c9a23f"), Basis(Vector3.RIGHT, PI / 2.0) * Basis(Vector3.BACK, 0.5 * (i % 4)))
+	_box(Vector3(2.3, 0.85, 1.9), right - 1.2, 0.42, back + 1.1, Color("b8923a"), true)
+	for i in 7:
+		_kit.box(Vector3(0.9, 0.45, 0.6), Vector3(-right + 0.7 + 0.95 * (i % 2), floor_y + 0.23 + 0.46 * (i / 4), back + 0.5 + 0.65 * (i / 2 % 2)),
+			Color("b8963f").darkened(0.05 * (i % 3)))
+	_block(Vector3(1.95, 1.0, 1.4), -right + 1.2, 0.5, back + 0.8)
+	_barrel(-right + 0.5, size.y * 0.5 - 0.6)
+	_straw(0.0, 0.0, 1.8)
+	_lamp(0.0, 0.4, 2.2, 8.0)
+
+
 func _straw(x: float, z: float, wide: float) -> void:
 	_kit.cone(wide * 0.75, wide * 0.6, 0.05, 9, Vector3(x, floor_y + 0.025, z), Color("a88a42"))
 
@@ -430,6 +451,9 @@ func _home() -> void:
 	_bed(left + 0.55, back + 1.05)
 	if size.x > 8.0:
 		_bed(left + 0.55, size.y * 0.5 - 1.15, Color("40566b"))
+	if size.y > 6.0:
+		_bed(left + 0.55, 0.0, Color("5b6b48"))
+		_stairs(1.5, size.y * 0.5 - 0.5)
 	_table(0.4, back + 1.15, 1.6, 0.8)
 	_bench(0.4, back + 1.85, 1.4)
 	_chair(-0.75, back + 1.0, -1.4)
@@ -441,3 +465,13 @@ func _home() -> void:
 	_kit.cone(0.42, 0.42, 0.026, 18, Vector3(size.x * 0.5 - 1.9, floor_y + 0.016, 0.25), Color("44586a"))
 	_barrel(left + 1.45, back + 0.4, 0.75)
 	_lamp(0.0, back + 1.5, 2.15, 6.0)
+
+
+## Stairs along the front wall, climbing to the right.
+func _stairs(x: float, z: float) -> void:
+	for i in 9:
+		var tall := (i + 1) * 0.29
+		_box(Vector3(0.27, 0.05, 0.85), x + i * 0.25, tall, z, WOOD)
+		_box(Vector3(0.04, 0.27, 0.85), x - 0.12 + i * 0.25, tall - 0.15, z, WOOD.darkened(0.2))
+	_kit.box(Vector3(3.45, 0.22, 0.05), Vector3(x + 1.0, floor_y + 1.4, z - 0.44), DARK_WOOD, Basis(Vector3.BACK, 0.86))
+	_block(Vector3(2.4, 2.4, 0.9), x + 1.0, 1.2, z)

@@ -109,3 +109,13 @@ func notes() -> String:
 	if known.size() < QUALITIES.size():
 		lines.append("•  There is more to look at here.")
 	return "\n".join(lines)
+
+
+func to_save() -> Dictionary:
+	return {"title": title, "price": price, "quality": quality.duplicate(), "known": known.duplicate()}
+
+
+static func from_save(kept: Dictionary) -> HomeSite:
+	var site := _make(kept["title"], kept["price"], kept["quality"])
+	site.known.assign(kept["known"])
+	return site

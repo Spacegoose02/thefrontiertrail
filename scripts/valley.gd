@@ -12,7 +12,7 @@ var sites: Array[HomeSite] = []
 var plots := PLOTS.duplicate()
 
 
-func _init(into: World, found: Array[HomeSite]) -> void:
+func _init(into: World, found: Array[HomeSite], home: Homestead = null) -> void:
 	super(into)
 	name = "Valley"
 	sites = found
@@ -24,11 +24,19 @@ func _init(into: World, found: Array[HomeSite]) -> void:
 		plots[i] = plots[j]
 		plots[j] = kept
 	for i in sites.size():
-		_site(i)
+		if home == null:
+			_site(i)
 	var near: float = plots[2]
 	house(near - 24.0, -1.0, 9.0, Vector2(8.0, 6.0), {"wall": LOG, "logs": true, "stack": STONE, "porch": true})
 	var farmer := person(near - 21.0, -6.0, {"coat": Color("5d4b38"), "hat": Color("c2a668"), "hat_style": "straw", "sleeves": true, "arms": "hip"})
 	world.spots.append(Spot.new(farmer, "Talk to the farmer", world.used.emit.bind("farmer")))
+	if home != null:
+		var i := 0
+		while i < sites.size() - 1 and sites[i].title != home.site.title:
+			i += 1
+		var side := signf(ASIDE[i])
+		homeplace = Homeplace.new(self, home, plots[i], side, absf(ASIDE[i]) - 2.5, 11.0, 29.5)
+		add_child(homeplace)
 
 
 func middle(i: int) -> Vector3:
@@ -85,8 +93,3 @@ func _for_sale(i: int) -> void:
 	post.add_child(kit.node())
 	sign_board(post, "LAND FOR SALE", Vector3(0, 1.85, 0))
 	world.mow(post.position, Vector2(3.0, 2.0))
-
-
-func raise_cabin(i: int) -> void:
-	var side := signf(ASIDE[i])
-	cabin(plots[i], side, absf(ASIDE[i]) - 2.5)

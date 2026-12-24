@@ -1,13 +1,22 @@
 # The Frontier Trail
 
-A first-person frontier game set in 1849. Travel the country looking for somewhere safe to call home.
+A first-person frontier game set in 1849. Travel the country looking for somewhere safe to call home, then live there through the seasons.
 
-This version starts the first playable trip. In Salem you choose who you are, go into the shops to buy a team and supplies, and pick a road:
+In Salem you choose who you are, go into the shops to buy a team and supplies, and pick a road:
 
-- **West** on the Great Road to the first night's camp, then up Alleghany Mountain, where a tired team can let the wagon roll back, and down to the New River. Pay to use the bridge, ford it, or float the wagon. In the valley beyond, look over three pieces of land, buy one, and see how your first year goes.
+- **West** on the Great Road to the first night's camp, then up Alleghany Mountain, where a tired team can let the wagon roll back, and down to the New River. Pay to use the bridge, ford it, or float the wagon. In the valley beyond, look over three pieces of land and buy one.
 - **North** to Clifton Forge, an ironworks on the Jackson River that pays more for flour and bacon. You can settle there too.
 
-That completes the first playable trip. Every new journey has different land, and different land for sale.
+Then you live on it. Each day at home stands for a week, and each job takes some of the daylight. When you sleep, the week goes by.
+
+- **Gather.** Fell trees for logs, pick up rocks and split firewood.
+- **Craft.** Make better tools at the workbench: a maul, a sledge, a hoe, snares, a drying rack and beds.
+- **Build.** Raise a cabin from the foundation to the roof before the cold, then fence the field and put up a barn. Add a second room later, and then a farmhouse.
+- **Farm.** Buy seed at the store, plow, and plant corn, winter wheat, pumpkins and a garden, each in its own season. Fence and hoe them, then bring them in to eat or sell.
+- **Raise a family.** Give everyone the names you like. Have children, make matches and take in a child with nowhere to go, as long as the house has room. Everyone gets older, and more hands make quicker work.
+- **Get through winter.** Keep the fire fed, hunt, and nurse whoever falls sick.
+
+The game saves when you arrive somewhere, after each job and each night, and when you choose **Save and quit**. There is one saved journey, and starting a new one replaces it. Every new journey has different land, and different land for sale.
 
 ## Try it on Windows
 
@@ -44,7 +53,11 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | `scripts/salem.gd`, `scripts/clifton_forge.gd`, `scripts/alleghany.gd`, `scripts/new_river.gd`, `scripts/valley.gd` | What stands in each place, made with `scripts/builder.gd` |
 | `scripts/people.gd` | Everyone you meet: faces, clothes and how they move |
 | `scripts/room.gd` | The insides of the buildings you can enter |
-| `scripts/home_site.gd`, `scripts/first_year.gd` | What land is like, and how a year on it goes |
+| `scripts/home_site.gd` | What a piece of land is like |
+| `scripts/homestead.gd` | Every rule of living at home: jobs, crafting, building, crops, winter, health |
+| `scripts/homeplace.gd` | Draws the homestead and offers the jobs on it |
+| `scripts/almanac.gd` | The seasons: daylight, warmth, weather and how the land looks |
+| `scripts/save_game.gd` | Saves and loads the journey |
 | `scripts/main.gd` | Runs the journey and answers what the player does |
 | `scripts/journey.gd` | Money, supplies, party and date |
 | `scripts/wagon.gd` | The wagon and its team |
@@ -54,7 +67,7 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | `scripts/player.gd` | Walking and looking |
 | `scripts/settings.gd`, `scripts/pause_menu.gd`, `scripts/hud.gd` | Settings, menu and on-screen text |
 | `shaders/` | Ground, grass, tree and sky looks |
-| `tests/` | An automatic play test with a pretend controller, and a screenshot tool |
+| `tests/` | An automatic play test with a pretend controller, a screenshot tool, and `balance.gd`, which lives a year on 100 pieces of land to check the odds |
 
 To see different land, reach the first camp and choose **Start a new journey on new land**.
 

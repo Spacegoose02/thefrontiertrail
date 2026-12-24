@@ -221,7 +221,8 @@ func _mill() -> void:
 	if not land.place.river_crosses:
 		return
 	# It stands wherever the creek is, not where the luck put it.
-	_z = land.place.river_at * _way + land.place.river_width * 0.5 + 9.0
+	_z = land.place.river_at * _way
+	_z = land.river_z(_at(0.0, 21.0).x) * _way + land.place.river_width * 0.5 + 6.2
 	_house(0.0, 17.0, Vector2(11.0, 8.0), {"wall": BOARD.darkened(0.08), "storeys": 2, "stack": STONE, "sign": "MILL"})
 	var wheel := MeshKit.new()
 	var wet := Color(0.27, 0.22, 0.17)
@@ -338,7 +339,7 @@ func _outcrop() -> void:
 		var at := _at(_luck.randf_range(-11.0, 11.0), _luck.randf_range(12.0, 24.0))
 		var size := _luck.randf_range(1.0, 3.1)
 		var turned := Basis(Vector3.UP, _luck.randf() * TAU) * Basis(Vector3.RIGHT, _luck.randf_range(-0.3, 0.3))
-		kit.of(MeshKit.ROCK).ball(Vector3(size, size * 0.72, size * 0.8), at, MeshKit.snowy(Color(0.47, 0.46, 0.43).darkened(_luck.randf() * 0.12)), turned, 0.09)
+		kit.of(MeshKit.ROCK).ball(Vector3(size, size * 0.72, size * 0.8), at, MeshKit.snowy(Color(0.40, 0.385, 0.35).darkened(_luck.randf() * 0.2)), turned, 0.24)
 		wall(shape, Transform3D(turned.scaled(Vector3.ONE * size * 0.8), at))
 	add_child(kit.node())
 	world.keep_clear(_at(0.0, 18.0), 11.0)

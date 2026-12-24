@@ -2,6 +2,7 @@ extends Node3D
 ## Runs one journey: puts the player in each place and answers what they do there.
 
 const CAMP_Z := -150.0
+const SUMMIT_Z := -128.0
 const NORTH_DAYS := 4
 const NORTH_MILES := 50
 
@@ -10,6 +11,9 @@ var world: World
 var wagon: Wagon
 
 var _camped := false
+var _watered := false
+var _wagon_spot: Spot
+var _team_words := ""
 
 @onready var player: Player = $Player
 @onready var hud: Hud = $Hud
@@ -42,6 +46,8 @@ func enter(place_id: String) -> void:
 		world.queue_free()
 	journey.place = place_id
 	_camped = false
+	_watered = false
+	_wagon_spot = null
 	world = World.new()
 	world.name = "World"
 	world.used.connect(use)
@@ -55,6 +61,12 @@ func enter(place_id: String) -> void:
 	wagon = Wagon.new(world.land, wagon_z)
 	wagon.hitch(journey.team(), journey.team_pairs())
 	world.add_child(wagon)
+	if place_id == "alleghany":
+		wagon.can_tire = true
+		wagon.rolled_back.connect(_on_rolled_back)
+		wagon.crashed.connect(_on_crashed)
+		_wagon_spot = Spot.new(Vector3.ZERO, "", _use_wagon, 4.4)
+		world.spots.append(_wagon_spot)
 
 	player.land = world.land
 	player.spawn(world.spawn_point(), world.spawn_yaw())
@@ -64,7 +76,10 @@ func enter(place_id: String) -> void:
 func _physics_process(delta: float) -> void:
 	if journey.place == "salem":
 		return
+	wagon.burden = float(journey.load_pounds()) / maxf(journey.can_haul(), 1.0)
 	wagon.follow(player.global_position, delta)
+	if journey.place == "alleghany":
+		_watch_the_climb()
 	if journey.place == "great_road" and not _camped and wagon.nose_z() < CAMP_Z + 12.0:
 		_camped = true
 		_make_camp()
@@ -88,6 +103,102 @@ func _unhandled_input(event: InputEvent) -> void:
 		screens.journal(journey, world.place.title, _todo())
 
 
+func _watch_the_climb() -> void:
+	_wagon_spot.at = world.land.by_road(wagon.z, 0.0)
+	_wagon_spot.prompt = "Chock the wheels!" if wagon.rolling else "See to the wagon"
+	var words := _breath_words()
+	if words != _team_words:
+		_team_words = words
+		_on_journey_changed()
+	if not _camped and wagon.nose_z() < SUMMIT_Z:
+		_camped = true
+		_reach_summit()
+
+
+func _breath_words() -> String:
+	if wagon.rolling:
+		return "The wagon is rolling back!"
+	if wagon.breath > 0.7:
+		return "Your team is fresh"
+	if wagon.breath > 0.35:
+		return "Your team is breathing hard"
+	return "Your team is nearly spent. Stop and let them stand"
+
+
+func _use_wagon() -> void:
+	if wagon.rolling:
+		wagon.chock()
+		hud.show_message("You jam a rock behind the wheel, and it holds.", 4.0)
+		return
+	screens.choose("The wagon", "%s. The wagon holds %d lb, and they can haul %d lb.\n\nStanding still rests them too, if you would rather wait." % [
+		_breath_words(), journey.load_pounds(), journey.can_haul()
+	], [
+		["Rest the team for an hour", _rest_team],
+		["Lighten the load", screens.lighten.bind(journey)],
+		["Go on", screens.close],
+	])
+
+
+func _rest_team() -> void:
+	wagon.breath = 1.0
+	screens.close()
+	if journey.pass_hour():
+		_night_on_the_mountain("The light goes while the team is resting, so you block the wheels and sleep on the slope.")
+	else:
+		hud.show_message("An hour goes by. The team is fresh again.", 4.0)
+
+
+func _night_on_the_mountain(words: String) -> void:
+	wagon.breath = 1.0
+	screens.tell("A night on the mountain", "%s\n\n%s\n\nIt is %s." % [
+		words, journey.travel(1, 0), journey.date_text()
+	])
+
+
+func _water_team() -> void:
+	if _watered:
+		hud.show_message("They have drunk all they want.")
+	elif absf(wagon.nose_z() - Alleghany.SPRING_Z) > 14.0:
+		hud.show_message("Cold, clean water. Bring the team up to it.", 4.0)
+	else:
+		_watered = true
+		wagon.breath = 1.0
+		hud.show_message("The team drinks, and lifts its heads again.", 4.0)
+
+
+func _on_rolled_back() -> void:
+	hud.show_message("The team is spent! Run to the wagon and chock a wheel!", 6.0)
+
+
+func _on_crashed() -> void:
+	var mended := journey.mend_wheel()
+	wagon.breath = 1.0
+	screens.tell("A broken wheel", "The wagon runs back into the bank and a wheel goes to pieces. Your team was spent, and you did not reach it in time.\n\n%s" % mended)
+	if mended.contains("spare wheel") and journey.pass_hour():
+		_night_on_the_mountain("You fit the spare wheel, and by then the light has gone.")
+
+
+func _reach_summit() -> void:
+	var happened := journey.travel(1, 10)
+	screens.choose(
+		"The top of Alleghany Mountain",
+		"The road levels, and the team stands and blows. Behind you is the valley you came from. Ahead the land rolls away west toward Christiansburg.\n\nYou camp where you are. %s\n\nIt is %s. This is as far as the road goes in this version. The New River comes next." % [
+			happened, journey.date_text()
+		],
+		[
+			["Look around", screens.close],
+			["Start a new journey on new land", func() -> void: start_over(randi_range(1850, 999999))],
+		]
+	)
+	screens.on_cancel(screens.close)
+
+
+func _go_up() -> void:
+	screens.close()
+	enter("alleghany")
+	hud.show_message("Lead the wagon up. Watch your team, and let them rest.", 6.0)
+
+
 ## Answers the player using something in the world.
 func use(what: String) -> void:
 	match what:
@@ -105,6 +216,8 @@ func use(what: String) -> void:
 				"\"We feed a good many hands and grow nothing. I buy flour and bacon at mountain prices.\"")
 		"roads":
 			_leave_salem()
+		"spring":
+			_water_team()
 		"forge_roads":
 			_leave_forge()
 		_:
@@ -172,15 +285,17 @@ func _make_camp() -> void:
 	var happened := journey.travel(1, 12)
 	screens.choose(
 		"First camp",
-		"The light is going, so you pull off the road and unhitch. Twelve miles today. Alleghany Mountain is a dark line ahead.\n\n%s\n\nIt is %s. This is as far as the road goes in this version. The mountain comes next." % [
+		"The light is going, so you pull off the road and unhitch. Twelve miles today. Alleghany Mountain is a dark line ahead.\n\n%s\n\nIt is %s." % [
 			happened, journey.date_text()
 		],
 		[
-			["Walk around camp", screens.close],
-			["Start a new journey on new land", func() -> void: start_over(randi_range(1850, 999999))],
+			["Go on to Alleghany Mountain", _go_up],
+			["Walk around camp first", screens.close],
 		]
 	)
-	screens.on_cancel(screens.close)
+	world.spots.append(Spot.new(
+		world.land.by_road(wagon.z, 0.0), "Break camp and go on", _go_up, 4.4
+	))
 
 
 func _on_journey_changed() -> void:
@@ -200,6 +315,8 @@ func _todo() -> String:
 			if journey.load_pounds() > journey.can_haul():
 				return "The load is too heavy for your team"
 			return "Choose a road at the signpost, past the livery"
+		"alleghany":
+			return "Go and look around" if _camped else _breath_words()
 		"clifton_forge":
 			return "Look around the ironworks, then find the signpost"
-	return "Camp for the night" if _camped else "Lead the wagon west"
+	return "Go to the wagon to break camp" if _camped else "Lead the wagon west"

@@ -44,6 +44,8 @@ func build(where: Place) -> void:
 	match place.id:
 		"salem":
 			add_child(Salem.new(self))
+		"alleghany":
+			add_child(Alleghany.new(self))
 		"clifton_forge":
 			add_child(CliftonForge.new(self))
 	_add_woods()

@@ -35,6 +35,12 @@ func height(x: float, z: float) -> float:
 	var ground := _hills.get_noise_2d(x, z) * 6.5 * place.hills
 	var smoothness := smoothstep(2.0, 9.0, absf(x - road_x(z)))
 	ground += _bumps.get_noise_2d(x, z) * 0.55 * smoothness * minf(place.hills * 2.0, 1.0)
+	if place.climb != 0.0:
+		# It levels off at the top.
+		ground -= place.climb * clampf(z, -122.0, INNER)
+		# The road is a shelf cut into the hillside.
+		var beside := x - road_x(z)
+		ground += place.side_slope * signf(beside) * clampf(absf(beside) - 4.0, 0.0, 75.0)
 	var away := sqrt(x * x + z * z)
 	var rise := 0.0
 	if away > 130.0:

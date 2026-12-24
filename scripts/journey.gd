@@ -10,6 +10,8 @@ const GOODS_PATH := "res://data/goods.json"
 const START_MONEY := 20000
 const WAGON_LIMIT := 2400
 const FOOD_PER_PERSON := 2.5
+## Daylight you can lose on the mountain before you must stop for the night.
+const HOURS_TO_SPARE := 5
 const GRAIN_PER_PAIR := 25.0
 const MONTHS := [
 	["October", 31], ["November", 30], ["December", 31], ["January", 31], ["February", 28],
@@ -27,6 +29,8 @@ var land_seed := 1849
 var place := "salem"
 var day := 0
 var miles := 0
+## Hours lost today to resting and repairs.
+var hours := 0
 var money := START_MONEY
 ## Your name, your spouse, a daughter and a son.
 var names: Array[String] = ["Martha", "John", "Lucy", "Samuel"]
@@ -139,6 +143,28 @@ func sell(id: String, shop: String) -> String:
 	return ""
 
 
+## Leaves one of something beside the road, for nothing.
+func leave_behind(id: String) -> void:
+	if count(id) > 0:
+		stock[id] = count(id) - 1
+		changed.emit()
+
+
+## Lets an hour go by. Returns true when that used up the daylight.
+func pass_hour() -> bool:
+	hours += 1
+	changed.emit()
+	return hours >= HOURS_TO_SPARE
+
+
+## Mends a broken wheel. Returns what it cost, in plain words.
+func mend_wheel() -> String:
+	if count("wheel") > 0:
+		leave_behind("wheel")
+		return "You fit the spare wheel and lose an hour."
+	return "You have no spare. It takes two days to cut and fit new spokes.\n\n" + travel(2, 0)
+
+
 func team() -> String:
 	if count("oxen") > 0:
 		return "oxen"
@@ -190,6 +216,7 @@ func why_not_leave() -> String:
 ## Lets days pass on the road. Returns what happened, in plain words.
 func travel(days: int, distance: int) -> String:
 	day += days
+	hours = 0
 	miles += distance
 	var need := FOOD_PER_PERSON * names.size() * days
 	var had := food_pounds()

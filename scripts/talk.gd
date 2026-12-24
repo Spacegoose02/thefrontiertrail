@@ -20,6 +20,10 @@ const LINES := {
 		"Mr. Williamson",
 		"\"There is no town to speak of. There is my family, a few houses, the turnpike and the river. The forge people named their works Clifton.\n\nFollow the turnpike west and you come to Covington, then over the mountains to the Ohio. It is a quiet place, and I have thought so for some years. But a road and a river and iron, all in one valley? Something will come of that.\"",
 	],
+	"teamster": [
+		"A teamster",
+		"\"First time up Alleghany? Then hear me. Watch your team, not the view. When they blow hard, stop, and let them stand till they are fresh.\n\nPush a spent team and the wagon will take them back down with it. If that happens, run for a wheel and get a rock behind it.\n\nThere is a spring half way up. A light wagon hardly needs it. A heavy one needs everything.\"",
+	],
 	"flat": [
 		"The river flat",
 		"Good level ground between the hill and the Jackson River, with room for a great deal more than corn.\n\nIt is quiet now. You can hear the forge hammer down the valley, and nothing else.",

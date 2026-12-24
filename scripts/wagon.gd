@@ -2,6 +2,11 @@ class_name Wagon
 extends Node3D
 ## The family wagon and its team. On the road it follows you, keeping to the ruts.
 
+## The team is spent and the wagon has started to roll back down.
+signal rolled_back
+## Nobody stopped it, and it has hit something.
+signal crashed
+
 const OX_SPEED := 2.2
 const HORSE_SPEED := 3.1
 const FRONT_TO_TEAM := 3.9
@@ -9,11 +14,21 @@ const PAIR_LENGTH := 2.9
 ## How close the lead animals come before they wait for you.
 const GAP := 2.6
 const CALL_DISTANCE := 45.0
+const ROLL_SPEED := 3.2
+const ROLL_LIMIT := 32.0
+## How much breath the team gets back in each second of standing.
+const RECOVERY := 0.04
 
 ## Where the wagon is along the road. It moves toward negative z.
 var z := 0.0
 var speed := 0.0
 var animal := ""
+## The team's breath, from 1 when fresh to 0 when spent. Only used on a mountain.
+var breath := 1.0
+var can_tire := false
+## What the wagon weighs compared with what the team can haul.
+var burden := 0.0
+var rolling := false
 
 var _land: Land
 var _body := AnimatableBody3D.new()
@@ -21,6 +36,7 @@ var _wheels: Array[Node3D] = []
 var _pairs: Array[Node3D] = []
 var _legs: Array[Node3D] = []
 var _stride := 0.0
+var _rolled := 0.0
 
 
 func _init(land: Land, at_z: float) -> void:
@@ -74,17 +90,52 @@ func nose_z() -> float:
 
 ## Follows someone walking ahead along the road.
 func follow(leader: Vector3, delta: float) -> void:
+	if rolling:
+		_roll_back(delta)
+		return
 	var gap := nose_z() - leader.z
 	var beside := absf(leader.x - _land.road_x(leader.z)) < 25.0
 	var top := HORSE_SPEED if animal == "horses" else OX_SPEED
 	var target := 0.0
 	if not _pairs.is_empty() and beside and gap > GAP and gap < CALL_DISTANCE:
 		target = top * clampf((gap - GAP) / 1.5, 0.25, 1.0)
+	if can_tire:
+		target *= 1.0 - 0.4 * minf(burden, 1.0)
 	speed = move_toward(speed, target, delta * 1.6)
 	if speed < 0.01:
+		breath = minf(breath + RECOVERY * delta, 1.0)
 		return
-	z -= speed * delta
-	_stride += speed * delta
+	if can_tire:
+		breath -= speed * delta * (0.002 + 0.016 * pow(burden, 1.5))
+		if breath <= 0.0:
+			breath = 0.0
+			speed = 0.0
+			rolling = true
+			_rolled = 0.0
+			rolled_back.emit()
+			return
+	_advance(speed * delta)
+
+
+## Stops a wagon that is rolling back.
+func chock() -> void:
+	rolling = false
+	speed = 0.0
+	breath = maxf(breath, 0.2)
+
+
+func _roll_back(delta: float) -> void:
+	speed = move_toward(speed, -ROLL_SPEED, delta * 0.9)
+	_rolled -= speed * delta
+	_advance(speed * delta)
+	if _rolled > ROLL_LIMIT or z > World.WALK_RADIUS - 6.0:
+		chock()
+		crashed.emit()
+
+
+func _advance(distance: float) -> void:
+	z -= distance
+	_stride += distance
 	_place_on_road()
 	for wheel in _wheels:
 		wheel.rotation.x = -_stride / float(wheel.get_meta("radius"))

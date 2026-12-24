@@ -137,6 +137,29 @@ func trade(journey: Journey, shop: String, title: String, words: String) -> void
 		rows[0]["more"].grab_focus()
 
 
+## Throwing things out to lighten the wagon.
+func lighten(journey: Journey) -> void:
+	_start("Lighten the load", 820.0)
+	_text("Whatever you leave here stays here. The next family up the road will thank you.")
+	var weight := _text("", Look.GOLD)
+	var buttons := {}
+	for entry in journey.goods:
+		if int(entry["pounds"]) > 0 and journey.count(entry["id"]) > 0:
+			buttons[entry["id"]] = _button(_list, "", journey.leave_behind.bind(entry["id"]))
+	var done := _button(_list, "Done", close)
+	_cancel = close
+	_refresh = func() -> void:
+		weight.text = "Load %d lb. Your team can haul %d lb." % [
+			journey.load_pounds(), journey.can_haul()
+		]
+		for id: String in buttons:
+			buttons[id].text = "Leave one:  %s  (you have %d)" % [
+				journey.item(id)["name"], journey.count(id)
+			]
+	_watch(journey)
+	done.grab_focus()
+
+
 func journal(journey: Journey, where: String, todo: String) -> void:
 	_start("Journal", 820.0)
 	_text("%s\n%s" % [journey.date_text(), where], Look.GOLD)

@@ -92,6 +92,7 @@ func _ready() -> void:
 		_check(away < World.WALK_RADIUS + 0.5 and above > -0.3, "edge %d holds (%.1f m)" % [direction, away])
 
 	await _lead_to_camp(main)
+	await _climb_mountain(main)
 
 	var same := Land.new(Place.named("great_road", 1849))
 	var other := Land.new(Place.named("great_road", 1850))
@@ -204,8 +205,83 @@ func _lead_to_camp(main: Node3D) -> void:
 	Engine.time_scale = 1.0
 	_check(start - wagon.z > 150.0, "the wagon follows you (%.0f m)" % (start - wagon.z))
 	_check(screens.is_open and main.journey.miles == 112, "the day ends at camp")
-	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_B)
 	_check(not screens.is_open, "you can walk around camp")
+	await _use(main, "Break camp and go on")
+	_check(main.journey.place == "alleghany", "breaking camp goes on to the mountain")
+
+
+## Climbs once with care, then again without any, to see both ends of it.
+func _climb_mountain(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	var land: Land = main.world.land
+	var wagon: Wagon = main.wagon
+	_check(land.height(land.road_x(-120.0), -120.0) > land.height(land.road_x(120.0), 120.0) + 20.0, "the road climbs")
+	await _use(main, "Talk to the teamster")
+	_check(screens.is_open, "the teamster gives advice")
+	await _press(JOY_BUTTON_B)
+
+	while journey.load_pounds() < journey.can_haul() * 0.5:
+		journey.stock["flour"] += 1
+	var stops := 0
+	Engine.time_scale = 4.0
+	var resting := false
+	for i in 500:
+		if screens.is_open or wagon.rolling:
+			break
+		if not resting and wagon.breath < 0.3:
+			resting = true
+			stops += 1
+		elif wagon.breath > 0.95:
+			resting = false
+		var z := maxf(wagon.nose_z() - (1.0 if resting else 6.0), -160.0)
+		player.spawn(land.by_road(z, 0.0) + Vector3.UP * 0.1, 0.0)
+		await _wait(0.5)
+	Engine.time_scale = 1.0
+	_check(screens.is_open and stops >= 1 and stops <= 4, "resting gets you to the top (%d stops)" % stops)
+	await _press(JOY_BUTTON_A)
+
+	journey.stock["wheel"] = 1
+	while journey.load_pounds() < journey.can_haul():
+		journey.stock["flour"] += 1
+	main.enter("alleghany")
+	await _wait(0.3)
+	await _push_until_rolling(main)
+	_check(main.wagon.rolling, "a heavy wagon rolls back if you never rest")
+	await _press(JOY_BUTTON_X)
+	_check(not main.wagon.rolling, "X chocks the wheels")
+	await _press(JOY_BUTTON_X)
+	_check(screens.is_open, "X at the wagon offers a rest")
+	await _press(JOY_BUTTON_A)
+	_check(main.wagon.breath > 0.9 and journey.hours == 1, "resting takes an hour")
+
+	await _push_until_rolling(main)
+	player.spawn(main.world.land.by_road(-140.0, 0.0) + Vector3.UP * 0.1, 0.0)
+	Engine.time_scale = 4.0
+	await _wait(18.0)
+	Engine.time_scale = 1.0
+	_check(screens.is_open and journey.count("wheel") == 0, "a runaway breaks a wheel and uses the spare")
+	await _press(JOY_BUTTON_A)
+	var day := journey.day
+	_check(journey.mend_wheel().contains("no spare") and journey.day == day + 2, "no spare costs two days")
+
+
+## Walks on without resting, and ends up beside the wagon once it rolls.
+func _push_until_rolling(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var land: Land = main.world.land
+	var wagon: Wagon = main.wagon
+	Engine.time_scale = 4.0
+	for i in 200:
+		if wagon.rolling:
+			break
+		player.spawn(land.by_road(wagon.nose_z() - 6.0, 0.0) + Vector3.UP * 0.1, 0.0)
+		await _wait(0.5)
+	Engine.time_scale = 1.0
+	player.spawn(land.by_road(wagon.z, 2.4) + Vector3.UP * 0.1, PI / 2.0)
+	await _wait(0.1)
 
 
 ## The sums behind the screens, without playing them.

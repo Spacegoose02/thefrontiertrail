@@ -2,7 +2,7 @@ extends Node
 ## Saves pictures of the game to build/screenshots, and small copies to
 ## build/small that GitHub prints into its log.
 ## Run: godot --path . --resolution 1920x1200 res://tests/screenshots.tscn -- salem
-## The last word is the place to photograph: salem, clifton_forge or great_road.
+## The last word is the place to photograph: salem, clifton_forge, great_road or alleghany.
 
 const FOLDER := "res://build/screenshots"
 const SMALL := "res://build/small"
@@ -28,6 +28,8 @@ func _ready() -> void:
 			await _salem()
 		"clifton_forge":
 			await _clifton_forge()
+		"alleghany":
+			await _alleghany()
 		_:
 			await _great_road()
 	get_tree().quit()
@@ -68,6 +70,18 @@ func _great_road() -> void:
 	await _from(10.0, 3.5, -0.35, "16-great-road")
 	_menu.open()
 	await _shoot("17-pause")
+
+
+func _alleghany() -> void:
+	_load_wagon()
+	_screens.close()
+	_main.enter("alleghany")
+	await _shoot("20-mountain-start")
+	await _from(100.0, 0.5, -0.5, "21-teamster")
+	await _from(Alleghany.SPRING_Z + 8.0, 0.0, -0.6, "22-spring")
+	await _from(-50.0, -1.0, 1.3, "23-overlook")
+	await _from(112.0, 1.5, 3.1, "24-looking-down")
+	await _from(-134.0, 0.0, 1.2, "25-summit")
 
 
 func _load_wagon() -> void:

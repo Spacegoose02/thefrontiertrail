@@ -21,6 +21,10 @@ Invented: the street plan, the look of the courthouse and most other buildings, 
 
 Invented or changed: the forge and the settlement were about two miles apart and are brought together here. The furnace and forge are shown working side by side. The buildings, the people and what they say are made up.
 
+## Alleghany Mountain
+
+The road west had to cross Alleghany Mountain between Salem and Christiansburg. ([Virginia Places](https://www.virginiaplaces.org/rail/vt.html)) The teamster, the spring, the grade and the exact line of the road are invented.
+
 ## Prices and distances
 
 `data/goods.json` gives the basis for each price. Those marked "estimate" need a period source, and the higher prices at the ironworks are a game rule. The 50 miles and four days to Clifton Forge, and 12 miles for the first day west, are approximate.

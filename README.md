@@ -4,10 +4,10 @@ A first-person frontier game set in 1849. Travel the country looking for somewhe
 
 This version starts the first playable trip. In Salem you choose who you are, buy a team and supplies, and pick a road:
 
-- **West** on the Great Road, leading your wagon to the first night's camp.
+- **West** on the Great Road to the first night's camp, then up Alleghany Mountain, where a tired team can let the wagon roll back.
 - **North** to Clifton Forge, an ironworks on the Jackson River that pays more for flour and bacon.
 
-Alleghany Mountain, the New River and choosing a home site come next.
+The New River and choosing a home site come next.
 
 ## Try it on Windows
 
@@ -41,7 +41,7 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | `scripts/land.gd` | The shape of the ground, from one seed |
 | `scripts/world.gd` | Builds a stretch of land: woods, grass, road, river, sky |
 | `scripts/place.gd` | The settings for each place |
-| `scripts/salem.gd`, `scripts/clifton_forge.gd` | The two towns, made with `scripts/builder.gd` |
+| `scripts/salem.gd`, `scripts/clifton_forge.gd`, `scripts/alleghany.gd` | What stands in each place, made with `scripts/builder.gd` |
 | `scripts/main.gd` | Runs the journey and answers what the player does |
 | `scripts/journey.gd` | Money, supplies, party and date |
 | `scripts/wagon.gd` | The wagon and its team |

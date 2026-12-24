@@ -12,6 +12,8 @@ const AIR_ACCEL := 3.0
 const JUMP_SPEED := 4.4
 const GRAVITY := 12.0
 const EYE_HEIGHT := 1.62
+const LOW_EYE_HEIGHT := 0.95
+const CROUCH_SPEED := 1.25
 const PITCH_LIMIT := deg_to_rad(85.0)
 const WADING_DEPTH := 0.7
 const STICK_LOOK_SPEED := Vector2(3.0, 2.1)
@@ -27,11 +29,15 @@ var edge_radius := INF
 var land: Land
 ## Carried along by something else, such as a floating wagon.
 var riding := false
+var crouching := false
+## From 0 to 1 while looking down the sights. Steadies everything you do.
+var aiming := 0.0
 
 var _running := false
 var _run_latched := false
 var _bob_phase := 0.0
 var _bob_amount := 0.0
+var _eye := EYE_HEIGHT
 
 @onready var camera: Camera3D = $Camera
 
@@ -49,6 +55,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var speed := MOUSE_LOOK_SPEED * Settings.look_sensitivity
 		_turn(event.screen_relative.x * speed, event.screen_relative.y * speed)
+	elif event.is_action_pressed("crouch") and not riding:
+		crouching = not crouching
+
+
+## How loud you are to an animal, from 0 when still to 1 at a run.
+func noise() -> float:
+	var pace := Vector2(velocity.x, velocity.z).length() / RUN_SPEED
+	return clampf(pace * (0.6 if crouching else 1.0) + (0.0 if crouching else 0.12), 0.0, 1.0)
 
 
 func _process(delta: float) -> void:
@@ -57,6 +71,7 @@ func _process(delta: float) -> void:
 		stick = stick.normalized() * pow(stick.length(), STICK_CURVE)
 		var turn := stick * STICK_LOOK_SPEED * Settings.look_sensitivity * delta
 		_turn(turn.x, turn.y)
+	_eye = lerpf(_eye, LOW_EYE_HEIGHT if crouching else EYE_HEIGHT, 1.0 - exp(-9.0 * delta))
 
 	var ground_speed := Vector2(velocity.x, velocity.z).length()
 	_bob_phase = fmod(_bob_phase + ground_speed * delta * 2.4, TAU * 2.0)
@@ -74,7 +89,7 @@ func _physics_process(delta: float) -> void:
 	_update_running(stick)
 
 	var target := Vector3(stick.x, 0.0, stick.y).rotated(Vector3.UP, yaw)
-	target *= RUN_SPEED if _running else WALK_SPEED
+	target *= (CROUCH_SPEED if crouching else (RUN_SPEED if _running else WALK_SPEED)) * lerpf(1.0, 0.5, aiming)
 	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
 	var flat := Vector3(velocity.x, 0.0, velocity.z).lerp(target, 1.0 - exp(-accel * delta))
 	flat = _stop_at_water(_stop_at_edge(flat))
@@ -83,7 +98,9 @@ func _physics_process(delta: float) -> void:
 	velocity.z = flat.z
 	if is_on_floor():
 		if Input.is_action_just_pressed("jump"):
-			velocity.y = JUMP_SPEED
+			if not crouching:
+				velocity.y = JUMP_SPEED
+			crouching = false
 	else:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
@@ -99,6 +116,8 @@ func _update_running(stick: Vector2) -> void:
 	if not forward:
 		_run_latched = false
 	_running = forward and (shift_held or _run_latched)
+	if _running and aiming < 0.1:
+		crouching = false
 
 
 func _stop_at_edge(flat: Vector3) -> Vector3:
@@ -130,6 +149,8 @@ func _stop_at_water(flat: Vector3) -> Vector3:
 
 
 func _turn(right: float, down: float) -> void:
+	right *= lerpf(1.0, 0.4, aiming)
+	down *= lerpf(1.0, 0.4, aiming)
 	yaw = wrapf(yaw - right, -PI, PI)
 	var direction := -1.0 if Settings.invert_y else 1.0
 	pitch = clampf(pitch - down * direction, -PITCH_LIMIT, PITCH_LIMIT)
@@ -142,5 +163,5 @@ func _place_camera() -> void:
 	var bob := Vector3(cos(_bob_phase * 0.5) * 0.022, sin(_bob_phase) * 0.03, 0.0) * _bob_amount
 	var feet := get_global_transform_interpolated().origin
 	camera.global_transform = Transform3D(
-		facing, feet + Vector3.UP * EYE_HEIGHT + Basis(Vector3.UP, yaw) * bob
+		facing, feet + Vector3.UP * _eye + Basis(Vector3.UP, yaw) * bob
 	)

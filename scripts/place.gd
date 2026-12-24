@@ -101,6 +101,14 @@ static func named(which: String, journey_seed: int, river_stage := 0) -> Place:
 			place.climb = 0.12
 			place.side_slope = 0.5
 			place.start_z = 128.0
+		"woods":
+			place.title = "The woods"
+			place.land_seed = journey_seed + 34
+			place.road_waves = Vector4(16.0, 0.02, 4.0, 0.05)
+			place.road_spread = 0.45
+			place.hills = 0.85
+			place.forest_start = 6.0
+			place.start_z = 118.0
 		_:
 			place.id = "great_road"
 			place.title = "The Great Road, west of Salem"

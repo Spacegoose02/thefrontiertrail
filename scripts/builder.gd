@@ -24,6 +24,8 @@ var land: Land
 var rooms: Array[Room] = []
 ## Your own land, when it is here.
 var homeplace: Homeplace
+## The smoke from your own chimney.
+var chimney_smoke: Node3D
 var _solid := StaticBody3D.new()
 
 
@@ -526,7 +528,7 @@ func cabin(z: float, side: float, setback: float, grown := 0) -> void:
 	var chimney := land.by_road(z, side * (setback + size.y * 0.5))
 	# The house puts its chimney at its own right-hand end.
 	chimney += Vector3(0, 11.0 if grown == 2 else 6.6, side * (size.x * 0.5 + 0.32)).rotated(Vector3.UP, land.heading(z))
-	_smoke(self, chimney, 0.6)
+	chimney_smoke = _smoke(self, chimney, 0.6)
 
 
 ## The room you are standing in, or null outdoors.
@@ -544,7 +546,7 @@ func room(kind: String) -> Room:
 	return null
 
 
-func _smoke(holder: Node3D, at: Vector3, size: float) -> void:
+static func _smoke(holder: Node3D, at: Vector3, size: float) -> Node3D:
 	var puff := SphereMesh.new()
 	puff.radius = 0.5
 	puff.height = 1.0
@@ -579,6 +581,42 @@ func _smoke(holder: Node3D, at: Vector3, size: float) -> void:
 	smoke.color_ramp = fade
 	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(smoke)
+	return smoke
+
+
+## A burning campfire. Free it when the fire goes out.
+static func campfire(at: Vector3) -> Node3D:
+	var node := flames(at, 1.0)
+	var kit := MeshKit.new()
+	for i in 8:
+		kit.ball(Vector3(0.16, 0.13, 0.16), Vector3(cos(i * 0.785) * 0.5, 0.06, sin(i * 0.785) * 0.5), STONE)
+	for i in 3:
+		kit.cone(0.05, 0.05, 0.8, 6, Vector3.UP * 0.12, Color(0.14, 0.10, 0.08), Basis(Vector3.UP, i * 1.05) * Basis(Vector3.RIGHT, 1.45))
+	node.add_child(kit.node())
+	return node
+
+
+## Flames, their light and their smoke, [param size] times as big as a campfire's.
+static func flames(at: Vector3, size: float) -> Node3D:
+	var node := Node3D.new()
+	node.position = at
+	var fire := StandardMaterial3D.new()
+	fire.albedo_color = Color(1.0, 0.5, 0.15)
+	fire.emission_enabled = true
+	fire.emission = Color(1.0, 0.42, 0.1)
+	fire.emission_energy_multiplier = 2.6
+	var kit := MeshKit.new()
+	for i in 4:
+		kit.cone(0.09 * size, 0.0, (0.42 + 0.08 * i) * size, 5, Vector3(cos(i * 1.6) * 0.1, 0.32, sin(i * 1.6) * 0.1) * size, Color.WHITE)
+	node.add_child(kit.node(fire))
+	var light := OmniLight3D.new()
+	light.position = Vector3.UP * 0.9 * size
+	light.light_color = Color(1.0, 0.58, 0.28)
+	light.light_energy = 2.2
+	light.omni_range = 9.0 * sqrt(size)
+	node.add_child(light)
+	_smoke(node, Vector3.UP * 0.4 * size, 0.3 * size)
+	return node
 
 
 ## Adds something solid.

@@ -7,12 +7,17 @@ extends RefCounted
 signal changed
 
 const STRIPS := 6
+const BUCKETS := 3
+## Work that can go on in a blizzard, and work that a storm stops.
+const SHELTERED: Array[String] = ["chop", "tend", "light", "smoke", "salt", "dry"]
+const FIELD_WORK: Array[String] = [
+	"plow", "plant", "hoe", "harvest", "garden", "dig_garden", "mulch", "ditch", "well", "fence", "windbreak", "barn", "room", "farmhouse", "fell", "hire",
+]
 const FOOD_PER_PERSON := 8.0
 ## What one person needs from the first frosts until spring, in pounds.
 const WINTER_FOOD := 175.0
 const WOOD_PER_JOB := 3
 const WOOD_ROOM := 60
-const SHOTS_PER_BOX := 25
 const SHOTS_PER_HUNT := 5
 const YEAR_WEEKS := 52
 ## What you can plant in the field. The days are counted from October 1, and
@@ -44,6 +49,7 @@ const MOURNING := 26
 const HOURS := {
 	"chop": 1.5, "plow": 1.25, "plant": 1.0, "hoe": 0.75, "harvest": 1.25, "garden": 2.0, "dig_garden": 2.0,
 	"hunt": 4.0, "fell": 1.0, "haul": 2.0, "rock": 0.5, "dig_stone": 1.5, "hire": 6.0, "walls": 4.0, "well": 4.0, "ditch": 4.0, "tend": 1.5, "trip": 7.0, "call": 4.0,
+	"light": 0.25, "mulch": 0.5, "smoke": 1.5, "salt": 1.0, "dry": 1.5,
 }
 ## What you can build, one stage at a time: [what the job is called, hours, logs,
 ## stone, what you see when it is done].
@@ -66,6 +72,17 @@ const BUILDINGS := {
 		["Close in the barn", 4.0, 10, 0, "The sides go on, and it is suddenly dark and quiet inside."],
 		["Roof the barn", 4.0, 8, 0, "The roof is on. There is room for the corn, and the team is out of the weather."],
 	],
+	"windbreak": [
+		["Set a windbreak of brush", 3.0, 4, 0, "Stakes, and cedar brush woven between them, along the back of the field. The wind has to go around."],
+	],
+	"smokehouse": [
+		["Raise the smokehouse", 3.0, 8, 4, "Four tight little walls on a stone footing, and no window."],
+		["Roof the smokehouse", 2.5, 4, 2, "Poles to hang meat from, and a pit for a slow hickory fire. It smells good already."],
+	],
+	"cellar": [
+		["Dig a root cellar", 4.0, 0, 0, "You dig back into the slope until the air is cool and does not change."],
+		["Line and roof the cellar", 4.0, 5, 10, "Stone walls, a log roof, and earth over the top. Nothing in here will freeze or cook."],
+	],
 	"room": [
 		["Lay stones for a second room", 2.0, 0, 8, "The new corners are marked out against the end of the cabin."],
 		["Raise the new walls", 4.0, 14, 0, "The new logs are notched into the old ones. You cut a way through between them."],
@@ -87,7 +104,9 @@ const CRAFTS := {
 	"sledge": {"name": "Sledge", "hours": 2.5, "logs": 3, "stone": 0, "good": "Drags home two more logs from each tree, and two more stones from each rock."},
 	"hoe": {"name": "Hickory-handled hoe", "hours": 1.0, "logs": 1, "stone": 0, "good": "Hoeing goes nearly twice as fast."},
 	"snares": {"name": "Rabbit snares", "hours": 1.5, "logs": 1, "stone": 0, "good": "Brings in a little meat most weeks, with no powder."},
-	"rack": {"name": "Smoking rack", "hours": 2.0, "logs": 2, "stone": 4, "good": "Venison no longer turns in the heat."},
+	"rack": {"name": "Smoking rack", "hours": 2.0, "logs": 2, "stone": 4, "good": "Smokes two quarters of venison at a time, so that they keep."},
+	"barrel": {"name": "Salting barrel", "hours": 2.0, "logs": 2, "stone": 0, "good": "Puts down four quarters of venison in a sack of salt. It keeps for a year."},
+	"scarecrow": {"name": "Scarecrow", "hours": 1.0, "logs": 1, "stone": 0, "good": "Keeps the crows from pulling up young corn."},
 	"beds": {"name": "Beds off the floor", "hours": 3.0, "logs": 4, "stone": 0, "good": "Everyone sleeps warm and gets their strength back faster."},
 }
 ## How many times you must work at each improvement.
@@ -122,7 +141,7 @@ var stone := 0
 ## What you have made at the workbench.
 var made: Array[String] = []
 ## How many stages of each building are finished.
-var built := {"cabin": 0, "fence": 0, "barn": 0, "room": 0, "farmhouse": 0}
+var built := {"cabin": 0, "fence": 0, "barn": 0, "room": 0, "farmhouse": 0, "windbreak": 0, "smokehouse": 0, "cellar": 0}
 ## Which of the trees around the yard you have cut down.
 var felled: Array[int] = []
 ## Which of the loose rocks you have gathered.
@@ -138,7 +157,18 @@ var tended := false
 var fixes := {"walls": 0, "well": 0, "ditch": 0}
 ## How much game is left in the woods, from 0 to 1.
 var game := 1.0
-var shots := 0
+var shots: int:
+	get: return journey.shots
+	set(left): journey.shots = left
+## Whether the fire is burning: the campfire at first, then the hearth.
+var hearth := false
+## Bundles of straw from the harvest.
+var straw := 0
+## What is on fire, or "", and how many buckets have gone on it.
+var ablaze := ""
+var doused := 0
+## The last day lightning came down close by.
+var struck_on := -1
 var last_help := -99
 ## Strips' worth of loose seed for each crop, out of an opened bag.
 var seed := {}
@@ -167,6 +197,7 @@ var alarm := false
 func _init(whose: Journey, where: HomeSite) -> void:
 	journey = whose
 	site = where
+	health.fill(maxf(85.0 - journey.strain, 40.0))
 	for i in STRIPS:
 		strips.append({"ground": Ground.SOD, "grown": 0.0, "weeds": 0.0, "harm": 0.0})
 	hour = Almanac.sunrise(journey.day)
@@ -196,7 +227,12 @@ func next_stage(what: String) -> Array:
 	return [] if is_built(what) else BUILDINGS[what][built[what]]
 
 
+## The sky right now.
 func weather() -> String:
+	return journey.sky(hour)
+
+
+func week_weather() -> String:
 	return Almanac.weather(journey.land_seed, journey.day)
 
 
@@ -209,7 +245,7 @@ func light_left() -> float:
 
 
 func powder_shots() -> int:
-	return shots + journey.count("powder") * SHOTS_PER_BOX
+	return journey.powder_shots()
 
 
 func food_weeks() -> int:
@@ -220,6 +256,8 @@ func food_weeks() -> int:
 func wood_need() -> int:
 	var cold := warmth()
 	var need := 4 if cold < 3.0 else (3 if cold < 9.0 else (2 if cold < 15.0 else 1))
+	if week_weather() == "blizzard":
+		need += 2
 	return need + 1 if quality("shelter") == 0 and cold < 9.0 else need
 
 
@@ -321,12 +359,42 @@ func garden_job() -> String:
 func why_not(job: String, i := 0) -> String:
 	var at := Almanac.day_of_year(journey.day)
 	var frozen := Almanac.season(journey.day) == "Winter" and (snow > 0.2 or warmth() < 3.0)
+	var now := weather()
+	if now == "blizzard" and not SHELTERED.has(job):
+		return "You cannot see your own hands in this. Stay by the fire until it blows out."
+	if now in ["thunder", "downpour"] and FIELD_WORK.has(job):
+		return "Lightning is close. Stay out of the open until it passes." if now == "thunder" else "It is coming down too hard, and the ground is soup. Wait for it to ease."
 	match job:
 		"plow":
 			if frozen:
 				return "The ground is frozen hard."
-			if weather() == "storm":
-				return "The ground is too wet to plow this week."
+		"light":
+			if hearth:
+				return "The fire is burning."
+			if wood < 1:
+				return "There is no wood to burn. Split some."
+		"mulch":
+			if straw < 1:
+				return "You have no straw. It comes from a harvested strip."
+		"smoke":
+			if not made.has("rack") and not is_built("smokehouse"):
+				return "That takes a smoking rack or a smokehouse."
+			if journey.count("venison") < 1:
+				return "You have no fresh meat to smoke."
+			if wood < 1:
+				return "There is no wood for the smoke."
+		"salt":
+			if not made.has("barrel"):
+				return "That takes a salting barrel, from the workbench."
+			if journey.count("venison") < 1:
+				return "You have no fresh meat to salt."
+			if journey.count("salt") < 1:
+				return "You have no salt. The store sells it."
+		"dry":
+			if journey.count("pumpkins") < 2 and journey.count("potatoes") < 1:
+				return "You have no pumpkins or potatoes to slice and dry."
+			if not hearth:
+				return "Light the fire first."
 		"plant":
 			if crops_ready().is_empty():
 				for crop: String in CROPS:
@@ -370,7 +438,9 @@ func why_not(job: String, i := 0) -> String:
 			return "That takes nails and window glass. The country store sells them."
 	if job in ["room", "farmhouse"] and not is_built("cabin" if job == "room" else "room"):
 		return "Finish what you have started first."
-	if job in ["room", "farmhouse"] and built[job] == 0 and frozen:
+	if job in ["windbreak", "smokehouse", "cellar"] and not is_built("cabin"):
+		return "Finish the cabin first."
+	if job in ["room", "farmhouse", "cellar"] and built[job] == 0 and frozen:
 		return "The ground is frozen hard."
 	if job == "well" and stone < 5:
 		return _short_of(0, 5)
@@ -418,7 +488,7 @@ func work(job: String, i := 0) -> String:
 	hour += hours_for(job, i)
 	var words := ""
 	match job:
-		"cabin", "fence", "barn", "room", "farmhouse":
+		"cabin", "fence", "barn", "room", "farmhouse", "windbreak", "smokehouse", "cellar":
 			var stage := next_stage(job)
 			logs -= int(stage[2])
 			stone -= int(stage[3])
@@ -426,6 +496,33 @@ func work(job: String, i := 0) -> String:
 				journey.stock[stage[5]] = journey.count(stage[5]) - 1
 			built[job] = int(built[job]) + 1
 			words = stage[4]
+			if job == "cabin" and is_built("cabin"):
+				hearth = true
+		"light":
+			hearth = true
+			wood -= 1
+			words = "The kindling catches, and the fire draws."
+		"mulch":
+			straw -= 1
+			strips[i]["mulched"] = true
+			words = "You spread straw between the rows. It holds the soil, and it takes the edge off a frost."
+		"smoke", "salt":
+			var fresh := mini(journey.count("venison"), 4 if job == "salt" else (8 if is_built("smokehouse") else 2))
+			journey.stock["venison"] = journey.count("venison") - fresh
+			journey.stock["cured"] = journey.count("cured") + fresh
+			if job == "salt":
+				journey.stock["salt"] = journey.count("salt") - 1
+			else:
+				wood -= 1
+			words = "%d lb of meat is %s, and it will keep." % [fresh * 25, "down in salt" if job == "salt" else "hung in the smoke"]
+		"dry":
+			var pumpkins := mini(journey.count("pumpkins"), 4)
+			var potatoes := mini(journey.count("potatoes"), 1) if pumpkins < 2 else 0
+			journey.stock["pumpkins"] = journey.count("pumpkins") - (pumpkins if potatoes == 0 else 0)
+			journey.stock["potatoes"] = journey.count("potatoes") - potatoes
+			var strings := 2 if potatoes > 0 else pumpkins
+			journey.stock["dried"] = journey.count("dried") + strings
+			words = "Sliced thin and strung by the fire. There are %d lb of it, and it will keep." % (strings * 20)
 		"fell":
 			felled.append(i)
 			logs += LOGS_PER_TREE + (2 if made.has("sledge") else 0)
@@ -465,6 +562,8 @@ func work(job: String, i := 0) -> String:
 			if crop == "pumpkins":
 				seed[crop] = int(seed.get(crop, 0)) + STRIPS_PER_BAG
 			strips[i] = {"ground": Ground.STUBBLE, "grown": 0.0, "weeds": 0.0, "harm": 0.0}
+			if crop != "pumpkins":
+				straw += 2
 			words = "You bring in %d %s of %s." % [got, CROPS[crop]["unit"][0 if got == 1 else 1], CROPS[crop]["name"]]
 			if got <= 2:
 				words += " " + _poor_crop_words()
@@ -501,13 +600,13 @@ func bushels(i: int) -> int:
 func _poor_crop_words() -> String:
 	if quality("soil") == 0:
 		return "There is too much stone in this ground."
-	return "The weeds and the deer took the rest."
+	return "Weeds, weather and hungry animals took the rest."
 
 
 func _hunt() -> String:
 	if shots < SHOTS_PER_HUNT:
 		journey.stock["powder"] = journey.count("powder") - 1
-		shots += SHOTS_PER_BOX
+		shots += Journey.SHOTS_PER_BOX
 	shots -= SHOTS_PER_HUNT
 	var roll := Almanac._luck(journey.land_seed, journey.day, 100 + int(hour * 4.0)).randf()
 	var chance := game * (0.8 if snow > 0.2 else 0.65)
@@ -554,6 +653,8 @@ func sleep() -> void:
 	alarm = false
 	var season := Almanac.season(journey.day)
 	var luck := Almanac._luck(journey.land_seed, journey.day, 3)
+	if ablaze != "":
+		burn_down()
 	var cold := _burn_wood()
 	var hunger := _eat()
 	_nature(luck)
@@ -568,9 +669,11 @@ func sleep() -> void:
 	tended = false
 	dosed.fill(false)
 	game = minf(game + 0.05, 1.0)
-	var sky := weather()
-	if sky == "snow":
-		snow = minf(snow + 0.6, 1.0)
+	journey.heat = 1.0
+	journey.wet = 0.0
+	var sky := week_weather()
+	if sky == "snow" or sky == "blizzard":
+		snow = minf(snow + (0.6 if sky == "snow" else 1.0), 1.0)
 	elif warmth() > 2.0:
 		snow = maxf(snow - (0.4 if warmth() < 6.0 else 1.0), 0.0)
 	if Almanac.season(journey.day) != season:
@@ -585,6 +688,8 @@ func sleep() -> void:
 func carry_on() -> void:
 	var told: Array[String] = []
 	for i in 4:
+		if not hearth and why_not("light") == "":
+			work("light")
 		while wood < wood_need() * 2 and why_not("chop") == "":
 			work("chop")
 		if food_weeks() < 6 and why_not("hunt") == "":
@@ -602,12 +707,25 @@ func carry_on() -> void:
 func _burn_wood() -> float:
 	var need := wood_need()
 	var burned := mini(need, wood)
+	if not hearth:
+		if warmth() >= 12.0:
+			return 0.0
+		cold_weeks += 1
+		alarm = true
+		news.append("Nobody lit the fire, and it was a cold week.")
+		return 0.7 if warmth() < 5.0 else 0.4
 	wood -= burned
+	if week_weather() == "blizzard" and Almanac._luck(journey.land_seed, journey.day, 9).randf() < 0.4:
+		hearth = false
+		news.append("The blizzard howled for days, and at the end of it wind came down the chimney and put out the fire." if is_built("cabin")
+			else "The blizzard buried the fire.")
+		alarm = true
 	if burned == need or warmth() >= 12.0:
 		if not is_built("cabin") and warmth() < 9.0:
 			news.append("You all slept in the wagon, and the cold came through the canvas.")
 			return 0.5
 		return 0.0
+	hearth = false
 	cold_weeks += 1
 	alarm = true
 	news.append("The wood ran out, and the house was cold.")
@@ -623,15 +741,7 @@ func _eat() -> float:
 	journey.eat(need)
 	if made.has("snares") and Almanac._luck(journey.land_seed, journey.day, 4).randf() < 0.6:
 		journey.stock["venison"] = journey.count("venison") + 1
-	if journey.count("venison") > 0 and warmth() > 14.0 and not made.has("rack"):
-		var turned := ceili(journey.count("venison") * 0.5)
-		journey.stock["venison"] = journey.count("venison") - turned
-		news.append("In this heat, %d lb of venison turned before you could smoke it." % (turned * 25))
-	if journey.count("pumpkins") > 0 and Almanac.day_of_year(journey.day) in range(95, 330):
-		var rotten := ceili(journey.count("pumpkins") * 0.25)
-		journey.stock["pumpkins"] = journey.count("pumpkins") - rotten
-		if news.is_empty():
-			news.append("Some of the pumpkins have gone soft. Eat them or sell them soon.")
+	_spoil_stores()
 	if had >= need - 1.0:
 		if food_weeks() < 3:
 			news.append("Food is getting low. There is enough for %d more weeks." % food_weeks())
@@ -643,6 +753,39 @@ func _eat() -> float:
 	return 1.0 - had / need
 
 
+## What is badly kept goes bad: fresh meat in the heat, and roots in the frost.
+func _spoil_stores() -> void:
+	var at := Almanac.day_of_year(journey.day)
+	var cellar := is_built("cellar")
+	if warmth() > 10.0 and _lose_some("venison", 0.5) > 0:
+		news.append("Fresh meat turned in the warm weather. Smoked or salted, it would have kept.")
+	if warmth() < 0.0 and not cellar and _lose_some("potatoes", 0.25) > 0:
+		news.append("Some of the potatoes froze and went black. A root cellar would save the rest.")
+	if at > 60 and at < 330 and _lose_some("pumpkins", 0.05 if cellar else 0.25) > 0 and not cellar:
+		news.append("Some of the pumpkins have gone soft. Dry them, or dig a root cellar.")
+
+
+## What is in store, and what will not last.
+func keeping_text() -> String:
+	var lines: Array[String] = ["You have food for %d weeks." % food_weeks()]
+	if journey.count("venison") > 0:
+		lines.append("%d lb of fresh meat. %s" % [journey.count("venison") * 25, "It will turn in this warmth." if warmth() > 10.0 else "The cold is keeping it, for now."])
+	if journey.count("cured") > 0:
+		lines.append("%d lb of meat smoked or salted. It keeps." % (journey.count("cured") * 25))
+	if journey.count("dried") > 0:
+		lines.append("%d lb dried. It keeps." % (journey.count("dried") * 20))
+	for what: String in ["potatoes", "pumpkins"]:
+		if journey.count(what) > 0:
+			lines.append("%s for the winter. %s" % [what.capitalize(), "Safe in the root cellar." if is_built("cellar") else "Frost will get into them without a root cellar."])
+	return "\n".join(lines)
+
+
+func _lose_some(what: String, part: float) -> int:
+	var lost := roundi(journey.count(what) * part + 0.2)
+	journey.stock[what] = journey.count(what) - mini(lost, journey.count(what))
+	return lost
+
+
 func _has_greens() -> bool:
 	return garden >= 6
 
@@ -652,7 +795,10 @@ func _nature(luck: RandomNumberGenerator) -> void:
 	var at := Almanac.day_of_year(journey.day)
 	var flood := luck.randf()
 	var bear := luck.randf()
-	if at >= SPRING_FLOODS.x and at < SPRING_FLOODS.y and flood < [0.17, 0.05, 0.0][quality("dry")]:
+	var risk: float = [0.17, 0.05, 0.0][quality("dry")] if at >= SPRING_FLOODS.x and at < SPRING_FLOODS.y else 0.0
+	if week_weather() == "downpour":
+		risk = maxf(risk, [0.15, 0.04, 0.0][quality("dry")])
+	if flood < risk:
 		alarm = true
 		wood = int(wood * 0.4)
 		journey.spoil(journey.food_pounds() * (0.08 if is_built("barn") else 0.2))
@@ -674,19 +820,106 @@ func _nature(luck: RandomNumberGenerator) -> void:
 			shots -= 1
 			if shots < 0:
 				journey.stock["powder"] = journey.count("powder") - 1
-				shots += SHOTS_PER_BOX
+				shots += Journey.SHOTS_PER_BOX
 			news.append("A bear came for the stores. One shot over its head sent it off.")
 		else:
 			var lost := journey.spoil(40.0 if is_built("barn") else 90.0)
 			news.append("A bear broke in for the stores and ate %d lb. With no powder, you could only shout at it." % lost)
-
 
 	if mice and not is_built("barn") and journey.count("corn") > 3 and luck.randf() < 0.25:
 		journey.stock["corn"] = journey.count("corn") - 1
 		news.append("Mice and damp got into a bushel of the corn. It would keep in a barn.")
 
 
+## What a week of weather, and crows, do to the crops. Each harm names what
+## would have helped.
+func _harm_crops() -> void:
+	var sky := week_weather()
+	var at := Almanac.day_of_year(journey.day)
+	var frost := (at < 25 or at > 340 or (at > 190 and at < 222)) and warmth() < 9.0
+	var told := {}
+	for i in STRIPS:
+		var strip := strips[i]
+		if strip["ground"] != Ground.PLANTED:
+			continue
+		var wheat := crop_in(i) == "wheat"
+		var mulched: bool = strip.get("mulched", false)
+		var grown: float = strip["grown"]
+		var harm := 0.0
+		if sky == "downpour":
+			harm += (0.05 if mulched else 0.12) * (0.5 if is_fixed("ditch") else 1.0)
+			if not mulched:
+				told["rain"] = "Hard rain washed soil out from around the crop. Straw mulch and a ditch would hold it."
+		if sky in ["thunder", "blizzard"] and (wheat or grown > 0.4):
+			harm += 0.02 if is_built("windbreak") else 0.09
+			if not is_built("windbreak"):
+				told["wind"] = "The wind laid some of the crop flat. A windbreak would shelter it."
+		if frost and not wheat and grown < 0.95:
+			harm += 0.05 if mulched else 0.2
+			if not mulched:
+				told["frost"] = "Frost nipped the field. Straw over the rows would keep it off."
+		if crop_in(i) == "corn" and grown < 0.2 and not made.has("scarecrow"):
+			harm += 0.05
+			told["crows"] = "Crows are pulling up the young corn. A scarecrow would keep them wary."
+		strip["harm"] = minf(float(strip["harm"]) + harm, 0.85)
+	for why: String in told:
+		news.append(told[why])
+
+
+## Lightning comes down close by. Returns what it hit: "tree", "barn" or "".
+func strike() -> String:
+	struck_on = journey.day
+	var luck := Almanac._luck(journey.land_seed, journey.day, 10)
+	var roll := luck.randf()
+	if is_built("barn") and roll < 0.2:
+		ablaze = "barn"
+		doused = 0
+		changed.emit()
+		return "barn"
+	if roll > 0.6:
+		return ""
+	for i in 24:
+		if not felled.has(i):
+			felled.append(i)
+			logs += LOGS_PER_TREE
+			changed.emit()
+			return "tree"
+	return ""
+
+
+## A bucket of water goes on. Returns true when the fire is out.
+func douse() -> bool:
+	doused += 1
+	if doused >= BUCKETS:
+		ablaze = ""
+	changed.emit()
+	return ablaze == ""
+
+
+func burn_down() -> void:
+	ablaze = ""
+	built["barn"] = 0
+	for what: String in ["corn", "wheat"]:
+		journey.stock[what] = journey.count(what) / 2
+	news.append("The barn burned to the ground, and half the grain went with it.")
+	alarm = true
+	journey.changed.emit()
+	changed.emit()
+
+
+## You were found half frozen. The day is over, and you are the worse for it.
+func collapse() -> void:
+	health[0] = maxf(health[0] - 25.0, 10.0)
+	if ill[0] == "" and Almanac._luck(journey.land_seed, journey.day, 11).randf() < 0.5:
+		ill[0] = "lung fever"
+	hour = maxf(hour, Almanac.sunset(journey.day))
+	journey.heat = 0.6
+	journey.wet = 0.0
+	changed.emit()
+
+
 func _grow() -> void:
+	_harm_crops()
 	var warm := warmth()
 	var at := Almanac.day_of_year(journey.day)
 	var eaten := false
@@ -707,7 +940,7 @@ func _grow() -> void:
 		if strip["grown"] < 0.8 and not wheat:
 			if strip["weeds"] >= 0.45:
 				strip["harm"] = minf(float(strip["harm"]) + 0.07, 0.75)
-			strip["weeds"] = minf(float(strip["weeds"]) + (0.16 if crop_in(i) == "corn" else 0.07), 1.0)
+			strip["weeds"] = minf(float(strip["weeds"]) + (0.16 if crop_in(i) == "corn" else 0.07) * (0.5 if strip.get("mulched", false) else 1.0), 1.0)
 	if eaten and weeks % 3 == 0:
 		news.append("Deer have been in the field. A fence would keep them out.")
 	if garden >= 0:
@@ -948,6 +1181,12 @@ func todo() -> String:
 	for who in journey.names.size():
 		if ill[who] != "":
 			return "%s sick. See to them at the hearth" % ("You are" if who == 0 else journey.names[who] + " is")
+	if ablaze != "":
+		return "The barn is on fire! Fill the bucket at the well"
+	if not hearth and wood > 0:
+		return "The fire is out. Light it"
+	if weather() == "blizzard":
+		return "A blizzard. Stay close to the fire"
 	if light_left() < 0.75:
 		return "The light is going. Sleep in the %s" % house_word()
 	if not is_built("cabin"):
@@ -984,6 +1223,10 @@ func todo() -> String:
 		return "Seal the cabin walls against the wind"
 	if at > 210 and not is_built("fence"):
 		return "Fence the field against the deer"
+	if journey.count("venison") > 1 and warmth() > 8.0:
+		return "Smoke or salt the meat before it turns"
+	if journey.count("potatoes") + journey.count("pumpkins") > 2 and at < 60 and not is_built("cellar"):
+		return "Dig a root cellar before the hard frosts"
 	if at > 243 and not is_built("barn"):
 		return "Build a barn before the harvest"
 	if (at < 90 or at > 335) and wood < 36:
@@ -1032,7 +1275,8 @@ func stores_text() -> String:
 
 ## Heads the words shown after a stage of building.
 func progress_title(what: String) -> String:
-	var name: String = {"cabin": "The cabin", "fence": "The fence", "barn": "The barn", "room": "The second room", "farmhouse": "The farmhouse"}[what]
+	var name: String = {"cabin": "The cabin", "fence": "The fence", "barn": "The barn", "room": "The second room", "farmhouse": "The farmhouse",
+		"windbreak": "The windbreak", "smokehouse": "The smokehouse", "cellar": "The root cellar"}[what]
 	return name + (" is finished" if is_built(what) else "")
 
 
@@ -1064,7 +1308,7 @@ func to_save() -> Dictionary:
 		"last_help": last_help, "hungry_weeks": hungry_weeks, "cold_weeks": cold_weeks,
 		"seed": seed.duplicate(), "crop_choice": crop_choice, "visits": visits.duplicate(), "called": called,
 		"hoping": hoping.duplicate(), "due": due.duplicate(), "unnamed": unnamed.duplicate(), "asking": asking.duplicate(),
-		"last_child_asked": last_child_asked,
+		"last_child_asked": last_child_asked, "hearth": hearth, "straw": straw, "ablaze": ablaze, "doused": doused, "struck_on": struck_on,
 	}
 
 
@@ -1074,7 +1318,14 @@ static func from_save(whose: Journey, kept: Dictionary) -> Homestead:
 	for key: String in ["weeks", "hour", "wood", "logs", "stone", "built", "garden", "snow", "tended", "fixes", "game", "shots",
 			"last_help", "hungry_weeks", "cold_weeks"]:
 		home.set(key, kept[key])
-	home.built.merge({"room": 0, "farmhouse": 0})
+	for what: String in BUILDINGS:
+		if not home.built.has(what):
+			home.built[what] = 0
+	home.hearth = kept.get("hearth", true)
+	home.straw = kept.get("straw", 0)
+	home.ablaze = kept.get("ablaze", "")
+	home.doused = kept.get("doused", 0)
+	home.struck_on = kept.get("struck_on", -1)
 	if kept.has("seed"):
 		for key: String in ["seed", "crop_choice", "visits", "called", "due", "asking", "last_child_asked"]:
 			home.set(key, kept[key])

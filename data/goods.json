@@ -44,6 +44,12 @@
     {"id": "seed_garden", "name": "Garden seed", "detail": "Beans, cabbage and seed potatoes. Plants the garden once, in spring.", "kind": "seed", "pounds": 10, "max": 6,
       "price": {"store": 20, "farm": 25}, "basis": "estimate"},
     {"id": "fittings", "name": "Nails and window glass", "detail": "What a farmhouse needs that you cannot make yourself.", "kind": "building", "pounds": 60, "max": 1,
-      "price": {"farm": 1200}, "basis": "estimate"}
+      "price": {"farm": 1200}, "basis": "estimate"},
+    {"id": "salt", "name": "Salt, 25 lb sack", "detail": "Enough to put down four quarters of venison in a barrel.", "kind": "salt", "pounds": 25, "max": 10,
+      "price": {"store": 45, "country": 55}, "basis": "estimate"},
+    {"id": "cured", "name": "Smoked or salted meat, 25 lb", "detail": "Keeps through the heat and the cold.", "kind": "food", "pounds": 25, "max": 99,
+      "price": {"country": 110}, "basis": "estimate"},
+    {"id": "dried", "name": "Dried pumpkin and beans, 20 lb", "detail": "Strings of it hang from the rafters and keep for a year.", "kind": "food", "pounds": 20, "max": 99,
+      "price": {}, "basis": "estimate"}
   ]
 }

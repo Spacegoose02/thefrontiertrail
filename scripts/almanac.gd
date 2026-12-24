@@ -28,7 +28,8 @@ const LOOKS := [
 	[365, 1.0, 1.0, 0.0, 0.0, 0.0],
 ]
 const WEATHER_WORDS := {
-	"clear": "Clear", "cloudy": "Cloudy", "fog": "Fog", "rain": "Rain", "storm": "Storm", "snow": "Snow",
+	"clear": "Clear", "cloudy": "Cloudy", "fog": "Fog", "rain": "Rain", "snow": "Snow",
+	"thunder": "Thunderstorm", "downpour": "Heavy rain", "blizzard": "Blizzard",
 }
 
 
@@ -69,19 +70,57 @@ static func warmth(land_seed: int, day: int) -> float:
 	return usual + _luck(land_seed, day, 1).randf_range(-4.5, 4.5)
 
 
+## What a week's weather is like as a whole. [method sky] says what it does
+## through the day you play.
 static func weather(land_seed: int, day: int) -> String:
 	var luck := _luck(land_seed, day, 2)
 	var roll := luck.randf()
+	var worse := luck.randf()
 	var at := day_of_year(day)
-	if warmth(land_seed, day) < 3.0:
-		return "snow" if roll < 0.5 else ("cloudy" if roll < 0.7 else "clear")
-	if roll < 0.12 and at >= SPRING and at < LATE_FALL:
-		return "storm"
+	var warm := warmth(land_seed, day)
+	if warm < 3.0:
+		if roll < 0.5:
+			return "blizzard" if worse < 0.35 and warm < 1.5 else "snow"
+		return "cloudy" if roll < 0.7 else "clear"
+	if roll < (0.18 if at >= SUMMER else 0.12) and at >= SPRING and at < LATE_FALL:
+		return "thunder"
 	if roll < (0.42 if at >= SPRING and at < SUMMER else 0.30):
-		return "rain"
+		return "downpour" if worse < 0.35 else "rain"
 	if roll < 0.55:
 		return "cloudy"
 	return "fog" if roll > 0.92 and at < WINTER else "clear"
+
+
+## The sky at one hour. Storms build, break and pass.
+static func sky(land_seed: int, day: int, hour: float) -> String:
+	var week := weather(land_seed, day)
+	var luck := _luck(land_seed, day, 8)
+	match week:
+		"thunder":
+			var start := 12.0 + 3.0 * luck.randf()
+			var end := start + 1.8 + 1.5 * luck.randf()
+			if hour < start - 1.5:
+				return "clear"
+			if hour < start:
+				return "cloudy"
+			return "thunder" if hour < end else ("rain" if hour < end + 1.0 else "cloudy")
+		"downpour":
+			var start := 8.0 + 4.0 * luck.randf()
+			return "downpour" if hour >= start and hour < start + 4.0 + 3.0 * luck.randf() else "rain"
+		"blizzard":
+			var start := 9.0 + 3.0 * luck.randf()
+			return "blizzard" if hour >= start else "snow"
+	return week
+
+
+## The air in degrees Celsius at one hour of the day.
+static func air(land_seed: int, day: int, hour: float) -> float:
+	var warm := warmth(land_seed, day) + 4.0 * sin((hour - 9.0) / 24.0 * TAU)
+	return warm + float({"thunder": -4.0, "downpour": -3.0, "rain": -1.5, "blizzard": -7.0}.get(sky(land_seed, day, hour), 0.0))
+
+
+static func is_wet(now: String) -> bool:
+	return now in ["rain", "downpour", "thunder"]
 
 
 ## Leaves, autumn, fresh, green and dead, each from 0 to 1.

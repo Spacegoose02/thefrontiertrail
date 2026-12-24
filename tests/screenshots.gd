@@ -3,7 +3,7 @@ extends Node
 ## build/small that GitHub prints into its log.
 ## Run: godot --path . --resolution 1920x1200 res://tests/screenshots.tscn -- salem
 ## The last word is the place to photograph: salem, clifton_forge, great_road, alleghany, new_river,
-## valley, people, indoors, seasons or building.
+## valley, people, indoors, seasons, building, growing, weather or hunting.
 
 const FOLDER := "res://build/screenshots"
 const SMALL := "res://build/small"
@@ -35,6 +35,10 @@ func _ready() -> void:
 			await _indoors()
 		"seasons":
 			await _seasons()
+		"weather":
+			await _weather()
+		"hunting":
+			await _hunting()
 		"growing":
 			await _growing()
 		"building":
@@ -209,6 +213,7 @@ func _seasons() -> void:
 	_main._settle(_main._sites[0])
 	var home: Homestead = _main.homestead
 	home.wood = 34
+	home.hearth = true
 	_finish(["cabin"])
 	# Title, day of the first year, hour, snow, how far the corn is, and the ground.
 	for shot: Array in [
@@ -246,6 +251,7 @@ func _building() -> void:
 	_screens.close()
 	await _shoot("71-first-morning")
 	var home: Homestead = _main.homestead
+	home.hearth = true
 	home.logs = 14
 	home.stone = 12
 	for stage in [1, 3, 5]:
@@ -293,6 +299,7 @@ func _growing() -> void:
 	_main._settle(_main._sites[1])
 	var home: Homestead = _main.homestead
 	var journey: Journey = _main.journey
+	home.hearth = true
 	_finish(["cabin", "fence", "barn"])
 	journey.money = 9000
 	_main._in_store()
@@ -398,3 +405,162 @@ func _shoot(title: String) -> void:
 	picture.convert(Image.FORMAT_RGB8)
 	picture.save_jpg("%s/%s.jpg" % [SMALL, title], 0.62)
 	print("Saved ", title)
+
+
+## Storms, fires, food put by, and what guards the field.
+func _weather() -> void:
+	_load_wagon()
+	_screens.close()
+	_main.enter("great_road")
+	_main.wagon.z = -100.0
+	_main._camped = true
+	_main.outdoors.hour = 17.9
+	var journey: Journey = _main.journey
+	journey.day = 9
+	journey.sticks = 9
+	var at: Vector3 = _main.world.land.by_road(-104.0, 4.0)
+	_light(at)
+	await _from(-99.0, 2.6, -0.25, "a1-camp-fire")
+	_main._make_camp()
+	await _shoot("a2-camp")
+	_screens.close()
+	journey.heat = 0.15
+	journey.wet = 0.9
+	await _from(-70.0, 1.0, 0.2, "a3-cold")
+	journey.heat = 1.0
+	journey.wet = 0.0
+
+	_main.start_over(1849)
+	_load_wagon()
+	_main.enter("valley")
+	_main._settle(_main._sites[0])
+	_screens.close()
+	var home: Homestead = _main.homestead
+	journey = _main.journey
+	await _home_view("a4-unlit")
+	home.hearth = true
+	home.made.assign(["rack", "barrel", "scarecrow", "sledge"])
+	home.wood = 30
+	journey.stock["cured"] = 6
+	journey.stock["venison"] = 3
+	journey.stock["pumpkins"] = 4
+	_finish(["cabin", "fence", "barn", "windbreak", "smokehouse", "cellar"])
+	for i in Homestead.STRIPS:
+		home.strips[i] = {"ground": Homestead.Ground.PLANTED, "crop": "corn", "grown": 0.12, "weeds": 0.0, "harm": 0.0, "mulched": i > 1}
+	for shot: Array in [["a5-thunder", "thunder", 260], ["a6-downpour", "downpour", 200], ["a7-blizzard", "blizzard", 70]]:
+		_day_with(shot[1], shot[2])
+		if shot[1] == "blizzard":
+			home.snow = 1.0
+		_main._wake_up()
+		_main._on_journey_changed()
+		_main.hud.show_message("", 0.0)
+		await _wait(1.5)
+		await _home_view(shot[0])
+		if shot[1] == "thunder":
+			_main.world.lightning()
+			await _home_view("a5-lightning")
+			home.ablaze = "barn"
+			_main.world.scenery.homeplace.refresh()
+			await _yard_view(20.0, -12.0, 29.0, 2.0, "a8-barn-fire")
+			home.ablaze = ""
+	home.snow = 0.0
+	_day_with("clear", 240)
+	home.hour = 10.0
+	_main._wake_up()
+	_main._on_journey_changed()
+	await _yard_view(12.0, -5.0, 17.0, 6.0, "a9-field-guarded")
+	await _yard_view(2.0, 13.0, 9.0, 6.0, "b1-smokehouse-back")
+	await _yard_view(9.5, 1.6, 8.3, 7.2, "b2-smokehouse")
+	await _yard_view(-14.0, 4.0, -9.6, 8.0, "b3-cellar")
+	_main._put_food_by()
+	await _shoot("b4-put-food-by")
+	_screens.close()
+	home.hearth = false
+	_main._wake_up()
+	await _inside(_main.world.scenery.homeplace._own_room(), "b5-cold-hearth")
+
+
+## Finds a week with this weather, and the hour it is at its worst.
+func _day_with(what: String, from: int) -> void:
+	var journey: Journey = _main.journey
+	for year in 40:
+		for week in range(-3, 4):
+			var day := from + year * 365 + week * 7
+			if Almanac.weather(journey.land_seed, day) != what:
+				continue
+			for quarter in range(36, 68):
+				if Almanac.sky(journey.land_seed, day, quarter * 0.25) == what:
+					journey.day = day
+					_main.homestead.hour = quarter * 0.25 + 0.5
+					return
+
+
+func _light(at: Vector3) -> void:
+	var camping: Camping = _main.outdoors.camping
+	camping.lay(at)
+	while not camping.any_lit():
+		camping._strike(camping.fires[0])
+
+
+## The woods, the rifle, and each animal up close.
+func _hunting() -> void:
+	_load_wagon()
+	_screens.close()
+	_main.journey.stock["powder"] = 2
+	_main.enter("great_road")
+	_main.wagon.z = -100.0
+	_main._camped = true
+	_main.journey.day = 9
+	_main.outdoors.hour = 10.0
+	_main._go_hunting()
+	_main.outdoors.hour = 11.0
+	await _shoot("c1-woods")
+	var hunt: Hunt = _main.hunt
+	var land: Land = _main.world.land
+	hunt.set_physics_process(false)
+	var number := 2
+	for one: Array in [["deer", 1, 4.5], ["deer", 0, 4.5], ["turkey", 1, 2.4], ["rabbit", 1, 1.5]]:
+		var animal: Animal = null
+		for other_luck in 60:
+			animal = Animal.new(one[0], land, other_luck)
+			if animal.buck == (one[1] == 1) or one[0] != "deer":
+				break
+			animal.free()
+		var from := land.by_road(90.0, 0.0)
+		animal.position = land.on_ground(from.x, from.z - float(one[2]))
+		hunt.add_child(animal)
+		animal.rotation.y = PI * 0.6
+		_player.spawn(from + Vector3.UP * 0.1, 0.0)
+		_player.crouching = true
+		_player.pitch = -0.12
+		for i in 60:
+			animal._move_limbs(0.05, 0.0)
+		hunt.rifle.visible = false
+		_main.hud.show_message("", 0.0)
+		await _wait(0.8)
+		await _shoot("c%d-%s" % [number, one[0]])
+		if number == 2:
+			animal.mood = Animal.Mood.ALERT
+			hunt.rifle.visible = true
+			for i in 60:
+				animal._move_limbs(0.05, 0.0)
+			animal.position.z -= 14.0
+			animal.position = land.on_ground(animal.position.x, animal.position.z)
+			await _shoot("c6-from-the-hip")
+			Input.action_press("aim")
+			await _wait(1.2)
+			await _shoot("c7-aiming")
+			hunt.rifle.pull()
+			await _wait(0.12)
+			await _shoot("c8-shot")
+			Input.action_release("aim")
+			animal._go_down()
+			await _wait(1.5)
+			animal.position = land.on_ground(from.x - 0.5, from.z - 4.5)
+			await _shoot("c9-down")
+		animal.free()
+		number += 1
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout

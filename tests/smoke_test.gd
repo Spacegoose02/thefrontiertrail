@@ -343,7 +343,11 @@ func _cross_river(main: Node3D) -> void:
 	main._take_float()
 	await _press(JOY_BUTTON_A)
 	Engine.time_scale = 4.0
-	await _wait(100.0)
+	for i in 200:
+		if not main.wagon.floating:
+			break
+		await _wait(0.5)
+	await _wait(1.0)
 	Engine.time_scale = 1.0
 	_check(not main.wagon.floating and not player.riding, "the wagon floats across")
 	_check(player.is_on_floor() and player.position.z < -40.0, "you stand on the far bank")

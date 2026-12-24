@@ -70,7 +70,11 @@ func house(z: float, side: float, setback: float, size: Vector2, look: Dictionar
 	shape.size = Vector3(wide + 0.3, tall + 3.0, deep + 0.3)
 	_wall(shape, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, tall * 0.5, 0)))
 	if look.has("sign"):
-		var out := 1.95 if look.get("porch", false) else 0.12
+		var out := 0.12
+		if look.get("porch", false):
+			out = 1.95
+		elif storeys == 1 and not look.get("barn", false):
+			out = 0.6  # Hangs clear of the low eaves.
 		sign_board(node, look["sign"], Vector3(0, base + 2.75, deep * 0.5 + out))
 	return front
 

@@ -11,4 +11,4 @@ global uniform float season_wet;
 // Which way the wind blows, and how hard: 1 is a fresh breeze.
 global uniform vec2 season_wind;
 
-const vec3 SNOW = vec3(0.80, 0.84, 0.90);
+const vec3 SNOW = vec3(0.72, 0.76, 0.82);

@@ -5,7 +5,7 @@ Everything here is free to use in this game, including if it is ever sold.
 | What | From | License |
 | --- | --- | --- |
 | Ground, wood, brick, stone, plaster, cloth and roofs in `textures/surfaces_*` and `textures/ground_*` | [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), by way of the npm package `aframe-enviropacks` | CC0, plus surfaces drawn by `tools/make_textures.py` |
-| Tree shapes in `trees/`, and `textures/leaves.png`, `bark_*` and `far_trees.png` | [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck | MIT, see below |
+| Tree shapes in `trees/`, and `textures/leaves.png`, `bark_*` and `far_trees.png` | [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck | MIT, see below. Its bark pictures come from Poly Haven and [TextureCan](https://texturecan.com/terms), both CC0 |
 | Clouds and ripples | Drawn by `tools/make_textures.py` | Part of this project |
 | Heads, hair, skin and eyes in `people/` | [MakeHuman](http://www.makehumancommunity.org) by Data Collection AB, Joel Palmius and Jonas Hauquier, by way of the npm package `ara3d-data`. The bun is by RehmanPolanski | CC0 |
 

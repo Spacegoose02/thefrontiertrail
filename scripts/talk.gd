@@ -18,11 +18,15 @@ const LINES := {
 	],
 	"williamson": [
 		"Mr. Williamson",
-		"\"There is no town to speak of. There is my family, a few houses, the turnpike and the river. The forge people named their works Clifton.\n\nFollow the turnpike west and you come to Covington, then over the mountains to the Ohio. It is a quiet place, and I have thought so for some years. But a road and a river and iron, all in one valley? Something will come of that.\"",
+		"\"There is no town to speak of. There is my family, a few houses on both banks, the turnpike and the river through the middle. The forge people named their works Clifton.\n\nFollow the turnpike west and you come to Covington, then over the mountains to the Ohio. It is a quiet place, and I have thought so for some years. But a road and a river and iron, all in one valley? Something will come of that.\"",
 	],
 	"teamster": [
 		"A teamster",
 		"\"First time up Alleghany? Then hear me. Watch your team, not the view. When they blow hard, stop, and let them stand till they are fresh.\n\nPush a spent team and the wagon will take them back down with it. If that happens, run for a wheel and get a rock behind it.\n\nThere is a spring half way up. A light wagon hardly needs it. A heavy one needs everything.\"",
+	],
+	"path": [
+		"The river path",
+		"The path keeps close to the water and hardly rises or falls. Steep ridges stand over it on both sides, and it bends with the river until the hills close it from sight.\n\nIt is a foot wide in places. There is room beside it for something larger.",
 	],
 	"flat": [
 		"The river flat",

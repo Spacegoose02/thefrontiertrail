@@ -15,11 +15,11 @@ Invented: the street plan, the look of the courthouse and most other buildings, 
 
 - William Lyle Alexander's forge stood in the gorge near today's Iron Gate and was named for his father's estate, Clifton. ([Visit Clifton Forge](https://visitcliftonforgeva.com/history/)) The source gives no date for it.
 - Clifton Furnace was built in 1846, 34 feet square at the base and tapering, and went out of blast in 1854. ([Wikipedia](https://en.wikipedia.org/wiki/Clifton_Furnace))
-- The settlement on the river belonged to the Williamson and Smith families. A turnpike ran along the north side of the Jackson River. ([Clifton Forge nomination](https://www.dhr.virginia.gov/VLR_to_transfer/PDFNoms/105-0017_Clifton_Forge_Commercial_HD_1991_NRHP_nomination.pdf))
+- The settlement on the river belonged to the Williamson and Smith families. Houses stood on both banks before 1826. ([Visit Clifton Forge](https://visitcliftonforgeva.com/history/)) A turnpike ran along the north side of the Jackson River. ([Clifton Forge nomination](https://www.dhr.virginia.gov/VLR_to_transfer/PDFNoms/105-0017_Clifton_Forge_Commercial_HD_1991_NRHP_nomination.pdf))
 - There were no trains yet. The first reached Jackson's River Station on July 10, 1857. ([Historical marker](https://www.hmdb.org/m.asp?m=107983))
 - Ironworks in this part of Virginia depended on enslaved workers. Many Virginia companies hired them from their owners, and account books from nearby Etna Furnace record pay for "overwork". ([Library of Virginia](https://uncommonwealth.lva.virginia.gov/?p=2388), [iron industry study](https://www.dhr.virginia.gov/VLR_to_transfer/PDFNoms/011-5116_Iron_Industry_of_Virginia_MPD_1996_Draft_Nomination.pdf)) The hammerman is based on that wider record. We have not found a source on who worked at Clifton itself.
 
-Invented or changed: the forge and the settlement were about two miles apart and are brought together here. The furnace and forge are shown working side by side. The buildings, the people and what they say are made up.
+Invented or changed: the forge and the settlement were about two miles apart and are brought together here. The plank bridge and the path on the far bank are invented; the path keeps to level ground where a railroad could run. The furnace and forge are shown working side by side. The buildings, the people and what they say are made up.
 
 ## Alleghany Mountain
 

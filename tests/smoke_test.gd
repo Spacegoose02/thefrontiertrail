@@ -180,6 +180,22 @@ func _visit_clifton_forge(main: Node3D) -> void:
 	var depth := land.water_depth(player.position.x, player.position.z)
 	_check(depth > 0.1 and depth < 1.0, "you can wade in but not across (%.1f m deep)" % depth)
 
+	var bridge_z := CliftonForge.BRIDGE_Z
+	player.spawn(
+		land.by_road(bridge_z, land.place.river_offset - 17.5) + Vector3.UP * 0.2,
+		land.heading(bridge_z) - PI / 2.0
+	)
+	Engine.time_scale = 3.0
+	_stick(JOY_AXIS_LEFT_Y, -1.0)
+	await _wait(14.0)
+	_stick(JOY_AXIS_LEFT_Y, 0.0)
+	Engine.time_scale = 1.0
+	var over := player.position.x - land.river_x(player.position.z)
+	_check(over > land.place.river_width * 0.5 + 3.0, "the bridge takes you across (%.1f m past the middle)" % over)
+	await _use(main, "Look along the river path")
+	_check(screens.is_open, "the river path is on the far bank")
+	await _press(JOY_BUTTON_B)
+
 	await _use(main, "Choose your road")
 	await _press(JOY_BUTTON_A)
 	await _wait(0.5)

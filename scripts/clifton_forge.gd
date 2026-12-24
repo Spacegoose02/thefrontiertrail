@@ -9,6 +9,7 @@ extends Builder
 ## looks and the people are invented. Sources are listed in docs/history.md.
 
 const SIGNPOST_Z := -92.0
+const BRIDGE_Z := 26.0
 
 var _wheel := Node3D.new()
 var _hammer := Node3D.new()
@@ -52,9 +53,10 @@ func _rainbow_rock() -> void:
 	kit.cone(34.0, 33.0, 5.0, 40, Vector3(4.4, 0, 0), Color("6b5344"), sideways)
 	kit.cone(14.5, 14.0, 3.0, 24, Vector3(1.6, 0, 0), Color("84694f"), sideways)
 	var z := -30.0
-	var at := Vector3(land.river_x(z) + place_half() + 25.0, place_level() + 1.0, z)
+	var at := Vector3(land.river_x(z) + place_half() + 28.0, place_level() + 1.0, z)
 	var rock := kit.node()
 	rock.position = at
+	rock.rotation.y = land.heading(z)
 	rock.scale = Vector3(1.6, 0.86, 1.0)
 	add_child(rock)
 	world.keep_clear(at + Vector3(-6, 0, 0), 31.0)
@@ -75,6 +77,14 @@ func _settlement() -> void:
 	})
 	house(40.0, -1.0, 9.0, Vector2(7.0, 5.5), {"wall": LOG, "logs": true, "stack": STONE})
 	house(46.0, 1.0, 7.5, Vector2(7.0, 5.0), {"wall": BOARD, "stack": STONE})
+	# Across the river, on the level ground under the ridge.
+	var over := land.place.river_offset + place_half() + 8.5
+	house(58.0, 1.0, over, Vector2(8.0, 5.5), {"wall": LOG, "logs": true, "stack": STONE})
+	house(38.0, 1.0, over, Vector2(9.0, 5.5), {
+		"wall": WHITE, "storeys": 2, "chimneys": 2, "stack": STONE,
+	})
+	house(10.0, 1.0, over, Vector2(6.5, 5.0), {"wall": BOARD, "stack": STONE})
+	bridge(BRIDGE_Z)
 	yard(24.0, -1.0, 8.0, 22.0, 7.0)
 	for i in 2:
 		house(-48.0 - i * 13.0, -1.0, 9.0, Vector2(5.5, 4.5), {"wall": LOG, "logs": true, "stack": STONE})
@@ -85,7 +95,7 @@ func _furnace(z: float, aside: float) -> void:
 	var at := land.by_road(z, aside)
 	var node := Node3D.new()
 	node.position = at
-	node.rotation.y = PI / 2.0
+	node.rotation.y = land.heading(z) + PI / 2.0
 	add_child(node)
 	world.keep_clear(at, 15.0)
 	var kit := MeshKit.new()
@@ -125,6 +135,7 @@ func _forge(z: float, aside: float) -> void:
 	var at := land.by_road(z, aside)
 	var node := Node3D.new()
 	node.position = at
+	node.rotation.y = land.heading(z)
 	add_child(node)
 	world.keep_clear(at, 13.0)
 	var kit := MeshKit.new()
@@ -249,3 +260,8 @@ func _people() -> void:
 	var flat := land.by_road(34.0, 12.0)
 	world.keep_clear(flat, 13.0)
 	world.spots.append(Spot.new(flat, "Look over the river flat", world.used.emit.bind("flat"), 6.0))
+	var path := land.by_road(14.0, land.place.river_offset + place_half() + 5.0)
+	world.spots.append(Spot.new(path, "Look along the river path", world.used.emit.bind("path"), 5.0))
+	person(33.0, land.place.river_offset + place_half() + 6.5, {
+		"woman": true, "coat": Color("4c5f56"), "hat": Color("d8d0bc"), "turn": 0.5,
+	})

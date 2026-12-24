@@ -114,6 +114,9 @@ func _stop_at_edge(flat: Vector3) -> Vector3:
 func _stop_at_water(flat: Vector3) -> Vector3:
 	if land == null or flat.length_squared() < 0.01:
 		return flat
+	# On a bridge.
+	if global_position.y > land.place.river_level + 0.9:
+		return flat
 	var next := global_position + flat.normalized() * 0.5
 	var depth := land.water_depth(next.x, next.z)
 	if depth < WADING_DEPTH or depth <= land.water_depth(global_position.x, global_position.z):

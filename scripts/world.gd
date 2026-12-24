@@ -59,6 +59,16 @@ func keep_clear(at: Vector3, radius: float) -> void:
 	_clear.append(Vector3(at.x, at.z, radius))
 
 
+## True on the wooded slopes of a valley, however near the middle they come.
+func _on_ridge(x: float, z: float) -> bool:
+	if place.near_ridge == 0.0:
+		return false
+	return (
+		land.road_x(z) - x > place.ridge_start + 6.0
+		or x - land.river_x(z) > place.river_width * 0.5 + Land.BENCH + 4.0
+	)
+
+
 func _is_clear(x: float, z: float) -> bool:
 	for circle in _clear:
 		if Vector2(x - circle.x, z - circle.y).length_squared() < circle.z * circle.z:
@@ -313,7 +323,7 @@ func _add_woods() -> void:
 
 	_scatter(6.4, NEAR_TREES_END, func(x: float, z: float, away: float) -> void:
 		var edge := place.forest_start + clearing.get_noise_2d(x, z) * 34.0
-		var alone := away < edge
+		var alone := away < edge and not _on_ridge(x, z)
 		if alone and (_rng.randf() > 0.012 or away < 25.0):
 			return
 		if absf(x - land.road_x(z)) < 5.5 * place.road_spread or not _is_clear(x, z):
@@ -545,6 +555,8 @@ func _land_material(shader: Shader) -> ShaderMaterial:
 	material.set_shader_parameter("river_offset", place.river_offset)
 	material.set_shader_parameter("river_width", place.river_width)
 	material.set_shader_parameter("bare", place.bare)
+	material.set_shader_parameter("ridge_start", place.ridge_start if place.near_ridge > 0.0 else 0.0)
+	material.set_shader_parameter("bench", Land.BENCH)
 	return material
 
 

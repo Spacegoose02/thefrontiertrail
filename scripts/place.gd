@@ -18,8 +18,12 @@ var has_fence := false
 var river_offset := 0.0
 var river_width := 18.0
 var river_level := -2.5
-## How high the far bank climbs.
+## How high the ridge across the river climbs.
 var gorge := 0.0
+## How high the ridge on the other side of the road climbs. 0 means none.
+var near_ridge := 0.0
+## How far from the road that ridge begins.
+var ridge_start := 34.0
 ## How steeply the road climbs away from the start, in meters for each meter.
 var climb := 0.0
 ## How steeply the hillside rises on the right of the road and falls on the left.
@@ -45,12 +49,13 @@ static func named(which: String, journey_seed: int) -> Place:
 		"clifton_forge":
 			place.title = "Clifton Forge, on the Jackson River"
 			place.land_seed = 1846
-			place.road_waves = Vector4(7.0, 0.014, 2.0, 0.04)
+			place.road_waves = Vector4(24.0, 0.0125, 3.0, 0.04)
 			place.hills = 0.6
 			place.forest_start = 82.0
 			place.river_offset = 36.0
-			place.gorge = 58.0
-			place.bare = Vector3(2.0, -14.0, 30.0)
+			place.gorge = 105.0
+			place.near_ridge = 90.0
+			place.bare = Vector3(-6.0, -14.0, 28.0)
 			place.start_z = 84.0
 		"alleghany":
 			place.title = "Alleghany Mountain"

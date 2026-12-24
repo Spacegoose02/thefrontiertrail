@@ -35,7 +35,7 @@ func house(z: float, side: float, setback: float, size: Vector2, look: Dictionar
 	var front := land.by_road(z, side * (setback - 1.6))
 	middle.y = maxf(middle.y, front.y)
 	var node := Node3D.new()
-	node.transform = Transform3D(Basis(Vector3.UP, -side * PI / 2.0), middle)
+	node.transform = Transform3D(Basis(Vector3.UP, land.heading(z) - side * PI / 2.0), middle)
 	add_child(node)
 	world.keep_clear(middle, maxf(wide, deep) * 0.5 + 4.5)
 
@@ -244,6 +244,37 @@ func yard(z: float, side: float, near: float, far: float, half: float) -> void:
 			_wall(shape, Transform3D(turned, (a + b) * 0.5 + Vector3.UP * 0.7))
 	add_child(kit.node())
 	world.keep_clear(land.by_road(z, side * (near + far) * 0.5), maxf(half, (far - near) * 0.5) + 3.0)
+
+
+## A plank bridge on posts across the river, level with the banks.
+func bridge(z: float) -> void:
+	var node := Node3D.new()
+	node.position = Vector3(land.river_x(z), land.place.river_level + 1.78, z)
+	node.rotation.y = land.heading(z)
+	add_child(node)
+	world.keep_clear(node.position, land.place.river_width * 0.5 + 9.0)
+	var long := land.place.river_width + 13.0
+	var kit := MeshKit.new()
+	var planks := int(long / 0.42)
+	for i in planks:
+		var x := (i + 0.5) * long / planks - long * 0.5
+		kit.box(Vector3(0.38, 0.1, 3.0), Vector3(x, -0.05, 0), BOARD.darkened(0.05 * (i * 7 % 4)))
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(long, 0.28, 0.24), Vector3(0, -0.24, side * 1.2), BOARD.darkened(0.25))
+		kit.box(Vector3(long, 0.11, 0.09), Vector3(0, 1.0, side * 1.45), BOARD)
+		kit.box(Vector3(long, 0.09, 0.07), Vector3(0, 0.55, side * 1.45), BOARD)
+		for i in 9:
+			var x := lerpf(-long * 0.5 + 0.1, long * 0.5 - 0.1, i / 8.0)
+			kit.box(Vector3(0.14, 1.15, 0.14), Vector3(x, 0.5, side * 1.45), BOARD.darkened(0.1))
+			if i % 2 == 0:
+				kit.box(Vector3(0.3, 4.4, 0.3), Vector3(x, -2.3, side * 1.2), BOARD.darkened(0.3))
+		var rail := BoxShape3D.new()
+		rail.size = Vector3(long, 1.4, 0.15)
+		_wall(rail, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.6, side * 1.45)))
+	node.add_child(kit.node())
+	var deck := BoxShape3D.new()
+	deck.size = Vector3(long, 0.4, 3.0)
+	_wall(deck, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, -0.2, 0)))
 
 
 ## Someone standing beside the road, facing it. Returns where they stand.

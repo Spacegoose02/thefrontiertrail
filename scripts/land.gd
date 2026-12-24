@@ -5,6 +5,8 @@ extends RefCounted
 ## Half the width of the finely detailed square in the middle.
 const INNER := 240.0
 const STEP := 2.0
+## Level ground on the far bank, between the water and the ridge.
+const BENCH := 17.0
 ## Past this distance the wagon road fades into the woods.
 const ROAD_END := 420.0
 
@@ -52,15 +54,27 @@ func height(x: float, z: float) -> float:
 	var across := x - river_x(z)
 	var from_water := absf(across) - place.river_width * 0.5
 	ground += rise * smoothstep(25.0, 200.0, from_water)
-	if across * signf(place.river_offset) > 0.0:
-		ground += place.gorge * smoothstep(10.0, 85.0, from_water)
-	ground = lerpf(place.river_level + 1.7, ground, smoothstep(6.0, 34.0, from_water))
+	var level_until := 6.0
+	if across > 0.0:
+		ground += place.gorge * smoothstep(BENCH, 140.0, from_water)
+		level_until = BENCH
+	else:
+		var beside := road_x(z) - x
+		ground += place.near_ridge * smoothstep(place.ridge_start, 150.0, beside)
+	ground = lerpf(
+		place.river_level + 1.7, ground, smoothstep(level_until, level_until + 28.0, from_water)
+	)
 	return lerpf(place.river_level - 1.8, ground, smoothstep(-6.0, 5.0, from_water))
 
 
 func road_x(z: float) -> float:
 	var waves := place.road_waves
 	return waves.x * sin(z * waves.y) + waves.z * sin(z * waves.w)
+
+
+## Which way the road runs here, as a turn around the vertical.
+func heading(z: float) -> float:
+	return atan2(road_x(z + 1.0) - road_x(z - 1.0), 2.0)
 
 
 ## The river keeps an even distance from the road.

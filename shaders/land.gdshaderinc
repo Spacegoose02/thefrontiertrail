@@ -11,6 +11,11 @@ uniform float river_width = 18.0;
 // A patch of bare earth: x, z and radius.
 uniform vec3 bare = vec3(0.0);
 
+// Valley sides: distance from the road to the near ridge (0 for no valley), and
+// the width of level ground on the far bank.
+uniform float ridge_start = 0.0;
+uniform float bench = 17.0;
+
 float hash(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.1030));
 	p += dot(p, p.yx + 33.33);
@@ -36,6 +41,25 @@ float road_offset(vec2 p) {
 // Distance from the water's edge. Large when there is no river.
 float river_distance(vec2 p) {
 	return river_offset == 0.0 ? 1000.0 : abs(road_offset(p) - river_offset) - river_width * 0.5;
+}
+
+// How deep in the woods this is, on the slopes either side of a valley.
+float ridge_woods(vec2 p) {
+	if (ridge_start == 0.0) {
+		return 0.0;
+	}
+	float near = smoothstep(ridge_start, ridge_start + 12.0, -road_offset(p));
+	float far = road_offset(p) > river_offset
+			? smoothstep(bench, bench + 10.0, river_distance(p)) : 0.0;
+	return max(near, far);
+}
+
+// The level path along the far bank.
+float river_path(vec2 p) {
+	if (ridge_start == 0.0 || road_offset(p) < river_offset) {
+		return 0.0;
+	}
+	return 1.0 - smoothstep(0.8, 1.7, abs(river_distance(p) - 5.0));
 }
 
 float bareness(vec2 p) {

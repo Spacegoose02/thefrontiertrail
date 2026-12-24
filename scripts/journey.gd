@@ -31,6 +31,8 @@ var day := 0
 var miles := 0
 ## Hours lost today to resting and repairs.
 var hours := 0
+## The New River: 0 for low water, 1 for middling, 2 for high.
+var river_stage := 0
 var money := START_MONEY
 ## Your name, your spouse, a daughter and a son.
 var names: Array[String] = ["Martha", "John", "Lucy", "Samuel"]
@@ -47,6 +49,10 @@ var goods: Array[Dictionary] = []
 func _init(new_seed: int) -> void:
 	land_seed = new_seed
 	var file := FileAccess.get_file_as_string(GOODS_PATH)
+	var luck := RandomNumberGenerator.new()
+	luck.seed = land_seed * 31 + 7
+	var roll := luck.randf()
+	river_stage = 0 if roll < 0.4 else (1 if roll < 0.75 else 2)
 	var table: Variant = JSON.parse_string(file)
 	if not table is Dictionary:
 		push_error("Could not read " + GOODS_PATH)
@@ -148,6 +154,19 @@ func leave_behind(id: String) -> void:
 	if count(id) > 0:
 		stock[id] = count(id) - 1
 		changed.emit()
+
+
+func pay(cents: int) -> void:
+	money -= cents
+	changed.emit()
+
+
+## Water gets into the food. Returns how many pounds were lost.
+func spoil(pounds: float) -> int:
+	var lost := minf(pounds, food_pounds())
+	_eat(lost)
+	changed.emit()
+	return int(lost)
 
 
 ## Lets an hour go by. Returns true when that used up the daylight.

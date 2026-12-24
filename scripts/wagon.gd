@@ -29,6 +29,13 @@ var can_tire := false
 ## What the wagon weighs compared with what the team can haul.
 var burden := 0.0
 var rolling := false
+## Leaves the road by this many meters to use the ford.
+var lane := 0.0
+## The front of the team will not pass this point along the road.
+var limit := -INF
+var floating := false
+## Bogged down, or held for some other reason.
+var held := false
 
 var _land: Land
 var _body := AnimatableBody3D.new()
@@ -94,11 +101,14 @@ func follow(leader: Vector3, delta: float) -> void:
 		_roll_back(delta)
 		return
 	var gap := nose_z() - leader.z
-	var beside := absf(leader.x - _land.road_x(leader.z)) < 25.0
+	var beside := absf(leader.x - path_x(leader.z)) < 25.0
 	var top := HORSE_SPEED if animal == "horses" else OX_SPEED
 	var target := 0.0
-	if not _pairs.is_empty() and beside and gap > GAP and gap < CALL_DISTANCE:
+	if not _pairs.is_empty() and beside and gap > GAP and gap < CALL_DISTANCE and not held:
 		target = top * clampf((gap - GAP) / 1.5, 0.25, 1.0)
+	if nose_z() <= limit:
+		target = 0.0
+		speed = 0.0
 	if can_tire:
 		target *= 1.0 - 0.4 * minf(burden, 1.0)
 	speed = move_toward(speed, target, delta * 1.6)
@@ -115,6 +125,22 @@ func follow(leader: Vector3, delta: float) -> void:
 			rolled_back.emit()
 			return
 	_advance(speed * delta)
+
+
+## Drifts across the river without anyone leading it.
+func drift(delta: float) -> void:
+	speed = move_toward(speed, 2.4, delta)
+	_advance(speed * delta)
+
+
+## The wagon's line: the road, or the way down to the ford and back.
+func path_x(at_z: float) -> float:
+	var out := smoothstep(-84.0, -60.0, -at_z) * (1.0 - smoothstep(60.0, 84.0, -at_z))
+	return _land.road_x(at_z) + lane * out
+
+
+func seat() -> Vector3:
+	return _body.global_transform * Vector3(0.0, 1.15, -1.9)
 
 
 ## Stops a wagon that is rolling back.
@@ -144,15 +170,24 @@ func _advance(distance: float) -> void:
 
 
 func _place_on_road() -> void:
-	_stand(_body, z, 1.1)
+	_stand(_body, z, 1.1, 0.5)
 	for i in _pairs.size():
-		_stand(_pairs[i], z - FRONT_TO_TEAM - i * PAIR_LENGTH, 0.8)
+		_stand(_pairs[i], z - FRONT_TO_TEAM - i * PAIR_LENGTH, 0.8, 0.95)
 
 
-func _stand(node: Node3D, at_z: float, reach: float) -> void:
-	var back := _land.on_ground(_land.road_x(at_z + reach), at_z + reach)
-	var front := _land.on_ground(_land.road_x(at_z - reach), at_z - reach)
+## [param sinks] is how deep it sits in the water when floating.
+func _stand(node: Node3D, at_z: float, reach: float, sinks: float) -> void:
+	var back := _footing(at_z + reach, sinks)
+	var front := _footing(at_z - reach, sinks)
 	node.transform = Transform3D(Basis.looking_at(front - back, Vector3.UP), (front + back) * 0.5)
+
+
+func _footing(at_z: float, sinks: float) -> Vector3:
+	var x := path_x(at_z)
+	var y := _land.surface(x, at_z)
+	if floating:
+		y = maxf(y, _land.place.river_level - sinks)
+	return Vector3(x, y, at_z)
 
 
 func _build_wagon() -> void:

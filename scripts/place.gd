@@ -18,6 +18,10 @@ var has_fence := false
 var river_offset := 0.0
 var river_width := 18.0
 var river_level := -2.5
+## True when the river lies across the road instead of beside it.
+var river_crosses := false
+## Depth of the water at the ford, in meters.
+var ford_depth := 0.35
 ## How high the ridge across the river climbs.
 var gorge := 0.0
 ## How high the ridge on the other side of the road climbs. 0 means none.
@@ -36,7 +40,8 @@ var sun_height := 27.0
 var start_z := 62.0
 
 
-static func named(which: String, journey_seed: int) -> Place:
+## [param river_stage] is 0 for low water, 1 for middling and 2 for high.
+static func named(which: String, journey_seed: int, river_stage := 0) -> Place:
 	var place := Place.new()
 	place.id = which
 	match which:
@@ -60,6 +65,17 @@ static func named(which: String, journey_seed: int) -> Place:
 			place.near_ridge = 90.0
 			place.bare = Vector3(-6.0, -14.0, 28.0)
 			place.start_z = 84.0
+		"new_river":
+			place.title = "The New River at Ingles's bridge"
+			place.land_seed = journey_seed + 13
+			place.road_waves = Vector4(6.0, 0.012, 0.0, 0.0)
+			place.hills = 0.5
+			place.forest_start = 132.0
+			place.river_crosses = true
+			place.river_width = 86.0
+			place.river_level = -3.0
+			place.ford_depth = [0.35, 0.6, 1.0][river_stage]
+			place.start_z = 134.0
 		"alleghany":
 			place.title = "Alleghany Mountain"
 			place.land_seed = journey_seed + 7

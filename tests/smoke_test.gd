@@ -93,6 +93,7 @@ func _ready() -> void:
 
 	await _lead_to_camp(main)
 	await _climb_mountain(main)
+	await _cross_river(main)
 
 	var same := Land.new(Place.named("great_road", 1849))
 	var again := Land.new(Place.named("great_road", 1849))
@@ -258,7 +259,7 @@ func _climb_mountain(main: Node3D) -> void:
 		await _wait(0.5)
 	Engine.time_scale = 1.0
 	_check(screens.is_open and stops >= 1 and stops <= 4, "resting gets you to the top (%d stops)" % stops)
-	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_B)
 
 	journey.stock["wheel"] = 1
 	while journey.load_pounds() < journey.can_haul():
@@ -283,6 +284,93 @@ func _climb_mountain(main: Node3D) -> void:
 	await _press(JOY_BUTTON_A)
 	var day := journey.day
 	_check(journey.mend_wheel().contains("no spare") and journey.day == day + 2, "no spare costs two days")
+
+
+## Crosses by each way in turn, and checks what each one costs.
+func _cross_river(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	journey.money = 5000
+	journey.stock["flour"] = 2
+	journey.stock["bacon"] = 0
+
+	journey.river_stage = 0
+	main._go_down()
+	_check(journey.place == "new_river", "the road goes down to the river")
+	await _press(JOY_BUTTON_A)
+	await _wait(0.3)
+	await _lead_wagon(main, 88.0)
+	_check(main.wagon.nose_z() > 85.0, "the team waits for you to choose")
+	await _use(main, "Talk to the toll keeper")
+	await _press(JOY_BUTTON_A)
+	_check(journey.money == 5000 - 300 - 100 * journey.team_pairs(), "the bridge takes a toll")
+	await _lead_wagon(main, -100.0)
+	_check(screens.is_open and main._camped, "the bridge takes the wagon over")
+	await _press(JOY_BUTTON_A)
+
+	journey.river_stage = 1
+	journey.stock["flour"] = 8
+	main.enter("new_river")
+	await _wait(0.3)
+	var money := journey.money
+	main._take_ford()
+	await _lead_wagon(main, -100.0)
+	_check(main.wagon.held, "a heavy wagon bogs down in the ford")
+	player.spawn(
+		main.world.land.on_ground(main.wagon.path_x(main.wagon.z) - 2.4, main.wagon.z) + Vector3.UP * 0.1,
+		-PI / 2.0
+	)
+	await _wait(0.2)
+	await _press(JOY_BUTTON_X)
+	_check(screens.is_open, "X at the wagon offers ways out")
+	screens.close()
+	while journey.load_pounds() > journey.can_haul() * 0.5:
+		var before := journey.load_pounds()
+		journey.leave_behind("flour")
+		journey.leave_behind("wheel")
+		if journey.load_pounds() == before:
+			break
+	await _lead_wagon(main, -100.0)
+	_check(screens.is_open and journey.money == money, "a lighter wagon fords the river for nothing")
+	await _press(JOY_BUTTON_A)
+
+	journey.river_stage = 2
+	journey.stock["flour"] = 8
+	main.enter("new_river")
+	await _wait(0.3)
+	var food := journey.food_pounds()
+	main._take_float()
+	await _press(JOY_BUTTON_A)
+	Engine.time_scale = 4.0
+	await _wait(100.0)
+	Engine.time_scale = 1.0
+	_check(not main.wagon.floating and not player.riding, "the wagon floats across")
+	_check(player.is_on_floor() and player.position.z < -40.0, "you stand on the far bank")
+	_check(journey.food_pounds() < food - 100.0, "fast water ruins some food")
+	await _lead_wagon(main, -100.0)
+	_check(screens.is_open, "the floated wagon gets back to the road")
+	await _press(JOY_BUTTON_A)
+
+
+## Walks ahead of the wagon until it reaches [param goal], stops, or a screen opens.
+func _lead_wagon(main: Node3D, goal: float) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var land: Land = main.world.land
+	var wagon: Wagon = main.wagon
+	Engine.time_scale = 4.0
+	var still := 0
+	for i in 400:
+		if screens.is_open or wagon.nose_z() < goal or still > 12:
+			break
+		var from := wagon.z
+		var z := maxf(wagon.nose_z() - 6.0, -150.0)
+		var x := wagon.path_x(z)
+		player.spawn(Vector3(x, land.surface(x, z) + 0.1, z), 0.0)
+		await _wait(0.5)
+		still = still + 1 if absf(from - wagon.z) < 0.05 else 0
+	Engine.time_scale = 1.0
 
 
 ## Walks on without resting, and ends up beside the wagon once it rolls.

@@ -37,13 +37,15 @@ func build(where: Place) -> void:
 	_add_sky_and_sun()
 	_add_ground()
 	_add_grass()
-	if place.river_offset != 0.0:
+	if place.river_offset != 0.0 or place.river_crosses:
 		_add_river()
 	if not place.has_fence:
 		keep_clear(spawn_point(), 14.0)
 	match place.id:
 		"salem":
 			add_child(Salem.new(self))
+		"new_river":
+			add_child(NewRiver.new(self))
 		"alleghany":
 			add_child(Alleghany.new(self))
 		"clifton_forge":
@@ -73,6 +75,8 @@ func _is_clear(x: float, z: float) -> bool:
 	for circle in _clear:
 		if Vector2(x - circle.x, z - circle.y).length_squared() < circle.z * circle.z:
 			return false
+	if place.river_crosses:
+		return absf(z - land.river_z(x)) > place.river_width * 0.5 + 5.0
 	if place.river_offset != 0.0:
 		return absf(x - land.river_x(z)) > place.river_width * 0.5 + 4.0
 	return true
@@ -247,12 +251,14 @@ func _add_river() -> void:
 	var half := place.river_width * 0.5 + 6.0
 	var rows := 240
 	for row in rows + 1:
-		var z := lerpf(-720.0, 720.0, float(row) / rows)
-		var x := land.river_x(z)
+		var along := lerpf(-720.0, 720.0, float(row) / rows)
 		for side: float in [-1.0, 1.0]:
-			vertices.append(Vector3(x + side * half, place.river_level, z))
+			if place.river_crosses:
+				vertices.append(Vector3(along, place.river_level, land.river_z(along) - side * half))
+			else:
+				vertices.append(Vector3(land.river_x(along) + side * half, place.river_level, along))
 			normals.append(Vector3.UP)
-			uvs.append(Vector2(side * half, z))
+			uvs.append(Vector2(side * half, along))
 		if row < rows:
 			var a := row * 2
 			indices.append_array([a, a + 1, a + 3, a, a + 3, a + 2])
@@ -266,6 +272,10 @@ func _add_river() -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/water.gdshader")
+	material.set_shader_parameter("half_width", place.river_width * 0.5)
+	if place.river_crosses:
+		material.set_shader_parameter("ford_at", Land.FORD)
+		material.set_shader_parameter("ford_strength", 1.0 - place.ford_depth * 0.6)
 	mesh.surface_set_material(0, material)
 	var water := MeshInstance3D.new()
 	water.name = "River"
@@ -554,6 +564,7 @@ func _land_material(shader: Shader) -> ShaderMaterial:
 	material.set_shader_parameter("forest_start", place.forest_start)
 	material.set_shader_parameter("river_offset", place.river_offset)
 	material.set_shader_parameter("river_width", place.river_width)
+	material.set_shader_parameter("river_crosses", place.river_crosses)
 	material.set_shader_parameter("bare", place.bare)
 	material.set_shader_parameter("ridge_start", place.ridge_start if place.near_ridge > 0.0 else 0.0)
 	material.set_shader_parameter("bench", Land.BENCH)

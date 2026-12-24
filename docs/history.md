@@ -25,6 +25,13 @@ Invented or changed: the forge and the settlement were about two miles apart and
 
 The road west had to cross Alleghany Mountain between Salem and Christiansburg. ([Virginia Places](https://www.virginiaplaces.org/rail/vt.html)) The teamster, the spring, the grade and the exact line of the road are invented.
 
+## The New River
+
+- Thomas Ingles finished a covered toll bridge here in February 1843, and it stood until 1864. The ferry seems to have stopped by 1847. The Ingles tavern stood by the crossing. ([Wikipedia](https://en.wikipedia.org/wiki/Ingles_Ferry))
+- The bridge was about 600 feet long. It is a little over half that in the game.
+
+Invented: the toll, which is set high enough to make the choice matter, the ford, how the river rises and falls, and the toll keeper.
+
 ## Prices and distances
 
 `data/goods.json` gives the basis for each price. Those marked "estimate" need a period source, and the higher prices at the ironworks are a game rule. The 50 miles and four days to Clifton Forge, and 12 miles for the first day west, are approximate.

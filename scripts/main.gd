@@ -3,6 +3,12 @@ extends Node3D
 
 const CAMP_Z := -150.0
 const SUMMIT_Z := -128.0
+const FAR_BANK_Z := -92.0
+const TOLL_WAGON := 300
+const TOLL_ANIMAL := 50
+## The heaviest load, compared with what the team can haul, that will not bog
+## down in the ford at low and at middling water.
+const FORD_LIMITS := [0.9, 0.5]
 const NORTH_DAYS := 4
 const NORTH_MILES := 50
 
@@ -52,7 +58,7 @@ func enter(place_id: String) -> void:
 	world.name = "World"
 	world.used.connect(use)
 	add_child(world)
-	world.build(Place.named(place_id, journey.land_seed))
+	world.build(Place.named(place_id, journey.land_seed, journey.river_stage))
 
 	# In Salem the wagon waits by the livery. On the road it starts behind you.
 	var wagon_z := -52.0 if place_id == "salem" else 0.0
@@ -68,6 +74,12 @@ func enter(place_id: String) -> void:
 		_wagon_spot = Spot.new(Vector3.ZERO, "", _use_wagon, 4.4)
 		world.spots.append(_wagon_spot)
 
+	if place_id == "new_river":
+		wagon.limit = NewRiver.WAIT_Z
+		_wagon_spot = Spot.new(Vector3.ZERO, "See to the wagon", _use_bogged_wagon, 0.0)
+		world.spots.append(_wagon_spot)
+
+	player.riding = false
 	player.land = world.land
 	player.spawn(world.spawn_point(), world.spawn_yaw())
 	_on_journey_changed()
@@ -77,7 +89,12 @@ func _physics_process(delta: float) -> void:
 	if journey.place == "salem":
 		return
 	wagon.burden = float(journey.load_pounds()) / maxf(journey.can_haul(), 1.0)
+	if wagon.floating:
+		_float_across(delta)
+		return
 	wagon.follow(player.global_position, delta)
+	if journey.place == "new_river":
+		_watch_the_crossing()
 	if journey.place == "alleghany":
 		_watch_the_climb()
 	if journey.place == "great_road" and not _camped and wagon.nose_z() < CAMP_Z + 12.0:
@@ -178,12 +195,129 @@ func _on_crashed() -> void:
 		_night_on_the_mountain("You fit the spare wheel, and by then the light has gone.")
 
 
-func _reach_summit() -> void:
-	var happened := journey.travel(1, 10)
+func _toll() -> int:
+	return TOLL_WAGON + TOLL_ANIMAL * 2 * journey.team_pairs()
+
+
+func _choose_crossing() -> void:
+	if wagon.limit == -INF:
+		screens.tell("The toll keeper", "\"You have made your choice. Good luck to you.\"")
+		return
+	var water: String = [
+		"The river is low. You can see stones all the way over at the ford.",
+		"The river is middling, about knee deep at the ford. A heavy wagon would bog.",
+		"The river is high and brown. Nobody is fording today.",
+	][journey.river_stage]
+	var choices := []
+	if journey.money >= _toll():
+		choices.append(["Pay %s and use the bridge" % Journey.dollars(_toll()), _take_bridge])
+	if journey.river_stage < 2:
+		choices.append(["Ford the river, for nothing", _take_ford])
+	choices.append(["Seal the wagon and float it  (1 day)", _take_float])
+	if journey.river_stage > 0:
+		choices.append(["Wait a day for the water to drop", _wait_for_river])
+	choices.append(["Think it over", screens.close])
+	screens.choose("The New River", "%s\n\nThe toll is %s and you have %s. The wagon holds %d lb, and your team can haul %d lb." % [
+		water, Journey.dollars(_toll()), Journey.dollars(journey.money),
+		journey.load_pounds(), journey.can_haul()
+	], choices)
+
+
+func _take_bridge() -> void:
+	journey.pay(_toll())
+	wagon.limit = -INF
+	world.used.emit("open_gate")
+	screens.close()
+	hud.show_message("The bar goes up. Lead the wagon across.", 5.0)
+
+
+func _take_ford() -> void:
+	wagon.limit = -INF
+	wagon.lane = Land.FORD
+	screens.close()
+	hud.show_message("Lead the wagon to the broken water, down to the right.", 6.0)
+
+
+func _take_float() -> void:
+	var happened := journey.travel(1, 0)
+	wagon.limit = -INF
+	wagon.lane = Land.FORD
+	wagon.floating = true
+	player.riding = true
+	var lost := 0
+	if journey.river_stage == 2 and float(journey.load_pounds()) > journey.can_haul() * 0.5:
+		lost = journey.spoil(150.0)
+	var words := "You spend the day packing the seams with tallow and rag. %s\n\nThen the team swims and the wagon floats behind it." % happened
+	if lost > 0:
+		words += "\n\nShe rides low in fast water. Some comes over the side, and %d lb of food is ruined." % lost
+	screens.choose("Floating the wagon", words, [["Push off", screens.close]])
+
+
+func _wait_for_river() -> void:
+	var happened := journey.travel(1, 0)
+	journey.river_stage -= 1
+	enter("new_river")
+	screens.tell("A day by the river", "%s\n\nThe water has dropped. It is %s." % [
+		happened, journey.date_text()
+	])
+
+
+func _float_across(delta: float) -> void:
+	wagon.drift(delta)
+	player.global_position = wagon.seat()
+	if wagon.z < -world.place.river_width * 0.5 - 14.0:
+		wagon.floating = false
+		player.riding = false
+		player.spawn(
+			world.land.on_ground(wagon.path_x(wagon.z) - 2.6, wagon.z) + Vector3.UP * 0.2, player.yaw
+		)
+		hud.show_message("You are across. Lead the wagon back up to the road.", 5.0)
+
+
+func _bogs_down() -> bool:
+	if journey.river_stage > 1 or absf(wagon.z) > 12.0 or wagon.lane == 0.0:
+		return false
+	return wagon.burden > FORD_LIMITS[journey.river_stage]
+
+
+func _watch_the_crossing() -> void:
+	var bogged := _bogs_down()
+	if bogged and not wagon.held:
+		hud.show_message("The wheels sink into the bed. The load is too heavy!", 5.0)
+	wagon.held = bogged
+	_wagon_spot.at = Vector3(wagon.path_x(wagon.z), 0.0, wagon.z)
+	_wagon_spot.reach = 4.6 if bogged else 0.0
+	if not _camped and wagon.nose_z() < FAR_BANK_Z:
+		_camped = true
+		_reach_far_bank()
+
+
+func _use_bogged_wagon() -> void:
+	screens.choose("Stuck in the ford", "The wagon holds %d lb. Get it down to %d lb and the team can pull it free." % [
+		journey.load_pounds(), int(journey.can_haul() * FORD_LIMITS[journey.river_stage])
+	], [
+		["Throw out part of the load", screens.lighten.bind(journey)],
+		["Carry the load over by hand  (1 day, and some food gets wet)", _carry_over],
+		["Think it over", screens.close],
+	])
+
+
+func _carry_over() -> void:
+	var happened := journey.travel(1, 0)
+	var lost := journey.spoil(50.0)
+	# The empty wagon comes out easily, past the soft part of the bed.
+	wagon.z = -13.0
+	screens.tell("Carrying it over", "Trip after trip, sack after sack, with the river pulling at your knees. %d lb of food gets wet and is ruined. %s" % [
+		lost, happened
+	])
+
+
+func _reach_far_bank() -> void:
+	var happened := journey.travel(1, 2)
 	screens.choose(
-		"The top of Alleghany Mountain",
-		"The road levels, and the team stands and blows. Behind you is the valley you came from. Ahead the land rolls away west toward Christiansburg.\n\nYou camp where you are. %s\n\nIt is %s. This is as far as the road goes in this version. The New River comes next." % [
-			happened, journey.date_text()
+		"Across the New River",
+		"You camp near the old Ingles tavern, on the far side of the river. The country opens out ahead, and people here talk about land.\n\n%s\n\nIt is %s, and you have %s. This is as far as the road goes in this version. Choosing a home site comes next." % [
+			happened, journey.date_text(), Journey.dollars(journey.money)
 		],
 		[
 			["Look around", screens.close],
@@ -191,6 +325,29 @@ func _reach_summit() -> void:
 		]
 	)
 	screens.on_cancel(screens.close)
+
+
+func _reach_summit() -> void:
+	var happened := journey.travel(1, 10)
+	screens.choose(
+		"The top of Alleghany Mountain",
+		"The road levels, and the team stands and blows. Behind you is the valley you came from. Ahead the land rolls away west toward Christiansburg.\n\nYou camp where you are. %s\n\nIt is %s." % [
+			happened, journey.date_text()
+		],
+		[
+			["Go on to the New River", _go_down],
+			["Look around first", screens.close],
+		]
+	)
+	world.spots.append(Spot.new(
+		world.land.by_road(wagon.z, 0.0), "Break camp and go on", _go_down, 4.4
+	))
+	_wagon_spot.reach = 0.0
+
+
+func _go_down() -> void:
+	_go("new_river", 1, 15, "Down to the New River",
+		"The far side of the mountain is gentler. You pass through Christiansburg by noon, and by evening you can hear the river.")
 
 
 func _go_up() -> void:
@@ -216,6 +373,10 @@ func use(what: String) -> void:
 				"\"We feed a good many hands and grow nothing. I buy flour and bacon at mountain prices.\"")
 		"roads":
 			_leave_salem()
+		"toll":
+			_choose_crossing()
+		"open_gate":
+			pass
 		"spring":
 			_water_team()
 		"forge_roads":
@@ -316,7 +477,11 @@ func _todo() -> String:
 				return "The load is too heavy for your team"
 			return "Choose a road at the signpost, past the livery"
 		"alleghany":
-			return "Go and look around" if _camped else _breath_words()
+			return "Go to the wagon to break camp" if _camped else _breath_words()
+		"new_river":
+			if _camped:
+				return "Go and look around"
+			return "Talk to the toll keeper" if wagon.limit > -INF else "Get the wagon across"
 		"clifton_forge":
 			return "Look around the ironworks, then find the signpost"
 	return "Go to the wagon to break camp" if _camped else "Lead the wagon west"

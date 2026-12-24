@@ -2,7 +2,7 @@ extends Node
 ## Saves pictures of the game to build/screenshots, and small copies to
 ## build/small that GitHub prints into its log.
 ## Run: godot --path . --resolution 1920x1200 res://tests/screenshots.tscn -- salem
-## The last word is the place to photograph: salem, clifton_forge, great_road or alleghany.
+## The last word is the place to photograph: salem, clifton_forge, great_road, alleghany or new_river.
 
 const FOLDER := "res://build/screenshots"
 const SMALL := "res://build/small"
@@ -28,6 +28,8 @@ func _ready() -> void:
 			await _salem()
 		"clifton_forge":
 			await _clifton_forge()
+		"new_river":
+			await _new_river()
 		"alleghany":
 			await _alleghany()
 		_:
@@ -87,6 +89,28 @@ func _alleghany() -> void:
 	await _from(-50.0, -1.0, 1.3, "23-overlook")
 	await _from(112.0, 1.5, 3.1, "24-looking-down")
 	await _from(-134.0, 0.0, 1.2, "25-summit")
+
+
+func _new_river() -> void:
+	_load_wagon()
+	_screens.close()
+	_main.journey.river_stage = 1
+	_main.enter("new_river")
+	await _shoot("30-new-river")
+	await _from(82.0, 0.0, 0.35, "31-toll-house")
+	await _from(62.0, 1.0, 0.0, "32-bridge-mouth")
+	await _from(56.0, 36.0, 0.45, "33-ford-and-bridge")
+	_player.spawn(Vector3(_main.world.land.road_x(20.0), 0.35, 20.0), 0.0)
+	await _shoot("34-inside-the-bridge")
+	_main.use("toll")
+	await _shoot("35-choices")
+	_main._take_float()
+	_screens.close()
+	_main.wagon.z = 20.0
+	await _shoot("36-floating")
+	_main.wagon.floating = false
+	_player.riding = false
+	await _from(-70.0, 3.0, 0.5, "37-far-bank")
 
 
 func _load_wagon() -> void:

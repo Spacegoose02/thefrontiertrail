@@ -8,6 +8,7 @@ uniform float road_spread = 1.0;
 // 0 when there is no river.
 uniform float river_offset = 0.0;
 uniform float river_width = 18.0;
+uniform bool river_crosses = false;
 // A patch of bare earth: x, z and radius.
 uniform vec3 bare = vec3(0.0);
 
@@ -40,6 +41,9 @@ float road_offset(vec2 p) {
 
 // Distance from the water's edge. Large when there is no river.
 float river_distance(vec2 p) {
+	if (river_crosses) {
+		return abs(p.y - 9.0 * sin(p.x * 0.009)) - river_width * 0.5;
+	}
 	return river_offset == 0.0 ? 1000.0 : abs(road_offset(p) - river_offset) - river_width * 0.5;
 }
 

@@ -25,6 +25,8 @@ var pitch := 0.0
 var edge_radius := INF
 ## Used to keep the player out of deep water.
 var land: Land
+## Carried along by something else, such as a floating wagon.
+var riding := false
 
 var _running := false
 var _run_latched := false
@@ -66,6 +68,8 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if riding:
+		return
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	_update_running(stick)
 

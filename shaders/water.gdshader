@@ -2,6 +2,11 @@ shader_type spatial;
 
 // UV is meters across from the middle of the river, and meters along it.
 
+uniform float half_width = 9.0;
+// Where along the river the shallow bar lies, and how much the water breaks on it.
+uniform float ford_at = 100000.0;
+uniform float ford_strength = 0.0;
+
 float hash(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.1030));
 	p += dot(p, p.yx + 33.33);
@@ -31,9 +36,12 @@ void fragment() {
 
 	vec3 deep = vec3(0.035, 0.075, 0.07);
 	vec3 shallow = vec3(0.13, 0.15, 0.09);
-	vec3 color = mix(deep, shallow, smoothstep(4.0, 11.0, abs(UV.x)));
+	vec3 color = mix(deep, shallow, smoothstep(half_width - 5.0, half_width + 2.0, abs(UV.x)));
 	// Broken water where the river runs over stones.
 	float riffle = smoothstep(0.55, 0.8, value_noise(vec2(UV.x * 0.12, UV.y * 0.035)));
+	float bar = (1.0 - smoothstep(6.0, 13.0, abs(UV.y - ford_at))) * ford_strength;
+	color = mix(color, shallow * 1.5, bar * 0.8);
+	riffle = max(riffle, bar);
 	color = mix(color, vec3(0.62, 0.66, 0.64), riffle * smoothstep(0.62, 0.80, here));
 	ALBEDO = color;
 	ROUGHNESS = 0.12;

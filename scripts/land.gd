@@ -10,6 +10,11 @@ const BENCH := 17.0
 ## Past this distance the wagon road fades into the woods.
 const ROAD_END := 420.0
 
+## Where the ford lies, in meters to the right of the road.
+const FORD := 40.0
+## Height of the bridge deck above the water.
+const DECK := 3.25
+
 var place: Place
 
 var _hills := FastNoiseLite.new()
@@ -47,6 +52,8 @@ func height(x: float, z: float) -> float:
 	var rise := 0.0
 	if away > 130.0:
 		rise = smoothstep(130.0, 1050.0, away) * (135.0 + _ridges.get_noise_2d(x, z) * 190.0)
+	if place.river_crosses:
+		return _across_the_road(x, z, ground, rise)
 	if place.river_offset == 0.0:
 		return ground + rise
 
@@ -67,9 +74,39 @@ func height(x: float, z: float) -> float:
 	return lerpf(place.river_level - 1.8, ground, smoothstep(-6.0, 5.0, from_water))
 
 
+## A wide river across the road, with a raised approach to the bridge and a
+## shallow bar to one side of it.
+func _across_the_road(x: float, z: float, ground: float, rise: float) -> float:
+	var from_water := absf(z - river_z(x)) - place.river_width * 0.5
+	var beside := x - road_x(z)
+	ground += rise * smoothstep(25.0, 220.0, from_water)
+	var bank := place.river_level + lerpf(DECK - 0.05, 1.7, smoothstep(6.0, 22.0, absf(beside)))
+	ground = lerpf(bank, ground, smoothstep(8.0, 48.0, from_water))
+	var shallow := 1.0 - smoothstep(7.0, 13.0, absf(beside - FORD))
+	var bed := place.river_level - lerpf(2.6, place.ford_depth, shallow)
+	return lerpf(bed, ground, smoothstep(-9.0, 4.0, from_water))
+
+
 func road_x(z: float) -> float:
 	var waves := place.road_waves
 	return waves.x * sin(z * waves.y) + waves.z * sin(z * waves.w)
+
+
+## The middle of a river that lies across the road.
+func river_z(x: float) -> float:
+	return 9.0 * sin(x * 0.009)
+
+
+## What a wagon stands on: the ground, or the bridge where there is one.
+func surface(x: float, z: float) -> float:
+	var ground := height(x, z)
+	if place.river_crosses and absf(x - road_x(z)) < 2.8 and absf(z) < bridge_half():
+		return maxf(ground, place.river_level + DECK)
+	return ground
+
+
+func bridge_half() -> float:
+	return place.river_width * 0.5 + 6.0
 
 
 ## Which way the road runs here, as a turn around the vertical.
@@ -83,9 +120,10 @@ func river_x(z: float) -> float:
 
 
 func water_depth(x: float, z: float) -> float:
-	if place.river_offset == 0.0:
-		return 0.0
-	if absf(x - river_x(z)) > place.river_width:
+	if place.river_crosses:
+		if absf(z - river_z(x)) > place.river_width * 0.5 + 4.0:
+			return 0.0
+	elif place.river_offset == 0.0 or absf(x - river_x(z)) > place.river_width:
 		return 0.0
 	return maxf(place.river_level - height(x, z), 0.0)
 

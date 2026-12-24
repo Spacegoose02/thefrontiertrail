@@ -3,6 +3,13 @@
 uniform vec4 road_waves;
 uniform float road_end;
 uniform float forest_start;
+// Wider than 1 for a town street.
+uniform float road_spread = 1.0;
+// 0 when there is no river.
+uniform float river_offset = 0.0;
+uniform float river_width = 18.0;
+// A patch of bare earth: x, z and radius.
+uniform vec3 bare = vec3(0.0);
 
 float hash(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.1030));
@@ -24,6 +31,15 @@ float value_noise(vec2 p) {
 // Signed distance across the road from its middle, in meters.
 float road_offset(vec2 p) {
 	return p.x - (road_waves.x * sin(p.y * road_waves.y) + road_waves.z * sin(p.y * road_waves.w));
+}
+
+// Distance from the water's edge. Large when there is no river.
+float river_distance(vec2 p) {
+	return river_offset == 0.0 ? 1000.0 : abs(road_offset(p) - river_offset) - river_width * 0.5;
+}
+
+float bareness(vec2 p) {
+	return bare.z == 0.0 ? 0.0 : 1.0 - smoothstep(bare.z * 0.7, bare.z, length(p - bare.xy));
 }
 
 float road_strength(vec2 p) {

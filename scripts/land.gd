@@ -1,51 +1,86 @@
 class_name Land
 extends RefCounted
-## The shape of the ground. The same seed always gives the same land.
+## The shape of the ground. The same place always gives the same land.
 
 ## Half the width of the finely detailed square in the middle.
 const INNER := 240.0
 const STEP := 2.0
-## The road is two sine waves: size and frequency of each.
-const ROAD_WAVES := Vector4(13.0, 0.017, 5.0, 0.043)
 ## Past this distance the wagon road fades into the woods.
 const ROAD_END := 420.0
+
+var place: Place
 
 var _hills := FastNoiseLite.new()
 var _bumps := FastNoiseLite.new()
 var _ridges := FastNoiseLite.new()
 
 
-func _init(land_seed: int) -> void:
-	_hills.seed = land_seed
+func _init(where: Place) -> void:
+	place = where
+	_hills.seed = place.land_seed
 	_hills.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_hills.frequency = 0.0075
 	_hills.fractal_octaves = 2
-	_bumps.seed = land_seed + 1
+	_bumps.seed = place.land_seed + 1
 	_bumps.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_bumps.frequency = 0.045
 	_bumps.fractal_octaves = 2
-	_ridges.seed = land_seed + 2
+	_ridges.seed = place.land_seed + 2
 	_ridges.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_ridges.frequency = 0.0016
 	_ridges.fractal_octaves = 3
 
 
 func height(x: float, z: float) -> float:
-	var ground := _hills.get_noise_2d(x, z) * 6.5
+	var ground := _hills.get_noise_2d(x, z) * 6.5 * place.hills
 	var smoothness := smoothstep(2.0, 9.0, absf(x - road_x(z)))
-	ground += _bumps.get_noise_2d(x, z) * 0.55 * smoothness
+	ground += _bumps.get_noise_2d(x, z) * 0.55 * smoothness * minf(place.hills * 2.0, 1.0)
+	if place.climb != 0.0:
+		# It levels off at the top.
+		ground -= place.climb * clampf(z, -122.0, INNER)
+		# The road is a shelf cut into the hillside.
+		var beside := x - road_x(z)
+		ground += place.side_slope * signf(beside) * clampf(absf(beside) - 4.0, 0.0, 75.0)
 	var away := sqrt(x * x + z * z)
+	var rise := 0.0
 	if away > 130.0:
-		var rise := smoothstep(130.0, 1050.0, away)
-		ground += rise * (135.0 + _ridges.get_noise_2d(x, z) * 190.0)
-	return ground
+		rise = smoothstep(130.0, 1050.0, away) * (135.0 + _ridges.get_noise_2d(x, z) * 190.0)
+	if place.river_offset == 0.0:
+		return ground + rise
+
+	# The river cuts through the ridges, so its valley stays low all the way out.
+	var across := x - river_x(z)
+	var from_water := absf(across) - place.river_width * 0.5
+	ground += rise * smoothstep(25.0, 200.0, from_water)
+	if across * signf(place.river_offset) > 0.0:
+		ground += place.gorge * smoothstep(10.0, 85.0, from_water)
+	ground = lerpf(place.river_level + 1.7, ground, smoothstep(6.0, 34.0, from_water))
+	return lerpf(place.river_level - 1.8, ground, smoothstep(-6.0, 5.0, from_water))
 
 
 func road_x(z: float) -> float:
-	return (
-		ROAD_WAVES.x * sin(z * ROAD_WAVES.y) + ROAD_WAVES.z * sin(z * ROAD_WAVES.w)
-	)
+	var waves := place.road_waves
+	return waves.x * sin(z * waves.y) + waves.z * sin(z * waves.w)
+
+
+## The river keeps an even distance from the road.
+func river_x(z: float) -> float:
+	return road_x(z) + place.river_offset
+
+
+func water_depth(x: float, z: float) -> float:
+	if place.river_offset == 0.0:
+		return 0.0
+	if absf(x - river_x(z)) > place.river_width:
+		return 0.0
+	return maxf(place.river_level - height(x, z), 0.0)
 
 
 func on_ground(x: float, z: float) -> Vector3:
 	return Vector3(x, height(x, z), z)
+
+
+## A spot on the ground [param aside] meters to the right of the road, for
+## someone walking away from the start. Negative is to the left.
+func by_road(z: float, aside: float) -> Vector3:
+	return on_ground(road_x(z) + aside, z)

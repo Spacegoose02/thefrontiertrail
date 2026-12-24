@@ -1,0 +1,30 @@
+# What is real and what is invented
+
+The trip starts on October 1, 1849. This page lists what the game takes from the record, and what is a guess that still needs a source.
+
+## Salem
+
+- Roanoke County was created in 1838 and Salem became its seat. Taverns, stables, blacksmiths and wagon repair served travelers on the Great Road. ([Salem Museum](https://salemmuseum.org/?p=363))
+- William C. Williams built his brick house and store in 1845, at the east end of downtown. ([Salem Museum](https://salemmuseum.org/?p=372))
+- The courthouse dates from 1841. An unofficial count in 1840 gave 450 people. ([Downtown Salem nomination](https://www.dhr.virginia.gov/VLR_to_transfer/PDFNoms/129-0075_Downtown_Salem_HD_1996_Final_Nomination.pdf))
+- About a third of the county was enslaved in 1860. ([Cardinal News](https://cardinalnews.org/2024/03/04/roanoke-county-wills-put-names-to-the-story-of-slavery/)) The clerk's line applies that figure to 1849.
+
+Invented: the street plan, the look of the courthouse and most other buildings, and every person.
+
+## Clifton Forge
+
+- William Lyle Alexander's forge stood in the gorge near today's Iron Gate and was named for his father's estate, Clifton. ([Visit Clifton Forge](https://visitcliftonforgeva.com/history/)) The source gives no date for it.
+- Clifton Furnace was built in 1846, 34 feet square at the base and tapering, and went out of blast in 1854. ([Wikipedia](https://en.wikipedia.org/wiki/Clifton_Furnace))
+- The settlement on the river belonged to the Williamson and Smith families. A turnpike ran along the north side of the Jackson River. ([Clifton Forge nomination](https://www.dhr.virginia.gov/VLR_to_transfer/PDFNoms/105-0017_Clifton_Forge_Commercial_HD_1991_NRHP_nomination.pdf))
+- There were no trains yet. The first reached Jackson's River Station on July 10, 1857. ([Historical marker](https://www.hmdb.org/m.asp?m=107983))
+- Ironworks in this part of Virginia depended on enslaved workers. Many Virginia companies hired them from their owners, and account books from nearby Etna Furnace record pay for "overwork". ([Library of Virginia](https://uncommonwealth.lva.virginia.gov/?p=2388), [iron industry study](https://www.dhr.virginia.gov/VLR_to_transfer/PDFNoms/011-5116_Iron_Industry_of_Virginia_MPD_1996_Draft_Nomination.pdf)) The hammerman is based on that wider record. We have not found a source on who worked at Clifton itself.
+
+Invented or changed: the forge and the settlement were about two miles apart and are brought together here. The furnace and forge are shown working side by side. The buildings, the people and what they say are made up.
+
+## Alleghany Mountain
+
+The road west had to cross Alleghany Mountain between Salem and Christiansburg. ([Virginia Places](https://www.virginiaplaces.org/rail/vt.html)) The teamster, the spring, the grade and the exact line of the road are invented.
+
+## Prices and distances
+
+`data/goods.json` gives the basis for each price. Those marked "estimate" need a period source, and the higher prices at the ironworks are a game rule. The 50 miles and four days to Clifton Forge, and 12 miles for the first day west, are approximate.

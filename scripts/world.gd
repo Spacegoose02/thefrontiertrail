@@ -38,6 +38,8 @@ var _falling: GPUParticles3D
 var _falling_kind := ""
 ## How much light the open sky gives, before any roof.
 var _daylight := 1.0
+## How bright the sky itself is drawn. Storm clouds are dark.
+var _sky_light := 1.0
 var _mown: Image
 var _mown_map: ImageTexture
 var _mown_changed := false
@@ -105,7 +107,7 @@ static func set_season(day: int, snow := 0.0) -> void:
 func set_time(day: int, hour: float, weather: String) -> void:
 	var half := Almanac.light_hours(day) * 0.5
 	var height := maxf(Almanac.noon_height(day), place.sun_height * 0.8) * cos((hour - 12.0) / half * PI * 0.5)
-	var gloom: float = {"clear": 0.0, "cloudy": 0.65, "fog": 0.8, "rain": 0.9, "storm": 1.0, "snow": 0.85}[weather]
+	var gloom: float = {"clear": 0.0, "cloudy": 0.65, "fog": 0.8, "rain": 0.9, "downpour": 1.0, "thunder": 1.0, "snow": 0.85, "blizzard": 0.95}[weather]
 	var day_part := smoothstep(-9.0, 5.0, height)
 	var turn := deg_to_rad((hour - 12.0) * 15.0)
 	var up := deg_to_rad(maxf(height, 2.0))
@@ -125,30 +127,44 @@ func set_time(day: int, hour: float, weather: String) -> void:
 	_sky.set_shader_parameter("night", 1.0 - day_part)
 	_daylight = lerpf(1.6, 1.0, day_part)
 	_air.fog_light_color = Color(0.03, 0.04, 0.07).lerp(Color(0.56, 0.66, 0.80).lerp(Color(0.62, 0.65, 0.69), gloom), day_part)
-	_air.fog_density = {"fog": 0.016, "snow": 0.007, "rain": 0.004, "storm": 0.005}.get(weather, 0.0011)
+	_air.fog_density = {"fog": 0.016, "snow": 0.007, "rain": 0.004, "downpour": 0.010, "thunder": 0.006, "blizzard": 0.045}.get(weather, 0.0011)
+	var dark: float = {"thunder": 0.5, "downpour": 0.65, "blizzard": 0.8}.get(weather, 1.0)
+	if dark != _sky_light:
+		_sky_light = dark
+		_air.background_energy_multiplier = dark
+	_air.fog_light_color *= dark
 	_fall(weather)
+
+
+## The whole sky flashes, twice in quick succession.
+func lightning() -> void:
+	var flash := create_tween()
+	for strength: float in [3.4, _sky_light, 2.6, _sky_light]:
+		flash.tween_property(_air, "background_energy_multiplier", strength, 0.05 if strength > 1.0 else 0.16)
 
 
 ## Rain or snow around the player.
 func _fall(weather: String) -> void:
-	var kind := "rain" if weather == "storm" else weather
+	var kind := weather
 	if kind == _falling_kind:
 		return
 	_falling_kind = kind
 	if _falling != null:
 		_falling.queue_free()
 		_falling = null
-	if kind != "rain" and kind != "snow":
+	if not Almanac.is_wet(kind) and kind != "snow" and kind != "blizzard":
 		return
-	var snow := kind == "snow"
+	var snow := kind == "snow" or kind == "blizzard"
+	var hard := kind == "blizzard" or kind == "downpour" or kind == "thunder"
 	var moves := ParticleProcessMaterial.new()
 	moves.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	moves.emission_box_extents = Vector3(15, 1.5, 15)
-	moves.direction = Vector3(0.18, -1.0, 0.08)
+	moves.direction = Vector3(2.2, -1.0, 0.9) if kind == "blizzard" else Vector3(0.18, -1.0, 0.08)
 	moves.spread = 14.0 if snow else 1.5
 	moves.gravity = Vector3.ZERO
-	moves.initial_velocity_min = 1.3 if snow else 15.0
-	moves.initial_velocity_max = 2.1 if snow else 18.0
+	var fast := 5.0 if kind == "blizzard" else 1.0
+	moves.initial_velocity_min = 1.3 * fast if snow else 15.0
+	moves.initial_velocity_max = 2.1 * fast if snow else 18.0
 	var paint := StandardMaterial3D.new()
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 	paint.albedo_color = Color(0.95, 0.97, 1.0, 0.9) if snow else Color(0.75, 0.82, 0.92, 0.28)
@@ -159,8 +175,8 @@ func _fall(weather: String) -> void:
 	_falling = GPUParticles3D.new()
 	_falling.process_material = moves
 	_falling.draw_pass_1 = drop
-	_falling.amount = 2200 if snow else 1100
-	_falling.lifetime = 7.0 if snow else 0.75
+	_falling.amount = (2200 if snow else 1100) * (2 if hard else 1)
+	_falling.lifetime = (3.0 if hard else 7.0) if snow else 0.75
 	_falling.preprocess = _falling.lifetime
 	_falling.local_coords = false
 	_falling.visibility_aabb = AABB(Vector3(-20, -20, -20), Vector3(40, 40, 40))

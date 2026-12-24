@@ -48,6 +48,11 @@ The valley, the land for sale, its prices and the farmer are invented, and so is
 - **Crops.** Corn, wheat, pumpkins and a kitchen garden are planted here in the seasons usual for the Virginia mountains, from general knowledge. Seed prices are estimates.
 - **Cholera.** There was a cholera epidemic in the United States in 1849, which is why a child may need a home. The child and the neighbor are invented.
 - **Family.** Nobody marries before 18, and nobody dies in childbirth, though many women did then. The chance of a child, how matches are made and how many a house sleeps are game rules.
+- **Keeping food.** Early Appalachian settlers smoked and salted meat, sliced and dried pumpkins, and kept roots in cellars, [says the Transylvania County Library](https://library.transylvaniacounty.org/food-preservation-in-appalachia/) in the North Carolina mountains. How long food lasts, and how fast it spoils, are game rules.
+- **Guarding crops.** Straw over the rows, a brush windbreak, a ditch and a scarecrow are old and simple methods, used here from general knowledge. We have not found a source that places them on a farm in this part of Virginia in 1849.
+- **Hunting.** Virginia had plenty of deer at settlement, and overhunting had [nearly wiped them out by 1900](https://dwr.virginia.gov/wildlife/deer/deer-management-program/). Wild turkeys were [at their lowest from about 1880 to 1910](https://dwr.virginia.gov/wildlife/turkey/history/). The game assumes that both could still be found in the mountains in 1849, and that hunting the same woods hard empties them.
+- **The rifle.** It is a muzzle-loader with a percussion cap. Caps were [patented in the United States in 1822](https://www.nps.gov/fosc/learn/education/weaponevolution.htm) and kept working in the wet far better than flints. Eight seconds to load is much quicker than real life, and the misfires in rain are a game rule.
+- **Storms and cold.** How often storms come, what they do to crops, how fast you freeze and how often a flint catches are game rules. Lightning strikes your place far more often than it would in life.
 - **Game rules.** The hours, logs and stone each job takes, crop yields, the firewood a week burns, the odds of sickness and what the country store pays are all chosen for play. They still need period sources.
 
 ## Prices and distances

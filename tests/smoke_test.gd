@@ -1,7 +1,7 @@
 extends Node
 ## Plays the game with a pretend controller and checks that it responds.
 ## Run: godot --headless --path . res://tests/smoke_test.tscn -- towns
-## The last word picks a part: towns, road, home or year. Without one, all run.
+## The last word picks a part: towns, road, home, year or weather. Without one, all run.
 
 var _failures := 0
 
@@ -19,7 +19,7 @@ func _ready() -> void:
 	await _wait(0.5)
 	var parts := OS.get_cmdline_user_args()
 	if parts.is_empty():
-		parts = ["towns", "road", "home", "year"]
+		parts = ["towns", "road", "home", "year", "weather"]
 	if parts.has("towns"):
 		await _play_salem(main)
 		await _visit_clifton_forge(main)
@@ -48,6 +48,13 @@ func _ready() -> void:
 		await _load_it_again(main)
 		_check_almanac()
 		_check_many_lands()
+
+	if parts.has("weather"):
+		_outfit(main)
+		await _light_fires(main)
+		await _hunt(main)
+		await _weather_storms(main)
+		_check_cold()
 
 	SaveGame.forget()
 	print("SMOKE TEST: ", "all passed" if _failures == 0 else "%d failed" % _failures)
@@ -583,6 +590,7 @@ func _live_a_year(main: Node3D) -> void:
 	home.hour = Almanac.sunrise(journey.day)
 	await _use(main, "See to the wagon")
 	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_DPAD_DOWN)
 	await _press(JOY_BUTTON_A)
 	_check(screens.is_open, "the wagon goes to the store")
 	await _press(JOY_BUTTON_DPAD_DOWN)
@@ -725,10 +733,15 @@ func _load_it_again(main: Node3D) -> void:
 	var old := home.duplicate(true)
 	for key: String in ["seed", "crop_choice", "visits", "called", "hoping", "due", "unnamed", "asking", "last_child_asked"]:
 		old.erase(key)
+	for key: String in ["hearth", "straw", "ablaze", "doused", "struck_on"]:
+		old.erase(key)
+	for key: String in ["windbreak", "smokehouse", "cellar"]:
+		old["built"].erase(key)
 	old["built"].erase("room")
 	old["built"].erase("farmhouse")
 	var older := journey.duplicate(true)
-	older.erase("surname")
+	for key: String in ["surname", "heat", "wet", "sticks", "shots", "strikes", "strain"]:
+		older.erase(key)
 	older.erase("kin")
 	older["names"] = ["Martha", "John", "Lucy", "Samuel"]
 	older["lost"] = []
@@ -756,7 +769,7 @@ func _check_almanac() -> void:
 	var snowy := 0
 	for land_seed in 100:
 		for week in range(9, 22):
-			if Almanac.weather(land_seed, week * 7) == "snow":
+			if Almanac.weather(land_seed, week * 7) in ["snow", "blizzard"]:
 				snowy += 1
 				break
 	_check(snowy >= 90, "nearly every winter has snow (%d of 100)" % snowy)
@@ -774,6 +787,263 @@ func _check_many_lands() -> void:
 	_check(ready["best"].min() >= Balance.LANDS / 12, "each kind of site is sometimes the best one")
 	_check(ready["safe"].min() >= Balance.LANDS * 0.8, "good work sees you through the year")
 	_check(poor["safe"].max() < Balance.LANDS * 0.6, "a poor outfit and no care make it much harder")
+
+
+## Gathers sticks at camp, lights a fire with the flint, and gets warm.
+func _light_fires(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	main.enter("great_road")
+	await _wait(0.3)
+	main.wagon.z = -140.0
+	main._camped = true
+	main._make_camp()
+	await _press(JOY_BUTTON_B)
+	await _use(main, "Gather dry sticks")
+	_check(journey.sticks == 3, "X gathers dry sticks")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	var camping: Camping = main.outdoors.camping
+	_check(camping.fires.size() == 1 and journey.sticks == 0, "D-pad down lays a fire")
+	for i in 60:
+		if camping.any_lit():
+			break
+		await _press(JOY_BUTTON_X)
+	_check(camping.any_lit(), "the flint lights it (%d strikes)" % journey.strikes)
+	journey.heat = 0.4
+	journey.wet = 0.5
+	Engine.time_scale = 8.0
+	await _wait(40.0)
+	_check(journey.heat > 0.8 and journey.wet < 0.2, "the fire warms and dries you")
+	Engine.time_scale = 1.0
+	journey.strain = 6.0
+	await _use(main, "Break camp and go on")
+	_check(journey.place == "alleghany" and journey.strain == 3.0, "a night by the fire does everyone good")
+	main._make_camp()
+	screens.close()
+	journey.day = 80
+	main._break_camp()
+	_check(journey.strain > 8.0, "a cold night with no fire does harm")
+	screens.close()
+	camping = main.outdoors.camping
+	journey.sticks = 3
+	camping.lay(player.position)
+	while not camping.any_lit():
+		camping._strike(camping.fires[0])
+	camping.sky = "downpour"
+	camping.fires[0].left = 1.0
+	camping._process(0.5)
+	_check(not camping.any_lit(), "heavy rain puts a fire out")
+
+
+## Goes into the woods from camp, creeps up on a deer and brings it down.
+func _hunt(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	main.enter("great_road")
+	await _wait(0.3)
+	main.wagon.z = -140.0
+	main._camped = true
+	journey.stock["powder"] = 1
+	journey.shots = 0
+	main._make_camp()
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	await _wait(0.5)
+	var hunt: Hunt = main.hunt
+	_check(hunt != null and not screens.is_open, "you can hunt from camp")
+	var deer := hunt.animals.filter(func(one: Animal) -> bool: return one.kind == "deer")
+	_check(deer.size() >= 2, "there are deer about (%d)" % deer.size())
+	await _press(JOY_BUTTON_B)
+	_check(player.crouching, "B crouches")
+	var slow := player.noise()
+	_check(slow < 0.05, "a still hunter makes no noise")
+	var one: Animal = deer[0]
+	var twin: Animal = deer[1]
+	twin.global_position = player.position + Vector3(0, 0, 9)
+	for i in 200:
+		twin.live(0.05, player.position, 1.0, 0.0)
+	_check(twin.mood == Animal.Mood.RUNNING, "a deer runs from noise close by")
+	# Stand it side on, twenty meters off, with nothing between.
+	var at := _open_ground(main, 20.0)
+	player.spawn(at + Vector3.UP * 0.1, 0.0)
+	for other in hunt.animals:
+		if other != one:
+			other.process_mode = Node.PROCESS_MODE_DISABLED
+	one.global_position = main.world.land.on_ground(at.x, at.z - 20.0)
+	one.rotation.y = PI / 2.0
+	one._turn_to = PI / 2.0
+	one.mood = Animal.Mood.GRAZING
+	one._until = 99.0
+	_stick(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await _wait(0.6)
+	_check(hunt.rifle.aim > 0.95, "the left trigger aims")
+	var chest := one.global_position + Vector3.UP * 0.95 - one.global_basis.z * 0.2
+	# Holds the sights on it, sway and all.
+	for i in 40:
+		var out := -hunt.rifle._body.global_basis.z
+		var want := (chest - player.camera.global_position).normalized()
+		player.yaw += atan2(-want.x, -want.z) - atan2(-out.x, -out.z)
+		player.pitch += asin(want.y) - asin(out.y)
+		await _wait(0.02)
+	_stick(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await _wait(0.05)
+	_stick(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_stick(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_check(journey.powder_shots() == 24 and hunt.rifle.loading > 6.0, "a shot uses powder, and loading is slow")
+	for i in 40:
+		if one.mood == Animal.Mood.DOWN:
+			break
+		await _wait(0.2)
+	_check(one.mood == Animal.Mood.DOWN, "a true shot brings it down")
+	await _use(main, "Dress the deer")
+	_check(journey.count("venison") >= 3, "dressing it gives venison")
+	await _use(main, "Go back to camp")
+	await _wait(0.3)
+	_check(main.hunt == null and journey.place == "great_road" and main.wagon.z == -140.0, "you walk back to camp")
+	_check(not _reachable(main, "Break camp and go on").is_empty(), "and can go on from there")
+
+
+## A place with clear ground for [param ahead] meters toward negative z.
+func _open_ground(main: Node3D, ahead: float) -> Vector3:
+	var land: Land = main.world.land
+	var space: PhysicsDirectSpaceState3D = main.world.get_world_3d().direct_space_state
+	for x in range(-60, 60, 3):
+		for z in range(-40, 80, 5):
+			var from := land.on_ground(x, z) + Vector3.UP
+			var to := land.on_ground(x, z - ahead) + Vector3.UP
+			if space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to)).is_empty():
+				return from - Vector3.UP
+	return Vector3.ZERO
+
+
+## A storm at home, the crops and food it can spoil, and what protects them.
+func _weather_storms(main: Node3D) -> void:
+	var screens: Screens = main.get_node("Screens")
+	_outfit(main)
+	var journey: Journey = main.journey
+	main.enter("valley")
+	main._settle(main._sites[0])
+	await _wait(0.3)
+	await _press(JOY_BUTTON_A)
+	var home: Homestead = main.homestead
+	_check(not home.hearth, "nothing is lit when you arrive")
+	for i in 40:
+		if home.hearth:
+			break
+		await _use(main, "Light the fire")
+	_check(home.hearth and home.wood == 8, "you light your own campfire")
+	await _finish_cabin(main)
+	for what: String in ["barn", "windbreak", "smokehouse", "cellar"]:
+		while not home.is_built(what):
+			home.logs = 20
+			home.stone = 20
+			home.hour = Almanac.sunrise(journey.day)
+			var title: String = home.next_stage(what)[0]
+			await _use(main, title)
+			_check(screens.is_open, title)
+			await _press(JOY_BUTTON_A)
+	home.hour = Almanac.sunrise(journey.day)
+	journey.stock["venison"] = 8
+	journey.stock["salt"] = 1
+	home.made.append("barrel")
+	main.world.scenery.homeplace.refresh()
+	await _use(main, "Put food by")
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	_check(journey.count("cured") == 4 and journey.count("salt") == 0, "salt keeps four quarters")
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	_check(journey.count("cured") == 8 and journey.count("venison") == 0, "smoke keeps the rest")
+	screens.close()
+
+	# Straw and shelter, against the same bad weeks.
+	var harmed: Array[float] = []
+	for guarded: bool in [false, true]:
+		home.built["windbreak"] = 1 if guarded else 0
+		home.fixes["ditch"] = 2 if guarded else 0
+		home.strips[0] = {"ground": Homestead.Ground.PLANTED, "crop": "corn", "grown": 0.5, "weeds": 0.0, "harm": 0.0, "mulched": guarded}
+		var day := journey.day
+		for week in range(28, 48):
+			journey.day = week * 7
+			home._harm_crops()
+		journey.day = day
+		harmed.append(home.strips[0]["harm"])
+	_check(harmed[1] < harmed[0] * 0.6, "straw, a ditch and a windbreak save the crop (%.2f, not %.2f)" % [harmed[1], harmed[0]])
+	home.strips[0]["mulched"] = false
+	home.straw = 1
+	home.strips[0]["harm"] = 0.0
+	home.strips[0]["grown"] = 0.2
+	home.hour = Almanac.sunrise(journey.day)
+	main.world.scenery.homeplace.refresh()
+	await _use(main, "Spread straw over this strip")
+	_check(home.strips[0]["mulched"] and home.straw == 0, "X spreads straw")
+
+	journey.day = _day_of(journey, "thunder")
+	var stormy := 12.0
+	while journey.sky(stormy) != "thunder":
+		stormy += 0.25
+	home.hour = stormy
+	_check(home.why_not("fence").contains("Lightning"), "no field work under lightning")
+	main.outdoors._storm_seconds = 99.0
+	main.outdoors._to_flash = 0.0
+	await _wait(0.2)
+	_check(home.struck_on == journey.day, "lightning strikes close by")
+	home.ablaze = "barn"
+	home.doused = 0
+	main.world.scenery.homeplace.refresh()
+	for i in Homestead.BUCKETS:
+		await _use(main, "Fill the bucket")
+		await _use(main, "Throw the water on the fire")
+	_check(home.ablaze == "" and home.is_built("barn"), "three buckets save the barn")
+	home.ablaze = "barn"
+	main._barn_left = 0.05
+	await _wait(0.6)
+	_check(not home.is_built("barn") and screens.is_open, "a barn left to burn is lost")
+	screens.close()
+
+	journey.day = _day_of(journey, "blizzard")
+	home.hour = Almanac.sunrise(journey.day)
+	_check(home.weather() == "snow", "a blizzard starts as snow")
+	home.hour = 14.0
+	_check(home.weather() == "blizzard" and home.why_not("fell").contains("Stay by the fire") and home.why_not("chop") == "", "it keeps you by the house")
+	main.get_node("Player").spawn(main.world.land.by_road(40.0, 0.0) + Vector3.UP * 0.1, 0.0)
+	journey.heat = 0.002
+	journey.wet = 1.0
+	await _wait(1.0)
+	_check(screens.is_open and home.health[0] < 85.0 and journey.lost.is_empty(), "the cold can fell you, and not kill you")
+	screens.close()
+
+
+## The first week with this weather, from the second year on.
+func _day_of(journey: Journey, what: String) -> int:
+	for week in range(54, 400):
+		if Almanac.weather(journey.land_seed, week * 7) == what:
+			return week * 7
+	return 0
+
+
+## How long it takes to freeze and to warm up again.
+func _check_cold() -> void:
+	var soaked := Journey.new(1)
+	soaked.wet = 1.0
+	_check(_seconds_to(soaked, 0.0, -6.0, "blizzard", false, 0.0) in range(50, 200), "soaked in a blizzard you have a minute or two")
+	var dry := Journey.new(1)
+	_check(_seconds_to(dry, 0.0, -2.0, "clear", false, 0.0) > 240, "dry and moving, a cold day lasts much longer")
+	dry.heat = 0.1
+	_check(_seconds_to(dry, 0.9, -2.0, "clear", false, 1.0) < 90, "a fire soon warms you")
+	dry.heat = 1.0
+	_check(_seconds_to(dry, 0.0, 22.0, "downpour", false, 0.0) >= 2000, "summer rain never freezes you")
+
+
+func _seconds_to(who: Journey, goal: float, air: float, sky: String, roof: bool, fire: float) -> int:
+	var up := goal > who.heat
+	for second in 2000:
+		if (who.heat >= goal) if up else (who.heat <= goal):
+			return second
+		Exposure.step(who, 1.0, air, sky, roof, fire, fire == 0.0)
+	return 2000
 
 
 ## Every spot with these words.

@@ -13,6 +13,13 @@ const NORTH_DAYS := 4
 const NORTH_MILES := 50
 ## Seconds of play for an hour of daylight to go by at home.
 const HOUR_SECONDS := 75.0
+## Seconds before a burning barn is past saving.
+const BARN_BURNS := 120.0
+## Hours for getting into the woods from home, and for getting back.
+const WALK_TO_WOODS := 0.5
+## What a night without a fire takes out of everyone, below this many degrees.
+const COLD_NIGHT := 9.0
+const COLD_STRAIN := 6.0
 ## Places where the journey can be saved at any moment. Elsewhere it is saved
 ## as you arrive, so that loading never repeats or skips part of a crossing.
 const SETTLED_PLACES: Array[String] = ["salem", "clifton_forge", "valley"]
@@ -33,6 +40,12 @@ var homestead: Homestead
 ## The hour the sun is drawn at. It runs to catch up when a job takes hours.
 var _shown_hour := 12.0
 var _status_hour := 0.0
+var outdoors: Outdoors
+## Set while you are out in the woods with the rifle.
+var hunt: Hunt
+## The day you last hunted from camp.
+var _hunted_on := -1
+var _barn_left := 0.0
 
 @onready var player: Player = $Player
 @onready var hud: Hud = $Hud
@@ -41,6 +54,10 @@ var _status_hour := 0.0
 
 
 func _ready() -> void:
+	outdoors = Outdoors.new(player, hud)
+	add_child(outdoors)
+	outdoors.collapsed.connect(_on_collapsed)
+	outdoors.struck.connect(_on_struck)
 	player.edge_radius = World.WALK_RADIUS
 	player.reached_edge.connect(hud.show_message.bind("The woods are too thick to go on."))
 	player.reached_deep_water.connect(hud.show_message.bind("The river is too deep here."))
@@ -105,21 +122,51 @@ func start_over(land_seed: int) -> void:
 		hud.show_message("Salem, Virginia", 4.0))
 
 
-## Builds a place and puts the player and the wagon at its start.
-func enter(place_id: String) -> void:
+## Clears the last place away and builds another.
+func _build(place_id: String, home: Homestead) -> void:
 	if world != null:
 		remove_child(world)
 		world.queue_free()
-	journey.place = place_id
-	_camped = false
-	_watered = false
-	_wagon_spot = null
+	hunt = null
+	wagon = null
+	hud.show_rifle("")
+	player.crouching = false
 	world = World.new()
 	world.name = "World"
 	world.used.connect(use)
 	add_child(world)
-	world.build(Place.named(place_id, journey.land_seed, journey.river_stage), _sites, homestead)
+	world.build(Place.named(place_id, journey.land_seed, journey.river_stage), _sites, home)
 	World.set_season(journey.day, homestead.snow if homestead != null else 0.0)
+	player.riding = false
+	player.land = world.land
+	player.spawn(world.spawn_point(), world.spawn_yaw())
+	outdoors.arrive(journey, world, homestead, home != null, _fallen_sticks())
+
+
+## Where dry wood lies in reach of the road. None in the towns, and at home
+## there is the woodpile.
+func _fallen_sticks() -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	if world.place.id in ["salem", "clifton_forge"] or (homestead != null and world.place.id != "woods"):
+		return found
+	var luck := RandomNumberGenerator.new()
+	luck.seed = hash([world.place.land_seed, "sticks"])
+	for i in 14:
+		var z := 136.0 - i * 21.0 + luck.randf_range(-5.0, 5.0)
+		var at := world.land.by_road(z, luck.randf_range(5.0, 11.0) * (1.0 if i % 2 == 0 else -1.0))
+		if world.is_clear(at.x, at.z) and world.land.water_depth(at.x, at.z) <= 0.0 and Vector2(at.x, at.z).length() < World.WALK_RADIUS - 4.0:
+			found.append(at)
+	return found
+
+
+## Builds a place and puts the player and the wagon at its start.
+func enter(place_id: String, keep := true) -> void:
+	journey.place = place_id
+	_camped = false
+	_watered = false
+	_wagon_spot = null
+	_build(place_id, homestead)
+	outdoors.hour = 10.0
 
 	# In Salem the wagon waits by the livery. On the road it starts behind you.
 	var wagon_z := -52.0 if place_id == "salem" else 0.0
@@ -140,13 +187,11 @@ func enter(place_id: String) -> void:
 		_wagon_spot = Spot.new(Vector3.ZERO, "See to the wagon", _use_bogged_wagon, 0.0)
 		world.spots.append(_wagon_spot)
 
-	player.riding = false
-	player.land = world.land
-	player.spawn(world.spawn_point(), world.spawn_yaw())
 	if homestead != null:
 		_come_home()
 	_on_journey_changed()
-	save()
+	if keep:
+		save()
 
 
 ## Parks the wagon in front of your land and starts you off beside your bed.
@@ -183,6 +228,20 @@ func _pass_time(delta: float) -> void:
 ## Answers something the player wants to do on their own land.
 func _do_at_home(what: String, i: int) -> void:
 	match what:
+		"light":
+			_light_fire()
+			return
+		"keep":
+			_put_food_by()
+			return
+		"bucket":
+			world.scenery.homeplace.bucket = true
+			world.scenery.homeplace.refresh()
+			hud.show_message("The bucket is full. Run!")
+			return
+		"douse":
+			_throw_water()
+			return
 		"bed":
 			_go_to_bed()
 			return
@@ -218,6 +277,7 @@ func _do_job(what: String, i: int) -> void:
 		return
 	var hours := homestead.hours_for(what, i)
 	var words := homestead.work(what, i)
+	outdoors.work(hours)
 	if what in ["room", "farmhouse"] and homestead.is_built(what):
 		_rebuild_home()
 	else:
@@ -322,6 +382,11 @@ func _see_family() -> void:
 	var words := homestead.people_text()
 	if sick:
 		words += "\n\nLaudanum eases the flux, and quinine the ague. Lung fever wants only warmth and rest."
+	if homestead.hearth:
+		choices.insert(choices.size() - 3, ["Sit by the fire for an hour", _sit_by_fire])
+	# Left out while someone is sick, when the screen is already full.
+	if homestead.is_built("cabin") and not sick:
+		choices.insert(choices.size() - 1, ["Put food by for the winter", _put_food_by])
 	screens.choose("The %s family" % journey.surname, words, choices)
 	screens.on_cancel(screens.close)
 
@@ -410,7 +475,8 @@ func _use_home_wagon() -> void:
 	if not homestead.is_built("cabin"):
 		choices.append(["Sleep in the wagon", _go_to_bed])
 		choices.append(["See to the family", _see_family])
-	choices.append(["Go hunting  (%s)" % Homestead.hours_text(homestead.hours_for("hunt")), _from_wagon.bind("hunt")])
+	choices.append(["Take the rifle into the woods", _go_hunting])
+	choices.append(["Hunt all day, and hear how it went  (%s)" % Homestead.hours_text(homestead.hours_for("hunt")), _from_wagon.bind("hunt")])
 	choices.append(["Go to the store  (%s)" % Homestead.hours_text(homestead.hours_for("trip")), _go_to_store])
 	if homestead.quality("neighbors") > 0:
 		choices.append(["Work a day for a neighbor, for corn", _from_wagon.bind("hire")])
@@ -460,7 +526,7 @@ func _think_of_leaving() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if journey.place == "salem":
+	if journey.place == "salem" or hunt != null:
 		return
 	wagon.burden = float(journey.load_pounds()) / maxf(journey.can_haul(), 1.0)
 	if journey.place == "valley" or journey.home != null:
@@ -482,6 +548,10 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if homestead != null:
 		_pass_time(delta)
+		_watch_barn(delta)
+	if hunt != null:
+		hunt.sky = outdoors.sky
+		hud.show_rifle(hunt.rifle.ready_words())
 	world.shade(player.global_position, delta)
 	var near := Spot.nearest(world.spots, player.global_position, player.yaw)
 	hud.show_prompt(near.prompt if near != null and not screens.is_open else "")
@@ -495,6 +565,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if near != null:
 			get_viewport().set_input_as_handled()
 			near.action.call()
+	elif event.is_action_pressed("lay_fire"):
+		get_viewport().set_input_as_handled()
+		outdoors.lay_fire()
 	elif event.is_action_pressed("journal"):
 		get_viewport().set_input_as_handled()
 		screens.journal(journey, world.place.title, _todo(), "" if homestead == null else homestead.stores_text() + "\n\n" + homestead.people_text())
@@ -699,19 +772,13 @@ func _reach_far_bank() -> void:
 		"You camp near the old Ingles tavern, on the far side of the river. The country opens out ahead, and people here talk about land.\n\n%s\n\nIt is %s, and you have %s." % [
 			happened, journey.date_text(), Journey.dollars(journey.money)
 		],
-		[
-			["Go on and look for land", _go_to_valley],
-			["Look around first", screens.close],
-		]
+		_pitch_camp("Go on and look for land")
 	)
-	world.spots.append(Spot.new(
-		world.land.by_road(wagon.z, 0.0), "Break camp and go on", _go_to_valley, 4.4
-	))
 
 
-func _go_to_valley() -> void:
+func _go_to_valley(night := "") -> void:
 	_go("valley", 1, 14, "Looking for land",
-		"A side road leads into a valley with a creek down the middle. Red flags mark three pieces of land for sale.")
+		"A side road leads into a valley with a creek down the middle. Red flags mark three pieces of land for sale.", night)
 
 
 ## Looking a site over takes an hour each time you learn something new.
@@ -750,7 +817,7 @@ func _settle(site: HomeSite) -> void:
 	journey.home = site
 	homestead = Homestead.new(journey, site)
 	enter(journey.place)
-	screens.choose("Your own ground", "The deed is signed. It is %s, and all you have here is a wagon, a campfire and an axe.\n\nFell trees and gather stone, and raise a cabin before the hard cold. Each job takes some of the daylight. When you sleep, a week goes by." % journey.date_text(), [
+	screens.choose("Your own ground", "The deed is signed. It is %s, and all you have here is a wagon, a ring of stones for a fire, and an axe.\n\nLight the fire first. Then fell trees and gather stone, and raise a cabin before the hard cold. Each job takes some of the daylight. When you sleep, a week goes by." % journey.date_text(), [
 		["Get to work", func() -> void:
 			screens.close()
 			hud.show_message(homestead.todo(), 6.0)],
@@ -777,20 +844,14 @@ func _reach_summit() -> void:
 		"The road levels, and the team stands and blows. Behind you is the valley you came from. Ahead the land rolls away west toward Christiansburg.\n\nYou camp where you are. %s\n\nIt is %s." % [
 			happened, journey.date_text()
 		],
-		[
-			["Go on to the New River", _go_down],
-			["Look around first", screens.close],
-		]
+		_pitch_camp("Go on to the New River")
 	)
-	world.spots.append(Spot.new(
-		world.land.by_road(wagon.z, 0.0), "Break camp and go on", _go_down, 4.4
-	))
 	_wagon_spot.reach = 0.0
 
 
-func _go_down() -> void:
+func _go_down(night := "") -> void:
 	_go("new_river", 1, 15, "Down to the New River",
-		"The far side of the mountain is gentler. You pass through Christiansburg by noon, and by evening you can hear the river.")
+		"The far side of the mountain is gentler. You pass through Christiansburg by noon, and by evening you can hear the river.", night)
 
 
 func _go_up() -> void:
@@ -890,9 +951,11 @@ func _go_west() -> void:
 
 
 ## Lets days pass on the road, then builds the next place behind the screen.
-func _go(to: String, days: int, distance: int, title: String, words: String) -> void:
+func _go(to: String, days: int, distance: int, title: String, words: String, night := "") -> void:
 	var happened := journey.travel(days, distance)
 	enter(to)
+	if night != "":
+		words = night + "\n\n" + words
 	screens.choose(title, "%s\n\n%s\n\nIt is %s." % [words, happened, journey.date_text()], [
 		["Go on", func() -> void:
 			screens.close()
@@ -904,21 +967,16 @@ func _make_camp() -> void:
 	var happened := journey.travel(1, 12)
 	screens.choose(
 		"First camp",
-		"The light is going, so you pull off the road and unhitch. Twelve miles today. Alleghany Mountain is a dark line ahead.\n\n%s\n\nIt is %s." % [
+		"The afternoon is going, so you pull off the road and unhitch. Twelve miles today. Alleghany Mountain is a dark line ahead.\n\n%s\n\nIt is %s." % [
 			happened, journey.date_text()
 		],
-		[
-			["Go on to Alleghany Mountain", _go_up],
-			["Walk around camp first", screens.close],
-		]
+		_pitch_camp("Go on to Alleghany Mountain")
 	)
-	world.spots.append(Spot.new(
-		world.land.by_road(wagon.z, 0.0), "Break camp and go on", _go_up, 4.4
-	))
 
 
 func _on_journey_changed() -> void:
-	wagon.hitch(journey.team(), journey.team_pairs())
+	if wagon != null:
+		wagon.hitch(journey.team(), journey.team_pairs())
 	if homestead != null:
 		_status_hour = homestead.hour
 		hud.show_status("%s\n%s\n%s\n%s" % [
@@ -932,6 +990,10 @@ func _on_journey_changed() -> void:
 
 
 func _todo() -> String:
+	if hunt != null:
+		if hunt.left_lying():
+			return "Dress what you brought down"
+		return "Go slowly, stay low, and look for deer. The track leads back"
 	if homestead != null:
 		return homestead.todo()
 	match journey.place:
@@ -954,3 +1016,212 @@ func _todo() -> String:
 		"clifton_forge":
 			return "Look around the ironworks, then find the signpost"
 	return "Go to the wagon to break camp" if _camped else "Lead the wagon west"
+
+
+## Making camp puts a spot at the wagon and gives the choices for tonight.
+func _pitch_camp(going_on: String) -> Array:
+	outdoors.hour = maxf(outdoors.hour, 15.5)
+	world.spots.append(Spot.new(world.land.by_road(wagon.z, 0.0), "Break camp and go on", _break_camp, 4.4))
+	var choices := [[going_on, _break_camp]]
+	if _hunted_on != journey.day:
+		choices.append(["Hunt in the woods near camp", _go_hunting])
+	choices.append(["Walk around camp first", screens.close])
+	return choices
+
+
+## The night goes by, warm or cold, and then the road goes on.
+func _break_camp() -> void:
+	var cold := journey.air(3.0) < COLD_NIGHT or Almanac.is_wet(journey.sky(22.0))
+	var words := ""
+	if outdoors.camping.any_lit():
+		journey.strain = maxf(journey.strain - COLD_STRAIN * 0.5, 0.0)
+		words = "Everyone slept warm around the fire." if cold else ""
+	elif cold:
+		journey.strain += COLD_STRAIN
+		words = "Nobody lit a fire, and it was a cold night. Everyone is the worse for it."
+	journey.heat = 1.0
+	journey.wet = 0.0
+	match journey.place:
+		"great_road":
+			_go_up()
+			if words != "":
+				hud.show_message(words, 7.0)
+		"alleghany":
+			_go_down(words)
+		"new_river":
+			_go_to_valley(words)
+
+
+## Out into the woods with the rifle, from home or from camp.
+func _go_hunting() -> void:
+	screens.close()
+	if journey.powder_shots() < 1:
+		hud.show_message("You have no powder left.", 4.0)
+		return
+	if homestead != null:
+		if homestead.weather() == "blizzard":
+			hud.show_message(homestead.why_not("hunt"), 5.0)
+			return
+		if homestead.light_left() < 1.5:
+			hud.show_message("It is too late in the day to go far.", 4.0)
+			return
+		homestead.hour += WALK_TO_WOODS
+	var from := 0.0 if homestead != null else wagon.z
+	_hunted_on = journey.day
+	_build("woods", null)
+	var deer: float = homestead.game if homestead != null else 0.8
+	hunt = Hunt.new(player, world, journey, outdoors.sounds, deer, homestead.snow if homestead != null else 0.0)
+	hunt.said.connect(func(words: String) -> void: hud.show_message(words, 4.0))
+	hunt.got.connect(_on_meat)
+	world.add_child(hunt)
+	world.spots.append(Spot.new(world.land.by_road(world.place.start_z + 5.0, 0.0), "Go home" if homestead != null else "Go back to camp", _end_hunt.bind(from), 3.6))
+	_on_journey_changed()
+	hud.show_message("They hear you walking and smell you close. Go slowly, and stay low.", 6.0)
+
+
+func _on_meat(kind: String, pounds: int) -> void:
+	var words := "A %s for the pot. That is %d lb of meat." % [kind, pounds]
+	if kind == "deer":
+		journey.stock["venison"] = journey.count("venison") + pounds / 25
+		if homestead != null:
+			homestead.game = maxf(homestead.game - 0.1, 0.1)
+			homestead.hour += 1.0
+		words = "You dress it out and tie up the quarters. That is %d lb of venison." % pounds
+	else:
+		journey.add_loose_food(pounds)
+	journey.changed.emit()
+	hud.show_message(words, 5.0)
+
+
+## Back to where the wagon stands. [param camp_z] is where that is on the road.
+func _end_hunt(camp_z: float) -> void:
+	if homestead != null:
+		homestead.hour += WALK_TO_WOODS
+		enter(journey.place)
+		var gate: Vector3 = world.land.on_ground(world.scenery.homeplace.wagon_at.x + world.scenery.homeplace._side * 3.0, wagon.z + 3.0)
+		player.spawn(gate + Vector3.UP * 0.1, PI)
+		return
+	var hour := outdoors.hour
+	# The way as far as this camp was saved on arriving, so nothing is saved now.
+	enter(journey.place, false)
+	outdoors.hour = hour
+	_camped = true
+	wagon.z = camp_z
+	if journey.place == "new_river":
+		wagon.limit = -INF
+		wagon.lane = 0.0
+	if _wagon_spot != null:
+		_wagon_spot.reach = 0.0
+	player.spawn(world.land.by_road(camp_z, 3.0) + Vector3.UP * 0.1, PI / 2.0)
+	wagon.follow(player.global_position, 0.0)
+	_pitch_camp("")
+	_on_journey_changed()
+
+
+## One strike of the flint at the fire you live by.
+func _light_fire() -> void:
+	var problem := homestead.why_not("light")
+	if problem != "":
+		hud.show_message(problem, 4.0)
+		return
+	var camping := outdoors.camping
+	if not camping.strike_catches() and not homestead.is_built("cabin"):
+		hud.show_message(camping.no_spark_words(), 2.5)
+		return
+	hud.show_message(homestead.work("light"), 4.0)
+	world.scenery.homeplace.refresh()
+	save()
+
+
+func _sit_by_fire() -> void:
+	screens.close()
+	homestead.hour += 1.0
+	journey.heat = 1.0
+	journey.wet = 0.0
+	world.scenery.homeplace.refresh()
+	_on_journey_changed()
+	hud.show_message("An hour goes by. You are warm and dry.", 4.0)
+
+
+## Smoking, salting and drying, with the reason beside any that cannot be done.
+func _put_food_by() -> void:
+	var choices := []
+	var cannot: Array[String] = []
+	for one: Array in [["smoke", "Smoke meat"], ["salt", "Salt down meat"], ["dry", "Slice and dry pumpkins or potatoes"]]:
+		var problem := homestead.why_not(one[0])
+		if problem == "":
+			choices.append(["%s  (%s)" % [one[1], Homestead.hours_text(homestead.hours_for(one[0]))], func() -> void:
+				var words := homestead.work(one[0])
+				world.scenery.homeplace.refresh()
+				save()
+				screens.choose("Putting food by", words, [["Go on", _put_food_by]])])
+		else:
+			cannot.append("%s: %s" % [one[1], problem])
+	choices.append(["Done", screens.close])
+	var words := homestead.keeping_text()
+	if not cannot.is_empty():
+		words += "\n\n" + "\n".join(cannot)
+	screens.choose("Putting food by", words, choices)
+
+
+func _on_struck() -> void:
+	match homestead.strike():
+		"tree":
+			world.scenery.homeplace.refresh()
+			hud.show_message("Lightning splits a tree in the yard! There are logs in it, once your ears stop ringing.", 6.0)
+		"barn":
+			_barn_left = BARN_BURNS
+			world.scenery.homeplace.refresh()
+			hud.show_message("Lightning hits the barn, and it is on fire! Fill the bucket at the well!", 8.0)
+	_on_journey_changed()
+
+
+func _watch_barn(delta: float) -> void:
+	if homestead.ablaze == "" or hunt != null:
+		return
+	if _barn_left <= 0.0:
+		_barn_left = BARN_BURNS
+	_barn_left -= delta
+	if _barn_left <= 0.0:
+		_lose_barn()
+
+
+func _throw_water() -> void:
+	var place: Homeplace = world.scenery.homeplace
+	place.bucket = false
+	var out := homestead.douse()
+	place.refresh()
+	outdoors.sounds.play("hiss", 0.7)
+	hud.show_message("The fire is out. The roof is scorched, and it is still a barn." if out else "It hisses and shrinks back. More!", 5.0)
+	if out:
+		save()
+
+
+## The barn is gone, so the place is built again around you without it.
+func _lose_barn() -> void:
+	homestead.burn_down()
+	var at := player.global_position
+	var yaw := player.yaw
+	enter(journey.place)
+	player.spawn(at, yaw)
+	screens.tell("The barn", homestead.news[-1])
+
+
+func _on_collapsed() -> void:
+	if homestead != null:
+		homestead.collapse()
+		if hunt != null:
+			enter(journey.place)
+		else:
+			_wake_up()
+		homestead.hour = maxf(homestead.hour, Almanac.sunset(journey.day))
+		save()
+		screens.choose("Half frozen", "You remember sitting down in it. After that there are hands, and blankets, and somebody saying your name.\n\nThe day is over, and you are the worse for it.", [["Rest", screens.close]])
+		return
+	journey.strain += 15.0
+	journey.heat = 0.6
+	journey.wet = 0.0
+	var happened := journey.travel(1, 0)
+	if hunt != null:
+		(world.spots.filter(func(spot: Spot) -> bool: return spot.prompt == "Go back to camp")[0] as Spot).action.call()
+	screens.choose("Half frozen", "Your family finds you sitting in it, and gets you under every blanket there is. You lose a day.\n\n%s" % happened, [["Go on", screens.close]])

@@ -7,6 +7,7 @@ extends RefCounted
 signal changed
 
 const GOODS_PATH := "res://data/goods.json"
+const SHOTS_PER_BOX := 25
 const START_MONEY := 20000
 const WAGON_LIMIT := 2400
 const FOOD_PER_PERSON := 2.5
@@ -21,6 +22,7 @@ const MONTHS := [
 const SAVED: Array[String] = [
 	"land_seed", "place", "day", "miles", "hours", "river_stage", "money", "plays_woman", "stock",
 	"_opened_food", "_opened_grain", "surname",
+	"heat", "wet", "sticks", "shots", "strikes", "strain",
 ]
 const WOMEN: Array[String] = [
 	"Martha", "Sarah", "Eliza", "Hannah", "Lucy", "Nancy", "Rebecca", "Catherine", "Susan", "Jane",
@@ -63,6 +65,18 @@ var stock := {}
 ## Food eaten out of an opened sack or side, in pounds.
 var _opened_food := 0.0
 var _opened_grain := 0.0
+
+## How warm you are, from 0 to 1, and how wet.
+var heat := 1.0
+var wet := 0.0
+## Dry sticks picked up for a fire on the trail.
+var sticks := 0
+## Shots left in the box of powder and lead that is open.
+var shots := 0
+## Counts every try at lighting a fire, so that each has its own luck.
+var strikes := 0
+## Health the family lost on the way, to cold nights and falls.
+var strain := 0.0
 
 var goods: Array[Dictionary] = []
 
@@ -285,6 +299,40 @@ func mouths() -> float:
 			var years := age(who)
 			total += 0.0 if years < 1 else (0.5 if years < 6 else (0.75 if years < 11 else 1.0))
 	return maxf(total, 1.0)
+
+
+func powder_shots() -> int:
+	return shots + count("powder") * SHOTS_PER_BOX
+
+
+## Loads the rifle, opening a new box when the last is empty.
+func take_shot() -> bool:
+	if powder_shots() < 1:
+		return false
+	if shots < 1:
+		stock["powder"] = count("powder") - 1
+		shots += SHOTS_PER_BOX
+	shots -= 1
+	return true
+
+
+## Small game goes straight into the pot, on top of what is counted in stores.
+func add_loose_food(pounds: float) -> void:
+	_opened_food -= pounds
+	changed.emit()
+
+
+## The sky at some hour today. At home a day stands for a week. On the way
+## every day has its own weather, and you set out under a clear sky.
+func sky(hour: float) -> String:
+	if home != null:
+		return Almanac.sky(land_seed, day, hour)
+	return "clear" if day == 0 else Almanac.sky(land_seed + day * 977, day, hour)
+
+
+## How warm the air is, in degrees Celsius.
+func air(hour: float) -> float:
+	return Almanac.air(land_seed if home != null else land_seed + day * 977, day, hour)
 
 
 func party_text() -> String:

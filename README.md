@@ -7,14 +7,20 @@ In Salem you choose who you are, go into the shops to buy a team and supplies, a
 - **West** on the Great Road to the first night's camp, then up Alleghany Mountain, where a tired team can let the wagon roll back, and down to the New River. Pay to use the bridge, ford it, or float the wagon. In the valley beyond, look over three pieces of land and buy one.
 - **North** to Clifton Forge, an ironworks on the Jackson River that pays more for flour and bacon. You can settle there too.
 
+The weather finds you on either road. At camp you can gather sticks, strike a fire and sleep warm, or take the rifle into the woods for meat.
+
 Then you live on it. Each day at home stands for a week, and each job takes some of the daylight. When you sleep, the week goes by.
 
 - **Gather.** Fell trees for logs, pick up rocks and split firewood.
-- **Craft.** Make better tools at the workbench: a maul, a sledge, a hoe, snares, a drying rack and beds.
+- **Craft.** Make better tools at the workbench: a maul, a sledge, a hoe, snares, a smoking rack, a salting barrel, a scarecrow and beds.
 - **Build.** Raise a cabin from the foundation to the roof before the cold, then fence the field and put up a barn. Add a second room later, and then a farmhouse.
 - **Farm.** Buy seed at the store, plow, and plant corn, winter wheat, pumpkins and a garden, each in its own season. Fence and hoe them, then bring them in to eat or sell.
 - **Raise a family.** Give everyone the names you like. Have children, make matches and take in a child with nowhere to go, as long as the house has room. Everyone gets older, and more hands make quicker work.
-- **Get through winter.** Keep the fire fed, hunt, and nurse whoever falls sick.
+- **Mind the weather.** Thunderstorms, heavy rain, snow and blizzards roll in and pass. Rain soaks you, cold wears you down, and a fire or a roof brings you back. Lightning can fell a tree or set the barn alight.
+- **Guard the crops.** Straw from the harvest holds the soil and takes the edge off a frost. A ditch turns floods, a brush windbreak stops the wind, and a scarecrow keeps off the crows.
+- **Make food last.** Fresh meat turns in warm weather, and roots freeze. Smoke or salt the meat, dry pumpkins by the fire, and dig a root cellar.
+- **Hunt.** Creep up on deer, turkeys and rabbits with a rifle that fires once and is slow to load. They hear you walking, so go slowly and stay low.
+- **Get through winter.** Light the fire yourself, keep it fed, and nurse whoever falls sick.
 
 The game saves when you arrive somewhere, after each job and each night, and when you choose **Save and quit**. There is one saved journey, and starting a new one replaces it. Every new journey has different land, and different land for sale.
 
@@ -39,6 +45,10 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | Run | Click the left stick | Hold Shift |
 | Jump | A | Space |
 | Use, talk, trade | X | E |
+| Lay a fire | D-pad down | F |
+| Crouch | B | C |
+| Aim the rifle | Left trigger | Right mouse button |
+| Fire the rifle | Right trigger | Left mouse button |
 | Journal | Y | Tab |
 | Pause and settings | Menu | Esc |
 | Show frame rate | View | F3 |
@@ -57,6 +67,11 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | `scripts/homestead.gd` | Every rule of living at home: jobs, crafting, building, crops, winter, health |
 | `scripts/homeplace.gd` | Draws the homestead and offers the jobs on it |
 | `scripts/almanac.gd` | The seasons: daylight, warmth, weather and how the land looks |
+| `scripts/outdoors.gd` | The sky over you, cold and wet, storms and fires near you |
+| `scripts/exposure.gd` | How fast weather chills and soaks you |
+| `scripts/camping.gd` | Fires you lay and light, and dry sticks |
+| `scripts/hunt.gd`, `scripts/animal.gd`, `scripts/rifle.gd` | Hunting in the woods: the animals, how they notice you, and the rifle |
+| `scripts/sounds.gd` | Every sound, made from noise when the game starts |
 | `scripts/save_game.gd` | Saves and loads the journey |
 | `scripts/main.gd` | Runs the journey and answers what the player does |
 | `scripts/journey.gd` | Money, supplies, party and date |

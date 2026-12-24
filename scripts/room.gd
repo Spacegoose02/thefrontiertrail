@@ -16,6 +16,8 @@ var node: Node3D
 ## Width and depth of the floor between the walls, and its height.
 var size: Vector2
 var floor_y: float
+## The flames and light in the hearth, hidden while the fire is out.
+var fire: Array[Node3D] = []
 
 var _kit := MeshKit.new()
 var _builder: Builder
@@ -57,6 +59,11 @@ func furnish(hearth: bool) -> void:
 	if hearth:
 		_hearth()
 	node.add_child(_kit.node())
+
+
+func set_fire(burning: bool) -> void:
+	for part in fire:
+		part.visible = burning
 
 
 ## A place on the floor, as seen by the world.
@@ -122,6 +129,7 @@ func _light(at: Vector3, color: Color, energy: float, reach: float) -> void:
 
 
 func _hearth(z := 0.0) -> void:
+	var before := node.get_child_count()
 	var x := size.x * 0.5
 	var stone := Color(0.42, 0.39, 0.36)
 	for side: float in [-1.0, 1.0]:
@@ -139,6 +147,7 @@ func _hearth(z := 0.0) -> void:
 		_flame(Vector3(x - 0.30, floor_y + 0.14 + tall * 0.7, z - 0.24 + i * 0.12), Vector3(0.05, tall, 0.06),
 			Color(1.0, 0.48, 0.13), 2.4)
 	_light(Vector3(x - 0.85, floor_y + 0.65, z), Color(1.0, 0.55, 0.26), 2.4, 6.5)
+	fire.assign(node.get_children().slice(before))
 	# A kettle on a crane.
 	_kit.cone(0.012, 0.012, 0.42, 5, Vector3(x - 0.42, floor_y + 1.12, z), IRON)
 	_kit.ball(Vector3(0.15, 0.13, 0.15), Vector3(x - 0.42, floor_y + 0.84, z), IRON)

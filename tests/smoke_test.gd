@@ -555,7 +555,8 @@ func _use(main: Node3D, prompt: String) -> void:
 	var inward := signf(land.road_x(found.at.z) - found.at.x)
 	var from := land.on_ground(found.at.x + inward * 1.8, found.at.z)
 	# Indoors the floor is higher than the ground.
-	if main.world.scenery.room_at(found.at) != null:
+	var scenery: Builder = main.world.scenery
+	if scenery != null and scenery.room_at(found.at) != null:
 		from.y = found.at.y
 	player.spawn(from + Vector3.UP * 0.1, inward * PI / 2.0)
 	await _wait(0.15)

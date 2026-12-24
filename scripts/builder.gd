@@ -221,7 +221,7 @@ func _way_in(node: Node3D, wide: float, deep: float, look: Dictionary) -> void:
 		[Vector3(wide, 3.4, 0.3), Vector3(0, 1.5, -deep * 0.5 + 0.1)],
 		[Vector3(beside, 3.4, 0.3), Vector3(-(door + beside) * 0.5, 1.5, deep * 0.5 - 0.1)],
 		[Vector3(beside, 3.4, 0.3), Vector3((door + beside) * 0.5, 1.5, deep * 0.5 - 0.1)],
-		[Vector3(wide, 1.0, deep + 0.1), Vector3(0, FLOOR - 0.5, 0)],
+		[Vector3(wide, 1.0, deep - 0.2), Vector3(0, FLOOR - 0.5, 0)],
 	]:
 		var shape := BoxShape3D.new()
 		shape.size = box[0]
@@ -236,17 +236,18 @@ func _way_in(node: Node3D, wide: float, deep: float, look: Dictionary) -> void:
 		ramp = wide * 0.62
 	if edge > deep * 0.5:
 		var deck := BoxShape3D.new()
-		deck.size = Vector3(ramp, 1.0, edge - deep * 0.5)
-		wall(deck, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, FLOOR - 0.5, (edge + deep * 0.5) * 0.5)))
+		deck.size = Vector3(ramp, 1.0, edge - deep * 0.5 - 0.1)
+		wall(deck, node.transform * Transform3D(Basis.IDENTITY, Vector3(0, FLOOR - 0.5, (edge + deep * 0.5) * 0.5 - 0.05)))
 	var foot := node.transform * Vector3(0, 0, edge + 0.8)
 	var drop := maxf(node.position.y + FLOOR - land.height(foot.x, foot.z), 0.1)
-	var run := maxf(drop * 1.6, 0.5)
+	var run := maxf(drop * 2.0, 0.5)
 	var wedge := ConvexPolygonShape3D.new()
+	# Its level top reaches under the floor, so there is no edge to catch your feet.
 	var points := PackedVector3Array()
 	for x: float in [-ramp * 0.5, ramp * 0.5]:
 		points.append_array([
-			Vector3(x, FLOOR, edge - 0.02), Vector3(x, FLOOR - drop - 0.05, edge + run),
-			Vector3(x, FLOOR - drop - 0.6, edge + run), Vector3(x, FLOOR - drop - 0.6, edge - 0.02),
+			Vector3(x, FLOOR, edge - 0.4), Vector3(x, FLOOR, edge), Vector3(x, FLOOR - drop - 0.05, edge + run),
+			Vector3(x, FLOOR - drop - 0.6, edge + run), Vector3(x, FLOOR - drop - 0.6, edge - 0.4),
 		])
 	wedge.points = points
 	wall(wedge, node.transform)

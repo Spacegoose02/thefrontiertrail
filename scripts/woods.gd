@@ -17,19 +17,23 @@ const FALL: Array[Array] = [
 	[Color("c89a35"), Color("b98a30"), Color("a58c3c"), Color("cfa844")],
 	[Color("3a4a30"), Color("435238"), Color("33442c")],
 ]
-## How far whole trees are drawn at each level of graphics.
+## How far every leaf is drawn at each level of graphics, and how far the lighter
+## trees go on past that before pictures take over.
+const FULL: Array[float] = [14.0, 24.0, 42.0]
 const REACH: Array[float] = [34.0, 62.0, 95.0]
 ## Trees are drawn in squares this wide, so the ones behind you are skipped.
 const CELL := 32.0
 const FAR_CELL := 220.0
 
 static var _meshes: Array[ArrayMesh] = []
+static var _light: Array[ArrayMesh] = []
+static var _shade: Array[ArrayMesh] = []
 static var _cards: Array[Mesh] = []
 
 var _land: Land
 var _rng: RandomNumberGenerator
 var _queue := {}
-## Near and far copies of the same trees.
+## The full, light, shadow and pictured copies of the same trees.
 var _pairs: Array[Array] = []
 
 
@@ -39,26 +43,30 @@ func _init(land: Land, luck: RandomNumberGenerator) -> void:
 	name = "Woods"
 	Settings.graphics_changed.connect(func() -> void:
 		for pair in _pairs:
-			_set_reach(pair[0], pair[1]))
+			_set_reach(pair))
 
 
 ## One whole tree. The kinds are listed in [constant KINDS].
 static func whole(kind: int) -> ArrayMesh:
 	if _meshes.is_empty():
 		for i in KINDS.size():
-			var mesh: ArrayMesh = load("res://art/trees/%s.res" % KINDS[i])
 			var bark := ShaderMaterial.new()
 			bark.shader = preload("res://shaders/bark.gdshader")
 			bark.set_shader_parameter("colors", preload("res://art/textures/bark_color.jpg"))
 			bark.set_shader_parameter("slopes", preload("res://art/textures/bark_normal.jpg"))
 			bark.set_shader_parameter("layer", float(BARK_LAYERS[i]))
-			mesh.surface_set_material(0, bark)
 			var leaves := ShaderMaterial.new()
 			leaves.shader = preload("res://shaders/leaves.gdshader")
 			leaves.set_shader_parameter("sprigs", preload("res://art/textures/leaves.png"))
 			leaves.set_shader_parameter("evergreen", i == PINE)
-			mesh.surface_set_material(1, leaves)
-			_meshes.append(mesh)
+			var shade := ShaderMaterial.new()
+			shade.shader = preload("res://shaders/tree_shade.gdshader")
+			shade.set_shader_parameter("evergreen", i == PINE)
+			for copy: Array in [["", _meshes, leaves], ["_light", _light, leaves], ["_shade", _shade, shade]]:
+				var mesh: ArrayMesh = load("res://art/trees/%s%s.res" % [KINDS[i], copy[0]])
+				mesh.surface_set_material(0, bark)
+				mesh.surface_set_material(1, copy[2])
+				copy[1].append(mesh)
 	return _meshes[kind]
 
 
@@ -112,17 +120,31 @@ func plant() -> void:
 		var pictured := _group(_picture(key[0]), trees, middle)
 		# The card turns to face you, so it needs room on every side.
 		pictured.custom_aabb = pictured.get_aabb().grow(6.0)
+		if key[1]:
+			pictured.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if key[1] or Vector2(middle.x, middle.z).length() > World.WALK_RADIUS + REACH[Settings.HIGH] + CELL:
 			continue
 		var near := _group(whole(key[0]), trees, middle)
-		_pairs.append([near, pictured])
-		_set_reach(near, pictured)
+		var light := _group(_light[key[0]], trees, middle)
+		# Plainer trees cast the shadows for both.
+		near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shade := _group(_shade[key[0]], trees, middle)
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		var copies := [near, light, shade, pictured]
+		_pairs.append(copies)
+		_set_reach(copies)
 	_queue.clear()
 
 
-func _set_reach(near: MultiMeshInstance3D, pictured: MultiMeshInstance3D) -> void:
-	near.visibility_range_end = REACH[Settings.graphics]
-	pictured.visibility_range_begin = REACH[Settings.graphics]
+func _set_reach(copies: Array) -> void:
+	var full := FULL[Settings.graphics]
+	var reach := REACH[Settings.graphics]
+	copies[0].visibility_range_end = full
+	copies[1].visibility_range_begin = full
+	copies[1].visibility_range_end = reach
+	copies[2].visibility_range_end = reach
+	copies[3].visibility_range_begin = reach
 
 
 func _group(mesh: Mesh, trees: Array, middle: Vector3) -> MultiMeshInstance3D:

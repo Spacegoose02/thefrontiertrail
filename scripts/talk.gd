@@ -28,6 +28,10 @@ const LINES := {
 		"The river path",
 		"The path keeps close to the water and hardly rises or falls. Steep ridges stand over it on both sides, and it bends with the river until the hills close it from sight.\n\nIt is a foot wide in places. There is room beside it for something larger.",
 	],
+	"farmer": [
+		"A farmer",
+		"\"Three pieces for sale along here, and every one has something to say for it. Do not go by looks.\n\nTaste the water, put a spade in the ground, and look about for what the creek and the bears have left. Water that stands will make you sick by August. A line of sticks in the trees means the creek has been there, and will be again.\n\nWhatever you choose, you have a winter to eat through first.\"",
+	],
 	"flat": [
 		"The river flat",
 		"Good level ground between the hill and the Jackson River, with room for a great deal more than corn.\n\nIt is quiet now. You can hear the forge hammer down the valley, and nothing else.",

@@ -295,6 +295,61 @@ func person(z: float, aside: float, look: Dictionary) -> Vector3:
 	return at
 
 
+## The home you build, with a woodpile and a lit hearth.
+func cabin(z: float, side: float, setback: float) -> void:
+	house(z, side, setback, Vector2(7.0, 5.5), {"wall": LOG, "logs": true, "stack": STONE, "porch": true})
+	var kit := MeshKit.new()
+	var pile := land.by_road(z + 6.0, side * (setback + 2.0))
+	for row in 3:
+		for i in 5 - row:
+			kit.cone(
+				0.14, 0.14, 1.3, 7, pile + Vector3(0, 0.14 + row * 0.24, (i + row * 0.5) * 0.28),
+				LOG.lightened(0.06 * (i % 3)), Basis(Vector3.BACK, PI / 2.0)
+			)
+	add_child(kit.node())
+	var chimney := land.by_road(z, side * (setback + 2.75))
+	# The house puts its chimney at its own right-hand end.
+	chimney += Vector3(0, 6.6, -side * 3.8).rotated(Vector3.UP, land.heading(z))
+	_smoke(self, chimney, 0.6)
+
+
+func _smoke(holder: Node3D, at: Vector3, size: float) -> void:
+	var puff := SphereMesh.new()
+	puff.radius = 0.5
+	puff.height = 1.0
+	puff.radial_segments = 8
+	puff.rings = 4
+	var grey := StandardMaterial3D.new()
+	grey.albedo_color = Color(0.45, 0.43, 0.41, 0.32)
+	grey.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	grey.vertex_color_use_as_albedo = true
+	grey.roughness = 1.0
+	puff.material = grey
+	var smoke := CPUParticles3D.new()
+	smoke.mesh = puff
+	smoke.amount = 26
+	smoke.lifetime = 9.0
+	smoke.preprocess = 9.0
+	smoke.position = at
+	smoke.direction = Vector3(0.25, 1.0, 0.1)
+	smoke.spread = 9.0
+	smoke.gravity = Vector3(0.12, 0.05, 0.04)
+	smoke.initial_velocity_min = 1.0
+	smoke.initial_velocity_max = 1.7
+	smoke.scale_amount_min = size
+	smoke.scale_amount_max = size * 1.8
+	var grow := Curve.new()
+	grow.add_point(Vector2(0.0, 0.35))
+	grow.add_point(Vector2(1.0, 1.0))
+	smoke.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	smoke.color_ramp = fade
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(smoke)
+
+
 func _wall(shape: Shape3D, stand: Transform3D) -> void:
 	var holder := CollisionShape3D.new()
 	holder.shape = shape

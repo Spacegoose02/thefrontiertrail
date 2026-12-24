@@ -71,7 +71,7 @@ func height(x: float, z: float) -> float:
 	ground = lerpf(
 		place.river_level + 1.7, ground, smoothstep(level_until, level_until + 28.0, from_water)
 	)
-	return lerpf(place.river_level - 1.8, ground, smoothstep(-6.0, 5.0, from_water))
+	return lerpf(place.river_level - place.river_depth, ground, smoothstep(-6.0, 5.0, from_water))
 
 
 ## A wide river across the road, with a raised approach to the bridge and a

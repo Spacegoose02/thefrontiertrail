@@ -37,6 +37,10 @@ var money := START_MONEY
 ## Your name, your spouse, a daughter and a son.
 var names: Array[String] = ["Martha", "John", "Lucy", "Samuel"]
 var plays_woman := true
+## Members of the party who have died, as places in [member names].
+var lost: Array[int] = []
+## The land you own, once you have chosen it.
+var home: HomeSite
 ## What is in the wagon, counted in the units it is sold in.
 var stock := {}
 ## Food eaten out of an opened sack or side, in pounds.
@@ -207,6 +211,46 @@ func can_haul() -> int:
 	return mini(WAGON_LIMIT, int(item(team())["hauls"]) * team_pairs())
 
 
+func living() -> int:
+	return names.size() - lost.size()
+
+
+func party_text() -> String:
+	var here: Array[String] = []
+	for who in names.size():
+		if not lost.has(who):
+			here.append(names[who])
+	return ", ".join(here)
+
+
+## Sells one pair of animals to a neighbor, to help pay for land.
+func trade_team() -> void:
+	if team_pairs() > 0:
+		money += 4000 if team() == "oxen" else 11000
+		stock[team()] = team_pairs() - 1
+		changed.emit()
+
+
+## Everything that living on a site can change, so that you can go back and choose again.
+func remember() -> Dictionary:
+	return {
+		"money": money, "stock": stock.duplicate(), "day": day, "lost": lost.duplicate(),
+		"food": _opened_food, "grain": _opened_grain, "hours": hours,
+	}
+
+
+func go_back_to(then: Dictionary) -> void:
+	money = then["money"]
+	stock = then["stock"].duplicate()
+	day = then["day"]
+	lost.assign(then["lost"])
+	_opened_food = then["food"]
+	_opened_grain = then["grain"]
+	hours = then["hours"]
+	home = null
+	changed.emit()
+
+
 func food_pounds() -> float:
 	var total := -_opened_food
 	for entry in goods:
@@ -216,7 +260,7 @@ func food_pounds() -> float:
 
 
 func food_days() -> int:
-	return int(food_pounds() / (FOOD_PER_PERSON * names.size()))
+	return int(food_pounds() / (FOOD_PER_PERSON * living()))
 
 
 ## What stops you leaving town, if anything.
@@ -237,7 +281,7 @@ func travel(days: int, distance: int) -> String:
 	day += days
 	hours = 0
 	miles += distance
-	var need := FOOD_PER_PERSON * names.size() * days
+	var need := FOOD_PER_PERSON * living() * days
 	var had := food_pounds()
 	_eat(need)
 	var words := "Your party ate %d lb of food." % int(minf(need, had))

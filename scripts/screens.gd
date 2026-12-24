@@ -163,7 +163,7 @@ func lighten(journey: Journey) -> void:
 func journal(journey: Journey, where: String, todo: String) -> void:
 	_start("Journal", 820.0)
 	_text("%s\n%s" % [journey.date_text(), where], Look.GOLD)
-	_text("Your party: %s, %s, %s and %s." % journey.names)
+	_text("Your party: %s." % journey.party_text())
 	_text("Money %s.   Load %d lb.   Food for %d days.   Miles traveled %d." % [
 		Journey.dollars(journey.money), journey.load_pounds(), journey.food_days(), journey.miles
 	])

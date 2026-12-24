@@ -18,6 +18,7 @@ var has_fence := false
 var river_offset := 0.0
 var river_width := 18.0
 var river_level := -2.5
+var river_depth := 1.8
 ## True when the river lies across the road instead of beside it.
 var river_crosses := false
 ## Depth of the water at the ford, in meters.
@@ -65,6 +66,20 @@ static func named(which: String, journey_seed: int, river_stage := 0) -> Place:
 			place.near_ridge = 90.0
 			place.bare = Vector3(-6.0, -14.0, 28.0)
 			place.start_z = 84.0
+		"valley":
+			place.title = "A valley past the New River"
+			place.land_seed = journey_seed + 21
+			place.road_waves = Vector4(11.0, 0.015, 3.0, 0.04)
+			place.hills = 0.4
+			place.forest_start = 105.0
+			place.river_offset = 37.0
+			place.river_width = 6.0
+			place.river_depth = 0.45
+			place.gorge = 70.0
+			place.near_ridge = 65.0
+			place.ridge_start = 48.0
+			place.sun_height = 38.0
+			place.start_z = 124.0
 		"new_river":
 			place.title = "The New River at Ingles's bridge"
 			place.land_seed = journey_seed + 13

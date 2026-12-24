@@ -2,7 +2,7 @@ extends Node
 ## Saves pictures of the game to build/screenshots, and small copies to
 ## build/small that GitHub prints into its log.
 ## Run: godot --path . --resolution 1920x1200 res://tests/screenshots.tscn -- salem
-## The last word is the place to photograph: salem, clifton_forge, great_road, alleghany or new_river.
+## The last word is the place to photograph: salem, clifton_forge, great_road, alleghany, new_river or valley.
 
 const FOLDER := "res://build/screenshots"
 const SMALL := "res://build/small"
@@ -28,6 +28,8 @@ func _ready() -> void:
 			await _salem()
 		"clifton_forge":
 			await _clifton_forge()
+		"valley":
+			await _valley()
 		"new_river":
 			await _new_river()
 		"alleghany":
@@ -111,6 +113,32 @@ func _new_river() -> void:
 	_main.wagon.floating = false
 	_player.riding = false
 	await _from(-70.0, 3.0, 0.5, "37-far-bank")
+
+
+func _valley() -> void:
+	_load_wagon()
+	_screens.close()
+	_main.enter("valley")
+	await _shoot("40-valley")
+	var names := ["41-bottom", "42-bench", "43-roadside"]
+	for i in 3:
+		await _from(_main.world.scenery.plots[i] + 14.0, 0.0, -0.8 if i == 0 else 0.9, names[i])
+	for i in 3:
+		_main.use("claim:%d" % i)
+	_main.use("signs:1")
+	_main.use("water:1")
+	_main.use("claim:1")
+	await _shoot("44-offer")
+	_main._settle(_main._sites[1], 1)
+	await _shoot("45-first-year")
+	_screens.close()
+	await _shoot("46-home")
+	_main.start_over(1849)
+	_load_wagon()
+	_main.enter("clifton_forge")
+	_main._settle(HomeSite.in_clifton_forge(), 9)
+	_screens.close()
+	await _shoot("47-clifton-forge-home")
 
 
 func _load_wagon() -> void:

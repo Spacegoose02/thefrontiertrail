@@ -32,6 +32,10 @@ The road west had to cross Alleghany Mountain between Salem and Christiansburg. 
 
 Invented: the toll, which is set high enough to make the choice matter, the ford, how the river rises and falls, and the toll keeper.
 
+## Home sites
+
+The valley, the land for sale, its prices and the farmer are invented, and so is the lot at Clifton Forge. The dangers are ones settlers knew: bad water, floods, hunger, cold and bears. How likely each is, and how much food a winter takes, are game rules.
+
 ## Prices and distances
 
 `data/goods.json` gives the basis for each price. Those marked "estimate" need a period source, and the higher prices at the ironworks are a game rule. The 50 miles and four days to Clifton Forge, and 12 miles for the first day west, are approximate.

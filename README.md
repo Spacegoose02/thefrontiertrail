@@ -4,10 +4,10 @@ A first-person frontier game set in 1849. Travel the country looking for somewhe
 
 This version starts the first playable trip. In Salem you choose who you are, buy a team and supplies, and pick a road:
 
-- **West** on the Great Road to the first night's camp, then up Alleghany Mountain, where a tired team can let the wagon roll back, and down to the New River. Pay to use the bridge, ford it, or float the wagon.
-- **North** to Clifton Forge, an ironworks on the Jackson River that pays more for flour and bacon.
+- **West** on the Great Road to the first night's camp, then up Alleghany Mountain, where a tired team can let the wagon roll back, and down to the New River. Pay to use the bridge, ford it, or float the wagon. In the valley beyond, look over three pieces of land, buy one, and see how your first year goes.
+- **North** to Clifton Forge, an ironworks on the Jackson River that pays more for flour and bacon. You can settle there too.
 
-Choosing a home site comes next.
+That completes the first playable trip. Every new journey has different land, and different land for sale.
 
 ## Try it on Windows
 
@@ -41,7 +41,8 @@ On a Steam Deck, use the **TheFrontierTrail-Linux-SteamDeck** download. In Deskt
 | `scripts/land.gd` | The shape of the ground, from one seed |
 | `scripts/world.gd` | Builds a stretch of land: woods, grass, road, river, sky |
 | `scripts/place.gd` | The settings for each place |
-| `scripts/salem.gd`, `scripts/clifton_forge.gd`, `scripts/alleghany.gd`, `scripts/new_river.gd` | What stands in each place, made with `scripts/builder.gd` |
+| `scripts/salem.gd`, `scripts/clifton_forge.gd`, `scripts/alleghany.gd`, `scripts/new_river.gd`, `scripts/valley.gd` |
+| `scripts/home_site.gd`, `scripts/first_year.gd` | What land is like, and how a year on it goes | What stands in each place, made with `scripts/builder.gd` |
 | `scripts/main.gd` | Runs the journey and answers what the player does |
 | `scripts/journey.gd` | Money, supplies, party and date |
 | `scripts/wagon.gd` | The wagon and its team |

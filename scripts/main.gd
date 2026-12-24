@@ -20,6 +20,9 @@ var _camped := false
 var _watered := false
 var _wagon_spot: Spot
 var _team_words := ""
+var _sites: Array[HomeSite] = []
+## The journey as it stood just before buying land.
+var _before_home := {}
 
 @onready var player: Player = $Player
 @onready var hud: Hud = $Hud
@@ -39,6 +42,7 @@ func _ready() -> void:
 func start_over(land_seed: int) -> void:
 	journey = Journey.new(land_seed)
 	journey.changed.connect(_on_journey_changed)
+	_sites = HomeSite.in_valley(land_seed)
 	enter("salem")
 	screens.new_journey(journey, func() -> void:
 		screens.close()
@@ -58,7 +62,7 @@ func enter(place_id: String) -> void:
 	world.name = "World"
 	world.used.connect(use)
 	add_child(world)
-	world.build(Place.named(place_id, journey.land_seed, journey.river_stage))
+	world.build(Place.named(place_id, journey.land_seed, journey.river_stage), _sites)
 
 	# In Salem the wagon waits by the livery. On the road it starts behind you.
 	var wagon_z := -52.0 if place_id == "salem" else 0.0
@@ -82,13 +86,42 @@ func enter(place_id: String) -> void:
 	player.riding = false
 	player.land = world.land
 	player.spawn(world.spawn_point(), world.spawn_yaw())
+	if journey.home != null:
+		_come_home()
 	_on_journey_changed()
+
+
+## Puts up the cabin, clears the old choices away and starts the player outside it.
+func _come_home() -> void:
+	var i := _sites.find(journey.home)
+	var z := CliftonForge.HOME_Z
+	var side := 1.0
+	if i >= 0:
+		z = world.scenery.plots[i]
+		side = signf(Valley.ASIDE[i])
+	world.scenery.raise_cabin(i)
+	for spot: Spot in world.spots.duplicate():
+		if i >= 0 or spot.prompt in ["Talk to Mr. Williamson", "Choose your road"]:
+			world.spots.erase(spot)
+	var door := world.land.by_road(z, side * 9.0 if i < 0 else Valley.ASIDE[i])
+	world.spots.append(Spot.new(door, "Think about the year", func() -> void:
+		screens.choose("Home", "This place is yours. More to do here comes in a later version.", [
+			["Stay here", screens.close],
+			["Go back and choose differently", _choose_again],
+			["Start a new journey on new land", _new_land],
+		])
+		screens.on_cancel(screens.close), 9.0))
+	var stand := world.land.by_road(z + 5.0, side * 1.0)
+	player.spawn(stand + Vector3.UP * 0.1, atan2(stand.x - door.x, stand.z - door.z))
 
 
 func _physics_process(delta: float) -> void:
 	if journey.place == "salem":
 		return
 	wagon.burden = float(journey.load_pounds()) / maxf(journey.can_haul(), 1.0)
+	if journey.place == "valley" or journey.home != null:
+		wagon.follow(player.global_position, delta)
+		return
 	if wagon.floating:
 		_float_across(delta)
 		return
@@ -316,15 +349,88 @@ func _reach_far_bank() -> void:
 	var happened := journey.travel(1, 2)
 	screens.choose(
 		"Across the New River",
-		"You camp near the old Ingles tavern, on the far side of the river. The country opens out ahead, and people here talk about land.\n\n%s\n\nIt is %s, and you have %s. This is as far as the road goes in this version. Choosing a home site comes next." % [
+		"You camp near the old Ingles tavern, on the far side of the river. The country opens out ahead, and people here talk about land.\n\n%s\n\nIt is %s, and you have %s." % [
 			happened, journey.date_text(), Journey.dollars(journey.money)
 		],
 		[
-			["Look around", screens.close],
-			["Start a new journey on new land", func() -> void: start_over(randi_range(1850, 999999))],
+			["Go on and look for land", _go_to_valley],
+			["Look around first", screens.close],
 		]
 	)
-	screens.on_cancel(screens.close)
+	world.spots.append(Spot.new(
+		world.land.by_road(wagon.z, 0.0), "Break camp and go on", _go_to_valley, 4.4
+	))
+
+
+func _go_to_valley() -> void:
+	_go("valley", 1, 14, "Looking for land",
+		"A side road leads into a valley with a creek down the middle. Red flags mark three pieces of land for sale.")
+
+
+## Looking a site over takes an hour each time you learn something new.
+func _look_over(what: String, i: int) -> void:
+	var site := _sites[i]
+	var at: Array = {
+		"soil": ["soil"], "water": ["water"], "signs": ["dry", "shelter", "neighbors", "quiet"],
+	}[what]
+	var is_new := not site.known.has(at[0])
+	var found := site.look(at)
+	if is_new and journey.pass_hour():
+		found += "\n\nThe light goes, and you camp for the night. " + journey.travel(1, 0)
+	screens.tell(site.title, found)
+
+
+func _offer(site: HomeSite, buy: Callable) -> void:
+	var choices := []
+	if journey.money >= site.price:
+		choices.append(["Buy it for %s and build here" % Journey.dollars(site.price), buy])
+	if journey.team_pairs() > 0 and journey.money < site.price:
+		choices.append(["Trade a pair of %s toward it" % journey.team(), func() -> void:
+			journey.trade_team()
+			_offer(site, buy)])
+	choices.append(["Not yet", screens.close])
+	screens.choose(site.title, "%s\n\nThe price is %s, and you have %s. You have %d lb of food, and four people need about %d lb to last the winter." % [
+		site.notes(), Journey.dollars(site.price), Journey.dollars(journey.money),
+		int(journey.food_pounds()), int(FirstYear.WINTER_FOOD * 4)
+	], choices)
+
+
+func _settle(site: HomeSite, i: int) -> void:
+	_before_home = journey.remember()
+	journey.pay(site.price)
+	var year := FirstYear.new(journey, site, journey.land_seed * 5 + i)
+	if year.died >= 0:
+		journey.lost.append(year.died)
+	journey.home = site
+	journey.day += 365
+	journey.hours = 0
+	enter(journey.place)
+	_show_year(year)
+
+
+func _show_year(year: FirstYear) -> void:
+	screens.choose("Your first year", "\n\n".join(year.seasons), [
+		["Go on", func() -> void:
+			screens.choose(year.verdict, "%s\n\nIt is %s." % [year.words, journey.date_text()], [
+				["Walk around your land", func() -> void:
+					screens.close()
+					hud.show_message("Home", 4.0)],
+				["Go back and choose differently", _choose_again],
+				["Start a new journey on new land", _new_land],
+			])
+			screens.on_cancel(screens.close)],
+	])
+
+
+func _choose_again() -> void:
+	journey.go_back_to(_before_home)
+	enter(journey.place)
+	screens.close()
+	hud.show_message("A year ago, before you chose.", 4.0)
+
+
+func _new_land() -> void:
+	start_over(randi_range(1850, 999999))
 
 
 func _reach_summit() -> void:
@@ -373,6 +479,13 @@ func use(what: String) -> void:
 				"\"We feed a good many hands and grow nothing. I buy flour and bacon at mountain prices.\"")
 		"roads":
 			_leave_salem()
+		"williamson":
+			screens.choose(Talk.LINES[what][0], Talk.LINES[what][1], [
+				["Ask about land here", func() -> void:
+					var lot := HomeSite.in_clifton_forge()
+					_offer(lot, _settle.bind(lot, 9))],
+				["Goodbye", screens.close],
+			])
 		"toll":
 			_choose_crossing()
 		"open_gate":
@@ -382,6 +495,14 @@ func use(what: String) -> void:
 		"forge_roads":
 			_leave_forge()
 		_:
+			if what.contains(":"):
+				var parts := what.split(":")
+				var i := int(parts[1])
+				if parts[0] == "claim":
+					_offer(_sites[i], _settle.bind(_sites[i], i))
+				else:
+					_look_over(parts[0], i)
+				return
 			screens.tell(Talk.LINES[what][0], Talk.LINES[what][1])
 
 
@@ -467,6 +588,8 @@ func _on_journey_changed() -> void:
 
 
 func _todo() -> String:
+	if journey.home != null:
+		return "Home"
 	match journey.place:
 		"salem":
 			if journey.team() == "":
@@ -478,6 +601,8 @@ func _todo() -> String:
 			return "Choose a road at the signpost, past the livery"
 		"alleghany":
 			return "Go to the wagon to break camp" if _camped else _breath_words()
+		"valley":
+			return "Look over the land with red flags, then choose"
 		"new_river":
 			if _camped:
 				return "Go and look around"

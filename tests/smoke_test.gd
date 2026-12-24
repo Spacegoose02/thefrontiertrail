@@ -94,6 +94,10 @@ func _ready() -> void:
 	await _lead_to_camp(main)
 	await _climb_mountain(main)
 	await _cross_river(main)
+	await _find_home(main)
+	_check_many_lands()
+
+	await _settle_in_clifton_forge(main)
 
 	var same := Land.new(Place.named("great_road", 1849))
 	var again := Land.new(Place.named("great_road", 1849))
@@ -355,6 +359,86 @@ func _cross_river(main: Node3D) -> void:
 	await _lead_wagon(main, -100.0)
 	_check(screens.is_open, "the floated wagon gets back to the road")
 	await _press(JOY_BUTTON_A)
+	_check(journey.place == "valley", "the road goes on to the valley")
+	await _press(JOY_BUTTON_A)
+
+
+## Looks over a site, buys it, lives a year there, and goes back to choose again.
+func _find_home(main: Node3D) -> void:
+	var player: Player = main.get_node("Player")
+	var screens: Screens = main.get_node("Screens")
+	var journey: Journey = main.journey
+	var site: HomeSite = main._sites[1]
+	for prompt: String in ["Dig into the soil", "Taste the water", "Look around for signs"]:
+		await _use(main, prompt)
+		_check(screens.is_open, prompt)
+		await _press(JOY_BUTTON_B)
+	_check(main._sites[0].known.size() == 6, "looking a site over tells you all about it")
+	journey.money = 0
+	await _use(main, site.title)
+	_check(screens.is_open, "the site can be chosen")
+	await _press(JOY_BUTTON_A)
+	_check(journey.money > 0 and screens.is_open, "with no money, a pair of animals goes toward it")
+	await _press(JOY_BUTTON_A)
+	await _wait(0.4)
+	_check(journey.home == site and journey.date_text().contains("1850"), "a year goes by (%s)" % journey.date_text())
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	_check(not screens.is_open and player.is_on_floor(), "you can walk around your home")
+	main._choose_again()
+	await _wait(0.4)
+	_check(journey.home == null and journey.date_text().contains("1849"), "you can go back and choose again")
+
+
+func _settle_in_clifton_forge(main: Node3D) -> void:
+	var screens: Screens = main.get_node("Screens")
+	main.start_over(1849)
+	main.enter("clifton_forge")
+	screens.close()
+	await _wait(0.3)
+	await _use(main, "Talk to Mr. Williamson")
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	await _wait(0.4)
+	_check(main.journey.home != null and main.journey.money <= 14500, "you can settle in Clifton Forge")
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_A)
+	_check(not screens.is_open, "you can walk around Clifton Forge as a neighbor")
+
+
+## Lives on every site of many lands with a sensible outfit and with a poor one.
+func _check_many_lands() -> void:
+	var best := [0, 0, 0]
+	var safe := [0, 0, 0]
+	var poor_safe := 0
+	var deaths := 0
+	var lands := 300
+	for land_seed in lands:
+		var sites := HomeSite.in_valley(land_seed)
+		var hardships: Array[int] = []
+		for i in 3:
+			var ready := Journey.new(land_seed)
+			ready.buy("oxen", "livery")
+			for id: String in ["flour", "flour", "flour", "flour", "flour", "flour", "blankets", "blankets", "powder"]:
+				ready.buy(id, "store")
+			ready.buy("laudanum", "doctor")
+			ready.pay(sites[i].price)
+			var year := FirstYear.new(ready, sites[i], land_seed * 5 + i)
+			hardships.append(year.hardship)
+			safe[i] += int(year.hardship <= 1)
+			deaths += int(year.died >= 0)
+			var poor := Journey.new(land_seed)
+			poor.buy("oxen", "livery")
+			poor.buy("flour", "store")
+			poor.money = 500
+			poor_safe += int(FirstYear.new(poor, sites[i], land_seed * 5 + i).hardship <= 1)
+		for i in 3:
+			best[i] += int(hardships[i] == hardships.min() and hardships.count(hardships.min()) == 1)
+	print("        best alone %s, safe %s, deaths %d, poor outfit safe %d, of %d lands" % [best, safe, deaths, poor_safe, lands])
+	_check(best.min() >= lands / 12, "each kind of site is sometimes the best one")
+	_check(safe.max() < lands * 0.8, "no kind of site is always safe")
+	_check(poor_safe < (safe[0] + safe[1] + safe[2]) / 3, "a poor outfit makes a safe year much rarer")
+	_check(deaths < lands * 3 / 8, "death is uncommon")
 
 
 ## Walks ahead of the wagon until it reaches [param goal], stops, or a screen opens.

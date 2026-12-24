@@ -10,6 +10,7 @@ extends Builder
 
 const SIGNPOST_Z := -92.0
 const BRIDGE_Z := 26.0
+const HOME_Z := 12.0
 
 var _wheel := Node3D.new()
 var _hammer := Node3D.new()
@@ -61,6 +62,10 @@ func _rainbow_rock() -> void:
 	rock.scale = Vector3(0.9, 0.66, 1.15)
 	add_child(rock)
 	world.keep_clear(at + Vector3(-4, 0, 0), 25.0)
+
+
+func raise_cabin(_which: int) -> void:
+	cabin(HOME_Z, 1.0, 9.0)
 
 
 func place_half() -> float:
@@ -210,43 +215,6 @@ func _glow(holder: Node3D, at: Vector3, size: Vector3, reach: float) -> void:
 	holder.add_child(light)
 
 
-func _smoke(holder: Node3D, at: Vector3, size: float) -> void:
-	var puff := SphereMesh.new()
-	puff.radius = 0.5
-	puff.height = 1.0
-	puff.radial_segments = 8
-	puff.rings = 4
-	var grey := StandardMaterial3D.new()
-	grey.albedo_color = Color(0.45, 0.43, 0.41, 0.32)
-	grey.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	grey.vertex_color_use_as_albedo = true
-	grey.roughness = 1.0
-	puff.material = grey
-	var smoke := CPUParticles3D.new()
-	smoke.mesh = puff
-	smoke.amount = 26
-	smoke.lifetime = 9.0
-	smoke.preprocess = 9.0
-	smoke.position = at
-	smoke.direction = Vector3(0.25, 1.0, 0.1)
-	smoke.spread = 9.0
-	smoke.gravity = Vector3(0.12, 0.05, 0.04)
-	smoke.initial_velocity_min = 1.0
-	smoke.initial_velocity_max = 1.7
-	smoke.scale_amount_min = size
-	smoke.scale_amount_max = size * 1.8
-	var grow := Curve.new()
-	grow.add_point(Vector2(0.0, 0.35))
-	grow.add_point(Vector2(1.0, 1.0))
-	smoke.scale_amount_curve = grow
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 1))
-	fade.set_color(1, Color(1, 1, 1, 0))
-	smoke.color_ramp = fade
-	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(smoke)
-
-
 func _people() -> void:
 	var clerk := person(-4.0, -5.2, {"coat": Color("2f3a33"), "hat": Color("2a221c")})
 	world.spots.append(Spot.new(clerk, "Trade with the ironworks", world.used.emit.bind("forge")))
@@ -261,6 +229,8 @@ func _people() -> void:
 	var flat := land.by_road(34.0, 12.0)
 	world.keep_clear(flat, 13.0)
 	world.spots.append(Spot.new(flat, "Look over the river flat", world.used.emit.bind("flat"), 6.0))
+	# Room for a cabin of your own.
+	world.keep_clear(land.by_road(HOME_Z, 12.0), 8.0)
 	var path := land.by_road(14.0, land.place.river_offset + place_half() + 5.0)
 	world.spots.append(Spot.new(path, "Look along the river path", world.used.emit.bind("path"), 5.0))
 	person(33.0, land.place.river_offset + place_half() + 6.5, {

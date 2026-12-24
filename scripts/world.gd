@@ -24,13 +24,16 @@ var land: Land
 var place: Place
 ## Things the player can use here. Filled by the scenery scripts.
 var spots: Array[Spot] = []
+## Whatever was built here, if anything.
+var scenery: Builder
 
 ## Circles kept free of trees and rocks: x, z and radius.
 var _clear: Array[Vector3] = []
 var _rng := RandomNumberGenerator.new()
 
 
-func build(where: Place) -> void:
+## [param sites] is only needed for the valley, which shows them.
+func build(where: Place, sites: Array[HomeSite] = []) -> void:
 	place = where
 	land = Land.new(place)
 	_rng.seed = place.land_seed
@@ -43,13 +46,17 @@ func build(where: Place) -> void:
 		keep_clear(spawn_point(), 14.0)
 	match place.id:
 		"salem":
-			add_child(Salem.new(self))
+			scenery = Salem.new(self)
+		"valley":
+			scenery = Valley.new(self, sites)
 		"new_river":
-			add_child(NewRiver.new(self))
+			scenery = NewRiver.new(self)
 		"alleghany":
-			add_child(Alleghany.new(self))
+			scenery = Alleghany.new(self)
 		"clifton_forge":
-			add_child(CliftonForge.new(self))
+			scenery = CliftonForge.new(self)
+	if scenery != null:
+		add_child(scenery)
 	_add_woods()
 	_add_rocks()
 	if place.has_fence:
@@ -273,6 +280,7 @@ func _add_river() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/water.gdshader")
 	material.set_shader_parameter("half_width", place.river_width * 0.5)
+	material.set_shader_parameter("creek", place.river_depth < 1.0)
 	if place.river_crosses:
 		material.set_shader_parameter("ford_at", Land.FORD)
 		material.set_shader_parameter("ford_strength", 1.0 - place.ford_depth * 0.6)

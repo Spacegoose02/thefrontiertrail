@@ -1,4 +1,4 @@
-class_name Fire
+class_name Flames
 extends Node3D
 ## A small fire: flames, embers and a light that flickers.
 
@@ -39,7 +39,7 @@ func _init(size: float, bright: float, reach: float) -> void:
 
 
 ## Moves the light away from walls that would swallow it.
-func light_from(at: Vector3) -> Fire:
+func light_from(at: Vector3) -> Flames:
 	_light.position = at
 	return self
 

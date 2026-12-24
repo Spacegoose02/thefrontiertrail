@@ -85,7 +85,11 @@ func _build() -> void:
 	list.add_child(title)
 
 	_first = _button(list, "Back to the game", close)
-	_look_speed(list)
+	_slider(list, "Look speed", 0.2, 3.0, 0.1, Settings.look_sensitivity, func(value: float) -> void:
+		Settings.look_sensitivity = value)
+	_slider(list, "Sound", 0.0, 1.0, 0.05, Settings.volume, func(value: float) -> void:
+		Settings.volume = value
+		Settings.apply_volume())
 	_toggle(list, "Look up and down reversed", Settings.invert_y, func(on: bool) -> void:
 		Settings.invert_y = on)
 	_toggle(list, "Head movement while walking", Settings.head_bob, func(on: bool) -> void:
@@ -93,10 +97,20 @@ func _build() -> void:
 	_toggle(list, "Full screen", Settings.fullscreen, func(on: bool) -> void:
 		Settings.fullscreen = on
 		Settings.apply_fullscreen())
+	var picture := _button(list, _graphics_words(), func() -> void: pass)
+	picture.tooltip_text = "Handheld runs fastest. Best looks finest."
+	picture.pressed.connect(func() -> void:
+		Settings.graphics = (Settings.graphics + 1) % Settings.GRAPHICS_WORDS.size()
+		Settings.apply_graphics()
+		picture.text = _graphics_words())
 	_button(list, "Save and quit", func() -> void:
 		Settings.save_to_disk()
 		quitting.emit()
 		get_tree().quit())
+
+
+func _graphics_words() -> String:
+	return "Graphics: %s" % Settings.GRAPHICS_WORDS[Settings.graphics]
 
 
 func _button(list: Control, text: String, pressed: Callable) -> Button:
@@ -116,15 +130,15 @@ func _toggle(list: Control, text: String, value: bool, changed: Callable) -> voi
 	list.add_child(toggle)
 
 
-func _look_speed(list: Control) -> void:
+func _slider(list: Control, words: String, least: float, most: float, step: float, value: float, changed: Callable) -> void:
 	var label := Label.new()
-	label.text = "Look speed"
+	label.text = words
 	list.add_child(label)
 	var slider := HSlider.new()
-	slider.min_value = 0.2
-	slider.max_value = 3.0
-	slider.step = 0.1
-	slider.value = Settings.look_sensitivity
+	slider.min_value = least
+	slider.max_value = most
+	slider.step = step
+	slider.value = value
 	slider.custom_minimum_size.y = 32.0
-	slider.value_changed.connect(func(value: float) -> void: Settings.look_sensitivity = value)
+	slider.value_changed.connect(changed)
 	list.add_child(slider)

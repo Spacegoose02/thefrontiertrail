@@ -16,6 +16,8 @@ var node: Node3D
 ## Width and depth of the floor between the walls, and its height.
 var size: Vector2
 var floor_y: float
+## The flames and light in the hearth, hidden while the fire is out.
+var fire: Array[Node3D] = []
 
 var _kit := MeshKit.new()
 var _builder: Builder
@@ -57,6 +59,11 @@ func furnish(hearth: bool) -> void:
 	if hearth:
 		_hearth()
 	node.add_child(_kit.node())
+
+
+func set_fire(burning: bool) -> void:
+	for part in fire:
+		part.visible = burning
 
 
 ## A place on the floor, as seen by the world.
@@ -122,6 +129,7 @@ func _light(at: Vector3, color: Color, energy: float, reach: float) -> void:
 
 
 func _hearth(z := 0.0) -> void:
+	var before := node.get_child_count()
 	var x := size.x * 0.5
 	var stone := Color(0.42, 0.39, 0.36)
 	_kit.surface = MeshKit.RUBBLE
@@ -139,10 +147,11 @@ func _hearth(z := 0.0) -> void:
 		_kit.cone(0.06, 0.055, 0.85, 7, Vector3(x - 0.30 + 0.09 * (i - 1), floor_y + 0.12 + 0.10 * (i % 2), z),
 			Color(0.16, 0.11, 0.08), Basis(Vector3.UP, 0.25 * (i - 1)) * Basis(Vector3.RIGHT, PI / 2.0))
 	_kit.of(MeshKit.GUESS)
-	node.add_child(Fire.embers(Vector3(0.25, 0.05, 0.7), Vector3(x - 0.32, floor_y + 0.09, z), _luck))
-	var fire := Fire.new(0.62, 2.4, 6.5).light_from(Vector3(-0.55, 0.55, 0.0))
-	fire.position = Vector3(x - 0.30, floor_y + 0.10, z)
-	node.add_child(fire)
+	node.add_child(Flames.embers(Vector3(0.25, 0.05, 0.7), Vector3(x - 0.32, floor_y + 0.09, z), _luck))
+	var flames := Flames.new(0.62, 2.4, 6.5).light_from(Vector3(-0.55, 0.55, 0.0))
+	flames.position = Vector3(x - 0.30, floor_y + 0.10, z)
+	node.add_child(flames)
+	fire.assign(node.get_children().slice(before))
 	# A kettle on a crane.
 	_kit.cone(0.012, 0.012, 0.42, 5, Vector3(x - 0.42, floor_y + 1.12, z), IRON)
 	_kit.ball(Vector3(0.15, 0.13, 0.15), Vector3(x - 0.42, floor_y + 0.84, z), IRON)
@@ -439,8 +448,8 @@ func _smithy() -> void:
 	_kit.surface = MeshKit.GUESS
 	for side: float in [-1.0, 1.0]:
 		_box(Vector3(0.12, 1.0, 0.12), right - 1.4, 1.33, back + 1.2 + side * 0.58, IRON)
-	node.add_child(Fire.embers(Vector3(0.8, 0.12, 0.7), Vector3(right - 0.8, floor_y + 0.88, back + 1.2), _luck))
-	var fire := Fire.new(0.5, 3.0, 7.5).light_from(Vector3(-0.6, 0.4, 0.2))
+	node.add_child(Flames.embers(Vector3(0.8, 0.12, 0.7), Vector3(right - 0.8, floor_y + 0.88, back + 1.2), _luck))
+	var fire := Flames.new(0.5, 3.0, 7.5).light_from(Vector3(-0.6, 0.4, 0.2))
 	fire.position = Vector3(right - 0.8, floor_y + 0.88, back + 1.2)
 	node.add_child(fire)
 	# Bellows, anvil and trough.

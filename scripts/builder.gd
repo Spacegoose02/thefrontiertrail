@@ -26,6 +26,8 @@ var land: Land
 var rooms: Array[Room] = []
 ## Your own land, when it is here.
 var homeplace: Homeplace
+## The smoke from your own chimney.
+var chimney_smoke: Node3D
 var _solid := StaticBody3D.new()
 
 
@@ -645,7 +647,7 @@ func cabin(z: float, side: float, setback: float, grown := 0) -> void:
 	var chimney := land.by_road(z, side * (setback + size.y * 0.5))
 	# The house puts its chimney at its own right-hand end.
 	chimney += Vector3(0, 11.0 if grown == 2 else 6.6, side * (size.x * 0.5 + 0.32)).rotated(Vector3.UP, land.heading(z))
-	_smoke(self, chimney, 0.6)
+	chimney_smoke = _smoke(self, chimney, 0.6)
 
 
 ## The room you are standing in, or null outdoors.
@@ -663,17 +665,17 @@ func room(kind: String) -> Room:
 	return null
 
 
-func _smoke(holder: Node3D, at: Vector3, size: float) -> void:
-	var smoke := Fire.smoke(size)
+static func _smoke(holder: Node3D, at: Vector3, size: float) -> Node3D:
+	var smoke := Flames.smoke(size)
 	smoke.position = at
 	holder.add_child(smoke)
+	return smoke
 
 
 ## A fire on the ground in a ring of stones, burning and smoking. Free it to put
 ## it out.
-func campfire(at: Vector3) -> Node3D:
-	var node := Node3D.new()
-	node.position = at
+static func campfire(at: Vector3) -> Node3D:
+	var node := flames(at, 1.0)
 	var luck := RandomNumberGenerator.new()
 	luck.seed = hash(at.snapped(Vector3.ONE * 0.1))
 	var kit := MeshKit.new()
@@ -690,14 +692,18 @@ func campfire(at: Vector3) -> Node3D:
 		var lean := Basis(Vector3.UP, i * TAU / 6.0 + luck.randf_range(-0.2, 0.2)) * Basis(Vector3.RIGHT, 0.95)
 		kit.cone(0.045, 0.035, 0.62, 8, lean * Vector3(0, -0.24, 0) + Vector3.UP * 0.24, Color(0.13, 0.095, 0.075), lean)
 	node.add_child(kit.node())
-	node.add_child(Fire.embers(Vector3(0.5, 0.08, 0.5), Vector3.UP * 0.07, luck))
-	var fire := Fire.new(0.62, 3.2, 11.0)
-	fire.position.y = 0.08
+	node.add_child(Flames.embers(Vector3(0.5, 0.08, 0.5), Vector3.UP * 0.07, luck))
+	return node
+
+
+## Flames, their light and their smoke, [param size] times as big as a campfire's.
+static func flames(at: Vector3, size: float) -> Node3D:
+	var node := Node3D.new()
+	node.position = at
+	var fire := Flames.new(0.62 * size, 3.2, 11.0 * sqrt(size))
+	fire.position.y = 0.08 * size
 	node.add_child(fire)
-	var smoke := Fire.smoke(0.45, 18)
-	smoke.position.y = 0.9
-	node.add_child(smoke)
-	add_child(node)
+	_smoke(node, Vector3.UP * 0.9 * size, 0.45 * size)
 	return node
 
 

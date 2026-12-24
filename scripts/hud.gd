@@ -5,13 +5,22 @@ extends CanvasLayer
 
 const PAD_HINT := "Left stick  Walk        Right stick  Look        Click left stick  Run        X  Use        Y  Journal        Menu  Pause"
 const KEY_HINT := "WASD  Walk        Mouse  Look        Shift  Run        E  Use        Tab  Journal        Esc  Pause"
+const PAD_HUNT := "Left trigger  Aim        Right trigger  Fire        B  Crouch        D-pad down  Lay a fire        X  Use"
+const KEY_HUNT := "Right mouse  Aim        Left mouse  Fire        C  Crouch        F  Lay a fire        E  Use"
 const HINT_SECONDS := 14.0
+## What each action is called on a controller and on a keyboard.
+const BUTTONS := {"lay_fire": ["D-pad down", "F"], "crouch": ["B", "C"], "interact": ["X", "E"]}
 
 var _hint := Label.new()
 var _message := Label.new()
 var _fps := Label.new()
 var _prompt := Label.new()
 var _status := Label.new()
+var _cold := Label.new()
+var _rifle := Label.new()
+## White that closes in from the edges as you freeze.
+var _frost := TextureRect.new()
+var _hunting := false
 var _pad := false
 var _prompt_words := ""
 var _hint_left := HINT_SECONDS
@@ -19,6 +28,7 @@ var _message_left := 0.0
 
 
 func _ready() -> void:
+	_add_frost()
 	_style(_hint, 20, Control.PRESET_BOTTOM_WIDE, -64.0)
 	_style(_message, 26, Control.PRESET_BOTTOM_WIDE, -140.0)
 	_style(_fps, 20, Control.PRESET_TOP_WIDE, 16.0)
@@ -29,6 +39,13 @@ func _ready() -> void:
 	_style(_status, 22, Control.PRESET_TOP_WIDE, 18.0)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_status.offset_right = -24.0
+	_style(_cold, 24, Control.PRESET_BOTTOM_LEFT, -112.0)
+	_cold.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_cold.offset_left = 28.0
+	_cold.add_theme_color_override("font_color", Color(0.80, 0.90, 1.0))
+	_style(_rifle, 24, Control.PRESET_BOTTOM_WIDE, -112.0)
+	_rifle.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_rifle.offset_right = -28.0
 	_status.offset_bottom = 150.0
 	# Long messages grow upward, clear of the prompt.
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -39,6 +56,44 @@ func _ready() -> void:
 	_message.offset_bottom = -215.0
 	_message.modulate.a = 0.0
 	_use_pad(not Input.get_connected_joypads().is_empty())
+
+
+func _add_frost() -> void:
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0))
+	fade.set_color(1, Color(0.86, 0.93, 1.0, 0.85))
+	fade.set_offset(0, 0.55)
+	var ring := GradientTexture2D.new()
+	ring.gradient = fade
+	ring.fill = GradientTexture2D.FILL_RADIAL
+	ring.fill_from = Vector2(0.5, 0.5)
+	ring.fill_to = Vector2(1.0, 0.95)
+	_frost.texture = ring
+	_frost.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_frost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frost.modulate.a = 0.0
+	_frost.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_frost)
+
+
+## The button for something, on whatever the player is holding.
+func button(action: String) -> String:
+	return BUTTONS[action][0 if _pad else 1]
+
+
+## How cold and wet you are, in words, and how far you have frozen, from 0 to 1.
+func show_cold(words: String, frozen: float) -> void:
+	_cold.text = words
+	_frost.modulate.a = frozen
+
+
+## The state of the rifle, while hunting. Empty puts it away.
+func show_rifle(words: String) -> void:
+	_rifle.text = words
+	if _hunting != (words != ""):
+		_hunting = words != ""
+		_hint_left = HINT_SECONDS
+		_use_pad(_pad)
 
 
 func show_message(words: String, seconds := 2.5) -> void:
@@ -79,7 +134,7 @@ func _process(delta: float) -> void:
 
 func _use_pad(pad: bool) -> void:
 	_pad = pad
-	_hint.text = PAD_HINT if pad else KEY_HINT
+	_hint.text = (PAD_HUNT if pad else KEY_HUNT) if _hunting else (PAD_HINT if pad else KEY_HINT)
 	show_prompt(_prompt_words)
 
 

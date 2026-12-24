@@ -38,6 +38,8 @@ var _changing: Node3D
 var _cabin_up := false
 var _barn_up := false
 var _fence_up := 0
+## You are carrying a full bucket to a fire.
+var bucket := false
 
 
 ## [param field_off] and [param barn_off] are how far along the road from the
@@ -64,6 +66,20 @@ func _init(builder: Builder, whose: Homestead, z: float, side: float, setback: f
 ## A place [param along] the road from the cabin and [param back] from its front wall.
 func _at(along: float, back: float) -> Vector3:
 	return _land.by_road(_z + along, _side * (_setback + back))
+
+
+## The middle of the fire everyone lives around.
+func fire_at() -> Vector3:
+	if not home.is_built("cabin"):
+		return _at(-3.0, -5.0)
+	var room := _own_room()
+	# The room is missing for a moment while the house is being drawn.
+	return house_middle() if room == null else room.spot(room.size.x * 0.5 - 0.7, 0.0)
+
+
+func in_house(at: Vector3) -> bool:
+	var room := _own_room() if home.is_built("cabin") else null
+	return room != null and room.holds(at)
 
 
 ## A place in the field: [param row] in strips, and [param across] from 0 to 1.
@@ -177,6 +193,9 @@ func refresh() -> void:
 	_draw_fence()
 	_draw_barn()
 	_draw_family()
+	_draw_keeping()
+	_draw_shelter()
+	_draw_blaze()
 	_world.spots.append_array(_spots)
 
 
@@ -299,7 +318,13 @@ func _draw_cabin() -> void:
 		var room := _own_room()
 		var left := -room.size.x * 0.5
 		_offer(room.spot(left + 1.2, -room.size.y * 0.5 + 1.2), "Sleep", "bed", 0, 1.9)
-		_offer(room.spot(room.size.x * 0.5 - 0.7, 0.0), "See to the family", "hearth", 0, 1.9)
+		room.set_fire(home.hearth)
+		if _builder.chimney_smoke != null:
+			_builder.chimney_smoke.visible = home.hearth
+		if home.hearth or home.wood < 1:
+			_offer(fire_at(), "See to the family", "hearth", 0, 1.9)
+		else:
+			_offer(fire_at(), "Light the hearth", "light", 0, 1.9)
 		if not home.is_fixed("walls") and home.quality("shelter") < 2:
 			_offer(_at(_side * (CABIN.x * 0.5 + 0.8), 2.7), "Seal the walls with clay", "walls", 0, 2.4)
 		return
@@ -487,8 +512,7 @@ func _draw_yard() -> void:
 		kit.box(Vector3(0.55, 0.09, 0.07), grave + turned * Vector3(0, 0.75, -0.9), Builder.BOARD, turned)
 	_changing.add_child(kit.node(MeshKit.weathered()))
 	if not home.is_built("cabin"):
-		_builder._smoke(_changing, _at(-3.0, -5.0) + Vector3.UP * 0.4, 0.3)
-		_campfire(_at(-3.0, -5.0))
+		_draw_campfire(fire_at())
 
 
 func _draw_water(kit: MeshKit) -> void:
@@ -504,7 +528,7 @@ func _draw_water(kit: MeshKit) -> void:
 		for s: float in [-1.0, 1.0]:
 			kit.box(Vector3(0.12, 2.1, 0.12), at + _along(s * 0.95) + Vector3.UP, Builder.BOARD)
 		kit.cone(0.09, 0.09, 1.9, 7, at + Vector3.UP * 1.9, Builder.LOG, _lengthwise())
-	elif home.site.quality["water"] < 2:
+	elif home.site.quality["water"] < 2 and home.ablaze == "":
 		_offer(at, "Dig a well", "well")
 	if home.site.quality["dry"] < 2 and not home.is_fixed("ditch"):
 		_offer(_field(-1.3, 1.0), "Dig a ditch against floods", "ditch", 0, 2.4)
@@ -513,28 +537,18 @@ func _draw_water(kit: MeshKit) -> void:
 			kit.box(Vector3(0.7, 0.12, 1.6), _field(-0.9 + i * 0.95, 1.16), SOIL.darkened(0.25), Basis(Vector3.UP, _land.heading(_field_z)))
 
 
-func _campfire(at: Vector3) -> void:
+## The campfire everyone lives around until there is a hearth.
+func _draw_campfire(at: Vector3) -> void:
+	if home.hearth:
+		_changing.add_child(Builder.campfire(at))
+		return
 	var kit := MeshKit.new()
 	for i in 8:
-		kit.ball(Vector3(0.16, 0.13, 0.16), at + Vector3(cos(i * 0.785) * 0.5, 0.06, sin(i * 0.785) * 0.5), Builder.STONE)
-	for i in 3:
-		kit.cone(0.05, 0.05, 0.8, 6, at + Vector3.UP * 0.12, Color(0.14, 0.10, 0.08), Basis(Vector3.UP, i * 1.05) * Basis(Vector3.RIGHT, 1.45))
-	_changing.add_child(kit.node())
-	var fire := StandardMaterial3D.new()
-	fire.albedo_color = Color(1.0, 0.5, 0.15)
-	fire.emission_enabled = true
-	fire.emission = Color(1.0, 0.42, 0.1)
-	fire.emission_energy_multiplier = 2.6
-	var flames := MeshKit.new()
-	for i in 4:
-		flames.cone(0.09, 0.0, 0.42 + 0.08 * i, 5, at + Vector3(cos(i * 1.6) * 0.1, 0.32, sin(i * 1.6) * 0.1), Color.WHITE)
-	_changing.add_child(flames.node(fire))
-	var light := OmniLight3D.new()
-	light.position = at + Vector3.UP * 0.9
-	light.light_color = Color(1.0, 0.58, 0.28)
-	light.light_energy = 2.2
-	light.omni_range = 9.0
-	_changing.add_child(light)
+		kit.ball(Vector3(0.16, 0.13, 0.16), at + Vector3(cos(i * 0.785) * 0.5, 0.06, sin(i * 0.785) * 0.5), MeshKit.snowy(Builder.STONE))
+	for i in 5:
+		kit.cone(0.045, 0.035, 0.8, 6, at + Vector3.UP * (0.12 + 0.03 * i), MeshKit.snowy(Color(0.30, 0.22, 0.16)), Basis(Vector3.UP, i * 1.25) * Basis(Vector3.RIGHT, 1.3))
+	_changing.add_child(kit.node(MeshKit.weathered()))
+	_offer(at, "Light the fire", "light", 0, 2.4)
 
 
 ## Directions beside the cabin: along the road, and away from it.
@@ -555,7 +569,7 @@ func _lengthwise() -> Basis:
 
 
 const STRIP_WORDS := {
-	"plow": "Plow this strip", "plant": "Plant this strip", "hoe": "Hoe the %s", "harvest": "Harvest the %s",
+	"plow": "Plow this strip", "plant": "Plant this strip", "hoe": "Hoe the %s", "harvest": "Harvest the %s", "mulch": "Spread straw over this strip",
 }
 
 
@@ -569,12 +583,15 @@ func _draw_field() -> void:
 	var wheat_ripe: Array[Transform3D] = []
 	var vines: Array[Transform3D] = []
 	var pumpkins: Array[Transform3D] = []
+	var straw: Array[Transform3D] = []
 	var luck := RandomNumberGenerator.new()
 	luck.seed = 77
 	var turned := Basis(Vector3.UP, _land.heading(_field_z + 6.0))
 	for i in Homestead.STRIPS:
 		var strip := home.strips[i]
 		var job := home.strip_job(i)
+		if job == "" and home.straw > 0 and strip["ground"] == Homestead.Ground.PLANTED and not strip.get("mulched", false):
+			job = "mulch"
 		if job != "":
 			var words: String = STRIP_WORDS[job]
 			_offer(_field(i + 0.5, 0.45), words % home.crop_in(i) if words.contains("%") else words, job, i, 3.0)
@@ -600,6 +617,9 @@ func _draw_field() -> void:
 				soil.cone(0.14, 0.32, 0.35, 9, at + Vector3.UP * 1.8, MeshKit.snowy(Color(0.72, 0.60, 0.35)))
 		if strip["ground"] != Homestead.Ground.PLANTED:
 			continue
+		if strip.get("mulched", false):
+			for part in 260:
+				straw.append(Transform3D(Basis(Vector3.UP, luck.randf() * TAU), _field(i + luck.randf(), luck.randf()) + Vector3.UP * 0.17))
 		var grown: float = strip["grown"]
 		if home.crop_in(i) == "wheat":
 			# Short and green through winter, then up and gold by early summer.
@@ -645,6 +665,11 @@ func _draw_field() -> void:
 		var lean := Basis(Vector3.UP, i * 1.26) * Basis(Vector3.RIGHT, 0.5)
 		tuft.cone(0.035, 0.0, 0.42, 3, lean.y * 0.2 + Vector3.UP * 0.1, Color(0.32, 0.45, 0.16).darkened(0.08 * (i % 3)), lean)
 	_crowd(tuft.build(MeshKit.painted()), weeds)
+	var litter := MeshKit.new()
+	for i in 9:
+		litter.box(Vector3(0.016, 0.014, 0.42), Vector3(cos(i * 2.4) * 0.12, 0.01 * i, sin(i * 2.4) * 0.12), Color(0.80, 0.68, 0.40).darkened(0.07 * (i % 4)),
+			Basis(Vector3.UP, i * 1.9) * Basis(Vector3.RIGHT, 0.12 * (i % 3 - 1)))
+	_crowd(litter.build(MeshKit.painted()), straw)
 
 
 func _crowd(mesh: Mesh, stands: Array[Transform3D]) -> void:
@@ -812,6 +837,123 @@ func _draw_barn() -> void:
 			for side: float in [-1.0, 1.0]:
 				kit.box(Vector3(0.06, 3.0, 0.29), Vector3(side * BARN.x * 0.5, 1.6, z), Builder.BOARD.darkened(0.06 * (i * 5 % 4)))
 	node.add_child(kit.node(MeshKit.weathered()))
+
+
+## The smokehouse and the root cellar, and the places to build them.
+func _draw_keeping() -> void:
+	if not home.is_built("cabin"):
+		return
+	var turned := Basis(Vector3.UP, _land.heading(_z))
+	var kit := MeshKit.new()
+	var shed := _at(8.3, 7.2)
+	var stage := int(home.built["smokehouse"])
+	if stage < 2:
+		_offer(shed, home.next_stage("smokehouse")[0], "smokehouse", 0, 3.0)
+	else:
+		_offer(shed, "Put food by", "keep", 0, 3.0)
+	if stage > 0:
+		_world.mow(shed, Vector2(3.6, 3.6), _land.heading(_z))
+		for x: float in [-1.0, 1.0]:
+			for z: float in [-1.0, 0.0, 1.0]:
+				kit.box(Vector3(0.5, 0.6, 0.5), shed + turned * Vector3(x, 0.0, z), MeshKit.snowy(Builder.STONE.darkened(0.05 * absf(z))), turned)
+		for i in 7:
+			var tone := MeshKit.snowy(Builder.LOG.darkened(0.12 - 0.04 * (i % 3)))
+			var y := 0.4 + i * 0.25
+			var long := 2.6 if i % 2 == 0 else 2.2
+			for x: float in [-1.0, 1.0]:
+				# The door is in the wall that faces the road.
+				if x == -_side and i < 6:
+					for z: float in [-0.78, 0.78]:
+						kit.box(Vector3(0.22, 0.24, 0.62), shed + turned * Vector3(x, y, z), tone, turned)
+				else:
+					kit.box(Vector3(0.22, 0.24, long), shed + turned * Vector3(x, y, 0), tone, turned)
+				kit.box(Vector3(4.8 - long, 0.24, 0.22), shed + turned * Vector3(0, y, x), tone, turned)
+		kit.box(Vector3(0.06, 1.45, 0.95), shed + turned * Vector3(-_side * 1.03, 1.0, 0), Builder.BOARD.darkened(0.25), turned)
+	if stage > 1:
+		for s: float in [-1.0, 1.0]:
+			kit.box(Vector3(1.75, 0.07, 3.0), shed + turned * Vector3(s * 0.72, 2.45, 0), MeshKit.snowy(Builder.SHINGLE), turned * Basis(Vector3.BACK, -s * 0.72))
+			for i in 4:
+				kit.box(Vector3(1.9 - i * 0.48, 0.26, 0.14), shed + turned * Vector3(0, 2.16 + i * 0.24, s * 1.05), Builder.LOG.darkened(0.1), turned)
+		if home.journey.count("cured") > 0 and home.hearth:
+			Builder._smoke(_changing, shed + Vector3.UP * 2.9, 0.25)
+	var mound := _at(-9.6, 8.0)
+	stage = int(home.built["cellar"])
+	if stage < 2:
+		_offer(mound, home.next_stage("cellar")[0], "cellar", 0, 3.0)
+	if stage > 0:
+		_world.mow(mound, Vector2(5.0, 5.0), _land.heading(_z))
+		var front := -_side
+		if stage == 1:
+			kit.box(Vector3(2.4, 0.1, 1.8), mound + Vector3.UP * 0.04, Color(0.10, 0.07, 0.05), turned)
+			for i in 9:
+				kit.ball(Vector3(0.7, 0.42, 0.6), mound + turned * Vector3(-front * 1.5 + 0.3 * (i % 3 - 1), 0.12, (i - 4) * 0.36), SOIL.lightened(0.05 * (i % 3)), Basis(Vector3.UP, i), 0.06)
+		else:
+			kit.ball(Vector3(2.3, 1.45, 2.0), mound + turned * Vector3(-front * 0.4, -0.05, 0), MeshKit.snowy(Color(0.34, 0.36, 0.20)), turned, 0.1)
+			for z: float in [-0.75, 0.75]:
+				for i in 5:
+					kit.box(Vector3(0.7, 0.3, 0.45), mound + turned * Vector3(front * 1.6, 0.1 + i * 0.3, z), MeshKit.snowy(Builder.STONE.darkened(0.06 * ((i + int(z > 0.0)) % 3))), turned)
+			kit.box(Vector3(0.8, 0.2, 2.1), mound + turned * Vector3(front * 1.6, 1.62, 0), MeshKit.snowy(Builder.LOG), turned)
+			kit.box(Vector3(0.08, 1.5, 1.08), mound + turned * Vector3(front * 1.72, 0.75, 0), Builder.BOARD.darkened(0.1), turned)
+	var barrel := _yard(-6.6, -2.4)
+	if home.made.has("barrel"):
+		kit.cone(0.27, 0.31, 0.45, 12, barrel + Vector3.UP * 0.2, Room.WOOD)
+		kit.cone(0.31, 0.27, 0.45, 12, barrel + Vector3.UP * 0.65, MeshKit.snowy(Room.WOOD))
+		for y: float in [0.15, 0.72]:
+			kit.cone(0.315, 0.315, 0.05, 12, barrel + Vector3.UP * y, Room.IRON)
+	if home.made.has("rack"):
+		_offer(_at(-9.2, 2.6), "Put food by", "keep", 0, 2.4)
+	if home.made.has("barrel") or int(home.built["smokehouse"]) + int(home.built["cellar"]) > 0:
+		_changing.add_child(kit.node(MeshKit.weathered()))
+
+
+## What stands between the field and the weather, and the crows.
+func _draw_shelter() -> void:
+	var kit := MeshKit.new()
+	if home.made.has("scarecrow"):
+		var at := _field(3.0, 0.5)
+		var facing := Basis(Vector3.UP, _land.heading(_field_z) - _side * PI / 2.0)
+		var cloth := MeshKit.snowy(Color(0.34, 0.36, 0.42))
+		kit.box(Vector3(0.08, 2.5, 0.08), at + Vector3.UP * 1.1, Builder.LOG)
+		kit.box(Vector3(1.7, 0.07, 0.07), at + Vector3.UP * 1.75, Builder.LOG, facing)
+		kit.limb([at + Vector3.UP * 1.05, at + Vector3.UP * 1.45, at + Vector3.UP * 1.85] as Array[Vector3], [0.27, 0.20, 0.17] as Array[float], cloth, 9)
+		for x: float in [-1.0, 1.0]:
+			kit.limb([at + facing * Vector3(x * 0.12, 1.78, 0), at + facing * Vector3(x * 0.72, 1.70, 0)] as Array[Vector3], [0.10, 0.12] as Array[float], cloth, 7)
+			for i in 4:
+				kit.cone(0.012, 0.005, 0.26, 4, at + facing * Vector3(x * 0.86, 1.68 - 0.03 * i, 0.03 * (i - 1.5)), Color(0.78, 0.66, 0.38), facing * Basis(Vector3.BACK, -x * (1.3 + 0.16 * i)))
+		kit.ball(Vector3(0.14, 0.17, 0.14), at + Vector3.UP * 2.08, Color(0.72, 0.62, 0.44), Basis.IDENTITY, 0.01)
+		kit.cone(0.29, 0.27, 0.03, 12, at + Vector3.UP * 2.2, MeshKit.snowy(Color(0.40, 0.31, 0.20)), Basis(Vector3.BACK, 0.1))
+		kit.cone(0.15, 0.12, 0.17, 10, at + Vector3.UP * 2.29, MeshKit.snowy(Color(0.40, 0.31, 0.20)), Basis(Vector3.BACK, 0.1))
+	if home.is_built("windbreak"):
+		var luck := RandomNumberGenerator.new()
+		luck.seed = 31
+		for i in 60:
+			var at := _field(-0.8 + i * 0.128, 1.34)
+			if i % 5 == 0:
+				kit.box(Vector3(0.1, 2.3, 0.1), at + Vector3.UP * 0.9, Builder.LOG)
+			for layer in 3:
+				var lean := Basis(Vector3.UP, luck.randf() * TAU) * Basis(Vector3.RIGHT, luck.randf_range(0.5, 1.1))
+				kit.cone(0.24, 0.02, luck.randf_range(0.8, 1.2), 5, at + Vector3.UP * (0.3 + layer * 0.5) + Vector3(luck.randf_range(-0.12, 0.12), 0, 0),
+					MeshKit.snowy(Color(0.19, 0.28, 0.16).lightened(luck.randf() * 0.1)), lean)
+	elif home.is_built("cabin"):
+		_offer(_field(3.0, 1.34), home.next_stage("windbreak")[0], "windbreak", 0, 3.2)
+	if home.made.has("scarecrow") or home.is_built("windbreak"):
+		_changing.add_child(kit.node(MeshKit.weathered()))
+
+
+## The barn on fire, and what you can do about it.
+func _draw_blaze() -> void:
+	if home.ablaze != "barn":
+		return
+	var heading := _land.heading(_barn_z)
+	var left := Homestead.BUCKETS - home.doused
+	for i in 2 + left * 2:
+		var x := (i % 4 - 1.5) * 1.7
+		var at := _barn_middle() + Vector3(-_side * (BARN.y * 0.5 - 0.2 - 2.2 * (i / 4)), 2.9 + 0.8 * (i / 4), x).rotated(Vector3.UP, heading)
+		_changing.add_child(Builder.flames(at, 2.6 - 0.3 * (i % 3)))
+	if bucket:
+		_offer(_land.by_road(_barn_z, _side * (_setback - 1.6)), "Throw the water on the fire", "douse", 0, 6.0)
+	else:
+		_offer(_yard(-6.4, 5.6), "Fill the bucket", "bucket", 0, 3.6)
 
 
 ## Your family, out in the yard in fair weather and by the fire otherwise.

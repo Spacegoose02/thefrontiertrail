@@ -49,6 +49,7 @@ static func live_everywhere(careful: bool) -> Dictionary:
 ## Does the day's jobs in a sensible order until the light goes, then sleeps.
 static func live_a_day(home: Homestead, careful := true) -> void:
 	var journey := home.journey
+	_try(home, "light")
 	for who in 4:
 		if home.ill[who] != "" and careful:
 			home.dose(who)
@@ -72,6 +73,12 @@ static func live_a_day(home: Homestead, careful := true) -> void:
 		_try(home, home.garden_job())
 	if careful:
 		_try(home, "walls")
+		if home.weeks > 20 and not home.made.has("scarecrow") and _logs(home, 1) and home.why_not_make("scarecrow") == "":
+			home.make("scarecrow")
+		if journey.count("venison") > 1 and home.warmth() > 6.0:
+			if not home.made.has("rack") and _logs(home, 2) and home.stone >= 4 and home.why_not_make("rack") == "":
+				home.make("rack")
+			_try(home, "smoke")
 		if home.site.quality["dry"] < 2 and home.weeks > 14:
 			_try(home, "ditch")
 		if home.site.quality["water"] < 2 and home.weeks > 20:
@@ -84,6 +91,10 @@ static func live_a_day(home: Homestead, careful := true) -> void:
 	while home.wood < (40 if careful else 6) and _try(home, "chop"):
 		pass
 	home.sleep()
+
+
+static func _logs(home: Homestead, needed: int) -> bool:
+	return home.logs >= needed or _try(home, "haul")
 
 
 static func _build(home: Homestead, what: String) -> bool:

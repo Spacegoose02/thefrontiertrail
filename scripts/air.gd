@@ -9,7 +9,6 @@ const SKY_WORDS := {
 	"fog": [0.72, 0.90, 0.017, 0.25, 0.25],
 	"rain": [0.88, 1.0, 0.0038, 0.85, 1.4],
 	"downpour": [0.97, 1.0, 0.0085, 1.0, 2.4],
-	"storm": [1.0, 1.0, 0.0060, 1.0, 2.6],
 	"thunder": [1.0, 1.0, 0.0060, 1.0, 2.6],
 	"snow": [0.80, 1.0, 0.0065, 0.0, 0.9],
 	"blizzard": [0.94, 1.0, 0.040, 0.0, 4.2],
@@ -244,7 +243,7 @@ func _bolt(luck: RandomNumberGenerator, far: float) -> ArrayMesh:
 
 ## Rain or snow around the player.
 func _fall(weather: String) -> void:
-	var kind: String = {"storm": "downpour", "thunder": "downpour"}.get(weather, weather)
+	var kind: String = {"thunder": "downpour"}.get(weather, weather)
 	if kind == _falling_kind:
 		return
 	_falling_kind = kind

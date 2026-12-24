@@ -16,6 +16,8 @@ var invert_y := false
 var head_bob := true
 var fullscreen := true
 var graphics := MEDIUM
+## How loud the game is, from 0 to 1.
+var volume := 0.8
 
 
 func _ready() -> void:
@@ -23,8 +25,13 @@ func _ready() -> void:
 	_ensure_button("ui_accept", JOY_BUTTON_A)
 	_ensure_button("ui_cancel", JOY_BUTTON_B)
 	graphics = _best_guess()
+	_add_action("crouch", [_button(JOY_BUTTON_B), _key(KEY_C)])
+	_add_action("lay_fire", [_button(JOY_BUTTON_DPAD_DOWN), _key(KEY_F)])
+	_add_action("aim", [_trigger(JOY_AXIS_TRIGGER_LEFT), _mouse(MOUSE_BUTTON_RIGHT)])
+	_add_action("shoot", [_trigger(JOY_AXIS_TRIGGER_RIGHT), _mouse(MOUSE_BUTTON_LEFT)])
 	load_from_disk()
 	apply_graphics()
+	apply_volume()
 	# Pressing Play in the editor stays windowed, which is easier to work with.
 	if not OS.has_feature("editor"):
 		apply_fullscreen()
@@ -39,6 +46,7 @@ func load_from_disk() -> void:
 	head_bob = file.get_value("comfort", "head_bob", true)
 	fullscreen = file.get_value("display", "fullscreen", true)
 	graphics = clampi(file.get_value("display", "graphics", graphics), LOW, HIGH)
+	volume = clampf(file.get_value("sound", "volume", 0.8), 0.0, 1.0)
 
 
 func save_to_disk() -> void:
@@ -48,6 +56,7 @@ func save_to_disk() -> void:
 	file.set_value("comfort", "head_bob", head_bob)
 	file.set_value("display", "fullscreen", fullscreen)
 	file.set_value("display", "graphics", graphics)
+	file.set_value("sound", "volume", volume)
 	file.save(PATH)
 
 
@@ -85,6 +94,42 @@ func apply_graphics() -> void:
 		true, 0.5, 2, 50, 300
 	)
 	graphics_changed.emit()
+
+
+func apply_volume() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
+
+
+func _add_action(action: StringName, events: Array[InputEvent]) -> void:
+	InputMap.add_action(action, 0.4)
+	for event in events:
+		event.device = -1
+		InputMap.action_add_event(action, event)
+
+
+func _button(which: JoyButton) -> InputEvent:
+	var event := InputEventJoypadButton.new()
+	event.button_index = which
+	return event
+
+
+func _trigger(which: JoyAxis) -> InputEvent:
+	var event := InputEventJoypadMotion.new()
+	event.axis = which
+	event.axis_value = 1.0
+	return event
+
+
+func _key(which: Key) -> InputEvent:
+	var event := InputEventKey.new()
+	event.physical_keycode = which
+	return event
+
+
+func _mouse(which: MouseButton) -> InputEvent:
+	var event := InputEventMouseButton.new()
+	event.button_index = which
+	return event
 
 
 func _ensure_button(action: StringName, button: JoyButton) -> void:

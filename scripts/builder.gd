@@ -192,9 +192,11 @@ func sign_board(holder: Node3D, words: String, at: Vector3) -> void:
 
 ## A post with arms pointing along the roads. Each arm is [words, 1 for right or
 ## -1 for left], as seen by someone coming from the start.
-func signpost(at: Vector3, arms: Array) -> void:
+## [param turn] angles the whole post toward the road.
+func signpost(at: Vector3, turn: float, arms: Array) -> void:
 	var node := Node3D.new()
 	node.position = at
+	node.rotation.y = turn
 	add_child(node)
 	var kit := MeshKit.new()
 	kit.box(Vector3(0.16, 3.2, 0.16), Vector3(0, 1.3, 0), BOARD)
@@ -203,7 +205,7 @@ func signpost(at: Vector3, arms: Array) -> void:
 		var arm := Node3D.new()
 		arm.position.y = 2.6 - i * 0.62
 		var way: float = arms[i][1]
-		arm.rotation.y = way * 0.2
+		arm.rotation.y = way * 0.08
 		node.add_child(arm)
 		var words: String = arms[i][0]
 		sign_board(arm, words, Vector3(way * (words.length() * 0.105 + 0.15), 0, 0.1))

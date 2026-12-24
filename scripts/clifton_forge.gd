@@ -23,7 +23,7 @@ func _init(into: World) -> void:
 	_furnace(-8.0, -19.0)
 	_forge(-22.0, 16.5)
 	_people()
-	signpost(land.by_road(SIGNPOST_Z, -5.0), [
+	signpost(land.by_road(SIGNPOST_Z, -5.0), 0.4, [
 		["Covington, Ohio River", 1.0], ["Fincastle, Salem", -1.0],
 	])
 	world.spots.append(Spot.new(
@@ -46,7 +46,11 @@ func _rainbow_rock() -> void:
 		Color("8f6f55"), Color("b39a7c"), Color("7d5a45"), Color("a58a6e"), Color("6e5243"),
 	]
 	for i in bands.size():
-		kit.ring(14.0 + i * 4.2, 17.9 + i * 4.2, Vector3(i * 0.9, 0, 0), bands[i], 40)
+		kit.ring(13.6 + i * 4.0, 18.4 + i * 4.0, Vector3(0.6 * i, 0, 0), bands[i], 40)
+	# The rock face the bands stand out from.
+	var sideways := Basis(Vector3.BACK, PI / 2.0)
+	kit.cone(34.0, 33.0, 5.0, 40, Vector3(4.4, 0, 0), Color("6b5344"), sideways)
+	kit.cone(14.5, 14.0, 3.0, 24, Vector3(1.6, 0, 0), Color("84694f"), sideways)
 	var z := -30.0
 	var at := Vector3(land.river_x(z) + place_half() + 25.0, place_level() + 1.0, z)
 	var rock := kit.node()

@@ -16,7 +16,7 @@ func _init(into: World) -> void:
 	_right_side()
 	_left_side()
 	_townspeople()
-	signpost(land.by_road(SIGNPOST_Z, 6.8), [
+	signpost(land.by_road(SIGNPOST_Z, 6.8), -0.4, [
 		["Christiansburg, New River", -1.0], ["Fincastle, Clifton Forge", 1.0],
 	])
 

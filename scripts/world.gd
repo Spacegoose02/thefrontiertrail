@@ -39,6 +39,8 @@ func build(where: Place) -> void:
 	_add_grass()
 	if place.river_offset != 0.0:
 		_add_river()
+	if not place.has_fence:
+		keep_clear(spawn_point(), 14.0)
 	match place.id:
 		"salem":
 			add_child(Salem.new(self))

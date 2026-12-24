@@ -57,7 +57,8 @@ static func named(which: String, journey_seed: int) -> Place:
 			place.land_seed = journey_seed + 7
 			place.road_waves = Vector4(20.0, 0.021, 4.0, 0.05)
 			place.hills = 0.35
-			place.forest_start = 30.0
+			# Below 0, so that the woods reach the road everywhere.
+			place.forest_start = -30.0
 			place.climb = 0.12
 			place.side_slope = 0.5
 			place.start_z = 128.0

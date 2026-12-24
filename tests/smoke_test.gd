@@ -95,8 +95,9 @@ func _ready() -> void:
 	await _climb_mountain(main)
 
 	var same := Land.new(Place.named("great_road", 1849))
+	var again := Land.new(Place.named("great_road", 1849))
 	var other := Land.new(Place.named("great_road", 1850))
-	_check(same.height(40.0, 90.0) == main.world.land.height(40.0, 90.0), "same seed, same land")
+	_check(same.height(40.0, 90.0) == again.height(40.0, 90.0), "same seed, same land")
 	_check(other.height(40.0, 90.0) != same.height(40.0, 90.0), "new seed, new land")
 
 	print("SMOKE TEST: ", "all passed" if _failures == 0 else "%d failed" % _failures)

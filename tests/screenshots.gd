@@ -140,7 +140,7 @@ func _clifton_forge() -> void:
 	await _from(70.0, 50.0, 0.1, "19-river-path")
 	await _from(12.0, 2.0, 0.55, "11-furnace")
 	await _from(-4.0, 4.0, -0.75, "12-forge")
-	await _from(-10.0, 3.0, -1.35, "13-rainbow-rock")
+	await _from(-10.0, 3.0, -1.35, "13-rock-in-the-gorge")
 	_main.use("hammerman")
 	await _shoot("14-hammerman")
 

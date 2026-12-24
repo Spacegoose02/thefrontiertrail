@@ -397,6 +397,11 @@ func _add_woods() -> void:
 		if away < WALK_RADIUS + 6.0:
 			_add_solid(trunk, Transform3D(Basis.IDENTITY, land.on_ground(x, z) + Vector3.UP * 2.0), trunks)
 	)
+	# Young trees fill the gaps you see between the others on a steep slope.
+	_scatter(7.6, NEAR_TREES_END, func(x: float, z: float, _away: float) -> void:
+		if _on_ridge(x, z) and is_clear(x, z):
+			woods.add(woods.pick(stands.get_noise_2d(x, z), 0.15), x, z, _rng.randf_range(0.36, 0.58))
+	)
 	_scatter(10.5, FAR_TREES_END, func(x: float, z: float, away: float) -> void:
 		if away < NEAR_TREES_END or absf(x - land.road_x(z)) < 6.0 or not is_clear(x, z):
 			return

@@ -39,6 +39,13 @@ void lay(vec2 p, float layer, float span, vec3 tint, float much, float sharp, in
 	detail = mix(detail, slope, edge);
 }
 
+// Unlike hash(), this shows no streaks across a whole mountain.
+float scattered(vec2 cell) {
+	vec3 p = fract(vec3(cell.xyx) * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
 // A hillside of tree tops seen from far off, each with its own color. The lean
 // is which way the top of each one faces.
 vec3 crowns(vec2 p, float away, out float shade, out vec2 lean) {
@@ -50,14 +57,14 @@ vec3 crowns(vec2 p, float away, out float shade, out vec2 lean) {
 	for (int y = -1; y <= 1; y++) {
 		for (int x = -1; x <= 1; x++) {
 			vec2 here = cell + vec2(float(x), float(y));
-			float own = hash(here);
-			vec2 middle = here + 0.5 + (vec2(own, hash(here + 17.0)) - 0.5) * 0.9;
+			float own = scattered(here);
+			vec2 middle = here + 0.5 + (vec2(own, scattered(here + 17.0)) - 0.5) * 0.9;
 			vec2 out_way = p / 7.0 - middle;
 			float d = length(out_way) * mix(0.85, 1.25, own);
 			if (d < nearest) {
 				nearest = d;
 				lean = out_way;
-				luck = hash(here + 5.0);
+				luck = scattered(here + 5.0);
 			}
 		}
 	}
@@ -68,8 +75,8 @@ vec3 crowns(vec2 p, float away, out float shade, out vec2 lean) {
 	lean *= 1.0 - plain * 0.6;
 	float patches = value_noise(p * 0.011) * 0.6 + value_noise(p * 0.05) * 0.4;
 	float pick = clamp(mix(luck, 0.5, plain * 0.6) * 0.55 + patches * 0.6 - 0.08, 0.0, 1.0);
-	vec3 fall = mix(vec3(0.060, 0.066, 0.030), vec3(0.135, 0.078, 0.032), smoothstep(0.22, 0.60, pick));
-	fall = mix(fall, vec3(0.175, 0.118, 0.042), smoothstep(0.62, 0.95, pick));
+	vec3 fall = mix(vec3(0.060, 0.066, 0.030), vec3(0.150, 0.070, 0.022), smoothstep(0.22, 0.60, pick));
+	fall = mix(fall, vec3(0.200, 0.122, 0.028), smoothstep(0.62, 0.95, pick));
 	vec3 summer = mix(vec3(0.026, 0.052, 0.016), vec3(0.062, 0.098, 0.028), pick);
 	summer = mix(summer, summer * 1.5 + vec3(0.02, 0.02, 0.0), season_fresh);
 	vec3 bare_woods = mix(vec3(0.075, 0.066, 0.060), vec3(0.135, 0.115, 0.10), pick);
@@ -99,9 +106,14 @@ void fragment() {
 	vec3 leaves = mix(vec3(0.115, 0.066, 0.034), vec3(0.165, 0.088, 0.036), season_autumn * season_leaves);
 	leaves = mix(leaves, vec3(0.075, 0.066, 0.034), 0.5 * season_green);
 	lay(p, LITTER, 2.7, leaves, woods, 0.8, color, detail);
+	// From far off, the brush between the trees hides the leaves on the ground.
+	float brush = woods * smoothstep(50.0, 130.0, seen) * season_leaves;
+	vec3 thicket = mix(vec3(0.030, 0.046, 0.018), vec3(0.088, 0.042, 0.018), season_autumn);
+	color = mix(color, thicket * (0.6 + 0.8 * value_noise(p * 0.7 + world.y * 0.5)), brush * 0.8);
 
 	// Rock where it is too steep for anything else.
-	float steep = smoothstep(0.80, 0.62, level + (fine - 0.5) * 0.12);
+	// Woods hold their soil and leaves on all but the steepest slopes.
+	float steep = smoothstep(0.80, 0.62, level + (fine - 0.5) * 0.12 + 0.30 * woods);
 	lay(p + world.y * 0.7, ROCK, 4.0, vec3(0.155, 0.145, 0.125), steep * smoothstep(420.0, 250.0, away), 1.0, color, detail);
 
 	// Wet gravel along a river, and trampled yards.
@@ -127,7 +139,13 @@ void fragment() {
 	vec2 lean = vec2(0.0);
 	float distant = smoothstep(380.0, 520.0, away);
 	if (distant > 0.0) {
-		color = mix(color, crowns(p, away, shade, lean), distant);
+		// Far hills are always seen from the valley, so their trees are spaced the way
+		// they look from there. Otherwise the slope squeezes them into stripes.
+		vec2 hillside = p;
+		if (level < 0.97) {
+			hillside = vec2(atan(p.y, p.x), world.y / away) * 760.0;
+		}
+		color = mix(color, crowns(hillside, away, shade, lean), distant);
 		detail = mix(detail, vec3(0.5, 0.5, 1.0), distant);
 	}
 

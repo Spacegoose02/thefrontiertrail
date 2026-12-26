@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bijdnrfjbqccl"
-path.bptc="res://.godot/imported/hair_braid01.png-325f79224715eef63a1358df57b01fd8.bptc.ctex"
+uid="uid://bi3dvrwp6qlpw"
+path.bptc="res://.godot/imported/woman1_relief.png-c7cd113b29b31fdea40ac8aae8d3f714.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/people/hair_braid01.png"
-dest_files=["res://.godot/imported/hair_braid01.png-325f79224715eef63a1358df57b01fd8.bptc.ctex"]
+source_file="res://art/people/woman1_relief.png"
+dest_files=["res://.godot/imported/woman1_relief.png-c7cd113b29b31fdea40ac8aae8d3f714.bptc.ctex"]
 
 [params]
 

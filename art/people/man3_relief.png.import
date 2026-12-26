@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d4nlwjcry61xt"
-path.bptc="res://.godot/imported/hair_rehmanpolanski_hair_bun_brown.png-974647fe275cd251cb8d1b6a3a7a9fc3.bptc.ctex"
+uid="uid://cwd08sxps4yve"
+path.bptc="res://.godot/imported/man3_relief.png-e2395c7b8a754933e89753612ee7cc72.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/people/hair_rehmanpolanski_hair_bun_brown.png"
-dest_files=["res://.godot/imported/hair_rehmanpolanski_hair_bun_brown.png-974647fe275cd251cb8d1b6a3a7a9fc3.bptc.ctex"]
+source_file="res://art/people/man3_relief.png"
+dest_files=["res://.godot/imported/man3_relief.png-e2395c7b8a754933e89753612ee7cc72.bptc.ctex"]
 
 [params]
 

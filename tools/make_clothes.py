@@ -488,16 +488,18 @@ def hands(figure, from_elbow):
     p, f = figure.points, figure.faces
     w = figure.weights(p)
     bare = w[:, [3, 6]].sum(1) > 0.02
-    if from_elbow or figure.women:
-        # An open collar shows the throat.
-        top = figure.at["shoulder", 1][1]
-        bare |= (np.abs(p[:, 0]) < 0.085) & (p[:, 1] > top - 0.13) & (p[:, 1] < top + 0.09) & (p[:, 2] < 0.01)
+    # An open collar shows the throat, and there is a neck inside every collar. It lies
+    # a little deeper than it should, so that it never comes through the cloth.
+    top = figure.at["shoulder", 1][1]
+    bare |= (np.abs(p[:, 0]) < 0.105) & (p[:, 1] > top - (0.13 if from_elbow else 0.05)) & (p[:, 1] < top + 0.12)
     if from_elbow:
         for side in (-1, 1):
             b, c = figure.at["elbow", side], figure.at["wrist", side]
             bare |= (w[:, [2, 5]].sum(1) > 0.6) & ((p - b) @ (c - b) / ((c - b) @ (c - b)) > 0.02) & (p[:, 0] * side > 0)
     # Fingers rest a little closed.
     p = p.copy()
+    deep = smooth(0.13, 0.11, np.abs(p[:, 0])) * smooth(top - 0.20, top - 0.10, p[:, 1])
+    p -= outward(p, f) * (deep * (0.0025 + 0.0045 * smooth(top + 0.06, top + 0.02, p[:, 1])))[:, None]
     joints = BASE_META["joints"]
     for side, mark in ((-1, "L"), (1, "R")):
         for finger in range(1, 6):
@@ -831,7 +833,6 @@ def dress():
     waist = figure.game([0, 2.15, 0])[1]
     chosen = np.argmax(np.bincount(part))
     bodice = part == chosen
-    collar = bodice & (p[f][..., 1].min(1) > figure.at["shoulder", 1][1] + 0.045) & (np.abs(p[f][..., 0]).max(1) < 0.10)
     q, g, u = only(p, f, uv, bodice)
     # Drawn in at the waist by the stays beneath it.
     inward = np.exp(-((q[:, 1] - waist) / 0.10) ** 2)
@@ -847,7 +848,8 @@ def dress():
         return np.clip(np.maximum(np.maximum(high, low) * 0.95, trunk) + 0.04, 0, 1)
 
     done.append(drop(figure, Garment("bodice", q, g, u, figure.weights, meta["material"]["normal"], 1.0, 1), body, firm, bend=0.3))
-    q, g, u = only(p, f, uv, collar)
+    q, g, u = only(p, f, uv, bodice)
+    q, g, u = cut(q, g, u, np.minimum(q[:, 1] - figure.at["shoulder", 1][1] - 0.045, 0.10 - np.abs(q[:, 0])))
     q = q + outward(q, g) * 0.0025
     done.append(drop(figure, Garment("linen", q, g, u, figure.weights, None, 1.0, 0), body, None))
     # The waist, without the sleeves that hang beside it.
@@ -867,17 +869,17 @@ def dress():
 
 def placket(tree, low, high):
     """The strip down the front of a bodice, with its buttons."""
-    rows, across = [], np.linspace(-0.017, 0.017, 7)
+    rows, across = [], np.linspace(-0.027, 0.027, 7)
     for y in np.linspace(low - 0.02, high, 40):
         z = []
-        for x in (-0.030, 0.030):
+        for x in (-0.036, 0.036):
             at = tree.ray_cast(Vector((x, y, -0.5)), Vector((0, 0, 1)), 0.5)[0]
             z.append(at[2] if at else np.nan)
         rows.append([y, np.nanmean(z) if not np.isnan(z).all() else np.nan])
     rows = np.array(rows)
     known = ~np.isnan(rows[:, 1])
     rows[:, 1] = gaussian_filter(np.interp(rows[:, 0], rows[known, 0], rows[known, 1]), 1.5, mode="nearest")
-    p = np.array([[x, y, z - 0.0055 + 6.0 * x * x] for y, z in rows for x in across])
+    p = np.array([[x, y, z - 0.0055 + 5.0 * x * x] for y, z in rows for x in across])
     i = np.arange(39 * 7).reshape(39, 7)[:, :-1].ravel()
     f = np.concatenate([np.stack([i, i + 1, i + 7], 1), np.stack([i + 1, i + 8, i + 7], 1)])
     if outward(p, f)[:, 2].sum() > 0:

@@ -16,19 +16,12 @@ const NOTICES := 6.5
 const GREETS := 3.6
 const GREETING_TIME := 1.7
 const WALK_SPEED := 1.15
-## Points around the head, set closer together at the face, that hats and beards
-## are fitted to. tools/make_people.py measures them.
-const AROUND := 36
-const UP := 32
-## The faces in art/people, and the color of each one's hands.
+## The faces in art/people.
 const MEN: Array[String] = ["man1", "man2", "man3"]
 const WOMEN: Array[String] = ["woman1", "woman2"]
-const TONES: Array[Color] = [
-	Color("c4917a"), Color("b58873"), Color("b7876f"), Color("c08a6a"), Color("5e3d2b"), Color("693c28"),
-	Color("c59a83"), Color("bd9077"), Color("b88b73"), Color("6b3f2c"),
-]
-## Layers of a beard or of cropped hair.
-const FUR := 7
+const IRISES: Array[Color] = [Color("4a2c17"), Color("6b7f8f"), Color("5a6a4a"), Color("7a5230"), Color("56718a")]
+## How close you must be to see every lock of hair.
+const NEAR_HAIR := 7.0
 
 ## You have just come close enough to be greeted.
 signal noticed
@@ -53,6 +46,11 @@ var _greeting := 0.0
 var _body := Node3D.new()
 var _face_mesh := MeshInstance3D.new()
 var _outfit: Outfit
+var _eyes: ShaderMaterial
+var _hands: ShaderMaterial
+var _gaze := Vector2.ZERO
+## How far the lids hang over the eyes at rest.
+var _lids := 0.20
 var _hips: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _shoulders: Array[Node3D] = []
@@ -71,8 +69,6 @@ var _blocked := 0.0
 var _last_beat := 0
 var _pace := 0.0
 var _step := 0.0
-## The bare head, kept so that hair and features can follow its shape.
-var _face: Array[PackedVector3Array] = []
 
 
 ## Looks: woman, skin, coat, vest, legs, hair, hat, hat_style (felt, top or straw),
@@ -126,9 +122,18 @@ func _process(delta: float) -> void:
 	_turned = lerpf(_turned, turn, ease_in)
 	_tilted = lerpf(_tilted, tilt, ease_in)
 	_head.rotation = Vector3(_tilted - 0.16 * greet, _turned, 0.0)
+	if away < NOTICES * 1.5:
+		# The eyes go ahead of the head, and never quite rest.
+		var look := Vector2(turn - _turned, tilt - _tilted)
+		if away < NOTICES:
+			var eye := _head.to_local(camera.global_position) - Vector3.UP * 0.10
+			look = Vector2(atan2(eye.x, -eye.z), atan2(eye.y, Vector2(eye.x, eye.z).length()))
+		var dart := Vector2(sin(floorf(_time * 1.3) * 7.1), sin(floorf(_time * 1.1) * 5.3)) * 0.035
+		_gaze = _gaze.lerp((look + dart).clamp(Vector2(-0.42, -0.25), Vector2(0.42, 0.22)), 1.0 - exp(-16.0 * delta))
+		_eyes.set_shader_parameter("gaze", _gaze)
 	var blink := fmod(_time, 4.3)
-	_face_mesh.set_blend_shape_value(0, clampf(minf(blink, 0.20 - blink) * 12.0, 0.0, 1.0))
-	_face_mesh.set_blend_shape_value(1, 0.25 + 0.7 * greet)
+	_face_mesh.set_blend_shape_value(0, clampf(minf(blink, 0.20 - blink) * 12.0, _lids, 1.0))
+	_face_mesh.set_blend_shape_value(1, 0.7 * greet)
 	_body.scale.z = 1.0 + 0.012 * sin(_time * 1.6)
 
 	var pace := 0.0
@@ -364,11 +369,7 @@ func _dress() -> void:
 		_look.get("tie", Color(0.16, 0.12, 0.13)), LEATHER, Color(0.62, 0.52, 0.32), LEATHER.lightened(0.12),
 		_look.get("apron", LINEN), _look.get("shawl", LINEN),
 	])
-	var bare := StandardMaterial3D.new()
-	bare.albedo_color = _look["skin"]
-	bare.roughness = 0.6
-	bare.metallic_specular = 0.35
-	_outfit = Outfit.new("dress" if woman else ("shirt" if rolled else "coat"), dyes, extras, bare, printed, kind)
+	_outfit = Outfit.new("dress" if woman else ("shirt" if rolled else "coat"), dyes, extras, _bare(), printed, kind)
 	_body.add_child(_outfit)
 	_shoulders = _outfit.shoulders
 	_elbows = _outfit.elbows
@@ -394,6 +395,16 @@ func _dress() -> void:
 		_elbows[1].add_child(kit.node())
 
 
+## Skin with no picture of its own, on hands and necks.
+func _bare() -> ShaderMaterial:
+	if _hands == null:
+		_hands = ShaderMaterial.new()
+		_hands.shader = preload("res://shaders/skin.gdshader")
+		_hands.set_shader_parameter("plain", true)
+		_hands.set_shader_parameter("tone", _look["skin"])
+	return _hands
+
+
 ## Picks one of the faces to suit the look, always the same one for each person.
 func _choose_face() -> void:
 	var woman: bool = _look.get("woman", false)
@@ -410,52 +421,44 @@ func _choose_face() -> void:
 		who = "woman3" if grey else WOMEN[pick % WOMEN.size()]
 	else:
 		who = "man4" if grey else MEN[pick % MEN.size()]
+	if who in ["man5", "man6", "woman4"]:
+		_lids = 0.36
 	_look["face"] = who
 	_face_mesh.mesh = load("res://art/people/%s.res" % who)
-	_look["skin"] = TONES[int(_face_mesh.mesh.get_meta("skin"))]
+	_look["skin"] = _face_mesh.mesh.get_meta("skin")
 
 
 func _make_head(skull: Node3D) -> void:
 	var woman: bool = _look.get("woman", false)
 	var hair: Color = _look.get("hair", Color(0.24, 0.17, 0.12))
-	var points: PackedVector3Array = _face_mesh.mesh.get_meta("around")
-	for r in UP + 1:
-		_face.append(points.slice(r * AROUND, (r + 1) * AROUND))
+	var bearded: bool = _look.get("beard", false)
+	var luck := absi(hash(str(_look)))
 	var skin := ShaderMaterial.new()
 	skin.shader = preload("res://shaders/skin.gdshader")
-	skin.set_shader_parameter("skins", preload("res://art/people/skins.jpg"))
-	skin.set_shader_parameter("layer", float(_face_mesh.mesh.get_meta("skin")))
-	var eyes := StandardMaterial3D.new()
-	eyes.albedo_texture = preload("res://art/people/eyes.png")
-	eyes.albedo_color = Color(0.86, 0.86, 0.86)
-	eyes.roughness = 0.2
+	skin.set_shader_parameter("skin", load("res://art/people/%s_skin.jpg" % _look["face"]))
+	skin.set_shader_parameter("shape", load("res://art/people/%s_relief.png" % _look["face"]))
+	skin.set_shader_parameter("tone", _look["skin"])
+	skin.set_shader_parameter("hair", hair)
+	skin.set_shader_parameter("rooted", 0.92)
+	# Some shaved this morning, and some did not.
+	skin.set_shader_parameter("stubble", 0.7 if bearded else [0.25, 0.5, 0.85][luck % 3])
+	_eyes = ShaderMaterial.new()
+	_eyes.shader = preload("res://shaders/eye.gdshader")
+	_eyes.set_shader_parameter("iris", IRISES[0] if (_look["skin"] as Color).v < 0.6 else IRISES[luck % IRISES.size()])
 	_face_mesh.set_surface_override_material(0, skin)
-	_face_mesh.set_surface_override_material(1, eyes)
+	_face_mesh.set_surface_override_material(1, _eyes)
 	_face_mesh.set_surface_override_material(2, _locks("eyebrow001" if woman else "eyebrow010", hair.darkened(0.3) * 3.0))
 	_face_mesh.set_surface_override_material(3, _locks("eyelashes01", Color(0.10, 0.07, 0.05) * 3.0))
 	skull.add_child(_face_mesh)
 
-	# The rest of the neck, down inside the collar.
-	var neck := MeshKit.new()
-	var thin := 0.86 if woman else 1.0
-	neck.limb([Vector3(0, -0.23, 0.022), Vector3(0, -0.115, 0.022)], [0.060 * thin, 0.050 * thin], _look["skin"], 16)
-	skull.add_child(neck.node())
-
 	var hat: bool = _look.has("hat")
-	var path := "res://art/people/%s_hair.res" % _look["face"]
-	if ResourceLoader.exists(path):
-		var locks := MeshInstance3D.new()
-		locks.mesh = load(path)
-		var paint := _locks(String(locks.mesh.get_meta("picture")).get_basename(), hair)
-		if hat:
-			# A hat covers the crown, and a bonnet all but the front.
-			paint.set_shader_parameter("hidden", Vector4(0, 0.35, 0.94, 0.012) if woman else Vector4(0, 1, 0, 0.060))
-		locks.material_override = paint
-		skull.add_child(locks)
-	else:
-		_grow(skull, hair, true, func(a: float, p: Vector3) -> float: return _hair(a, p, hat))
-	if _look.get("beard", false):
-		_grow(skull, hair, _look.get("curly", false), func(a: float, p: Vector3) -> float: return _beard(a, p))
+	# A hat covers the crown, and a bonnet all but the front.
+	var hidden := Vector4(0, 1, 0, 10)
+	if hat:
+		hidden = Vector4(0, 0.35, 0.94, 0.012) if woman else Vector4(0, 1, 0, 0.066)
+	_comb(skull, "hair", hair, hidden)
+	if bearded:
+		_comb(skull, "beard", hair.lightened(0.06), Vector4(0, 1, 0, 10))
 	if hat:
 		var kit := MeshKit.new()
 		kit.surface = MeshKit.CLOTH
@@ -474,63 +477,23 @@ static func _locks(picture: String, color: Color) -> ShaderMaterial:
 	return paint
 
 
-static func _angle(i: int) -> float:
-	var even := i * TAU / AROUND
-	return even - 0.52 * sin(even)
-
-
-## Covers part of the head with short hair. [param thickness] gives its depth at an
-## angle and place, and wherever that is negative it stays hidden under the skin.
-func _grow(skull: Node3D, hair: Color, curly: bool, thickness: Callable) -> void:
-	var kit := MeshKit.new()
-	for layer in FUR:
-		var part := (layer + 0.5) / FUR
-		var rows: Array[PackedVector3Array] = []
-		for r in _face.size():
-			var row := PackedVector3Array()
-			for i in AROUND:
-				var p := _face[r][i]
-				var angle := _angle(i)
-				var deep := float(thickness.call(angle if angle <= PI else TAU - angle, p))
-				row.append(p + p.normalized() * (deep * part if deep > 0.0 else deep))
-			rows.append(row)
-		kit.skin(rows, Color(hair, part))
+## Puts on hair or a beard: all of it from close by, and a lighter one from farther off.
+func _comb(skull: Node3D, what: String, color: Color, hidden: Vector4) -> void:
 	var paint := ShaderMaterial.new()
-	paint.shader = preload("res://shaders/fur.gdshader")
-	paint.set_shader_parameter("curl", 1.0 if curly else 0.0)
-	paint.set_shader_parameter("fine", 700.0 if curly else 1000.0)
-	skull.add_child(kit.node(paint))
-
-
-## [param a] runs from 0 at the nose to half a turn at the back.
-static func _hair(a: float, p: Vector3, hat: bool) -> float:
-	var line: float
-	if a < 0.95:
-		line = lerpf(0.078, 0.058, a / 0.95)
-	elif a < 1.35:
-		line = lerpf(0.058, -0.022, (a - 0.95) / 0.4)
-	else:
-		line = lerpf(-0.022, -0.080, clampf((a - 1.35) / 0.9, 0.0, 1.0))
-	var deep := lerpf(0.008, 0.020, smoothstep(-0.03, 0.07, p.y))
-	if hat and p.y > 0.045:
-		deep = minf(deep, 0.005)
-	# Cut clear of the ears.
-	var ear := Vector2((p.z - 0.010) / 0.028, (p.y + 0.004) / 0.036).length()
-	if a > 0.9 and a < 2.3:
-		deep = lerpf(-0.012, deep, smoothstep(0.85, 1.15, ear))
-	return lerpf(-0.012, deep, smoothstep(-0.007, 0.008, p.y - line))
-
-
-static func _beard(a: float, p: Vector3) -> float:
-	var line := lerpf(-0.045, -0.020, smoothstep(0.15, 0.9, a))
-	line = lerpf(line, 0.030, smoothstep(1.0, 1.35, a))
-	var covered := smoothstep(0.006, -0.006, p.y - line) * smoothstep(1.85, 1.6, a)
-	var mouth := Vector2(p.x / 0.025, (p.y + 0.0635) / 0.0085).length()
-	if p.z < 0.0:
-		covered *= smoothstep(0.85, 1.25, mouth)
-	covered *= smoothstep(-0.155, -0.125, p.y)
-	var deep := 0.007 + 0.022 * smoothstep(-0.05, -0.10, p.y)
-	return lerpf(-0.012, deep, covered)
+	paint.shader = preload("res://shaders/locks.gdshader")
+	paint.set_shader_parameter("locks", preload("res://art/people/locks.png"))
+	paint.set_shader_parameter("color", color)
+	paint.set_shader_parameter("hidden", hidden)
+	var near: Mesh = load("res://art/people/%s_%s.res" % [_look["face"], what])
+	for i in 2:
+		var locks := MeshInstance3D.new()
+		locks.mesh = near if i == 0 else near.get_meta("far") as Mesh
+		locks.material_override = paint
+		if i == 0:
+			locks.visibility_range_end = NEAR_HAIR
+		else:
+			locks.visibility_range_begin = NEAR_HAIR
+		skull.add_child(locks)
 
 
 ## One slice of a hat, turned up a little at the sides.

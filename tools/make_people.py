@@ -1,11 +1,15 @@
 """Makes the heads of the people you meet from the MakeHuman base mesh.
 
 Run: python3 tools/make_people.py <ara3d-data assets folder> <scratch folder>
-Then: godot --headless --path . -s res://tools/pack_people.gd -- <scratch folder>
+     python3 tools/make_hair.py <scratch folder>
+     godot --headless --path . --import
+     godot --headless --path . -s res://tools/pack_people.gd -- <scratch folder>
+     godot --headless --path . -s res://tools/pack_hair.gd -- <scratch folder>
 
-It keeps only heads and necks. Each is shaped by MakeHuman's morph targets, turned
-to face along negative z, and measured from between the ears like the rest of
-scripts/people.gd. The npm package ara3d-data holds the source, which is CC0.
+It keeps only heads and necks. Each is shaped by MakeHuman's morph targets, turned to
+face along negative z, and measured from between the ears like the rest of
+scripts/people.gd. Blender rounds them and works out how much sky each spot sees, and
+tools/paint_faces.py paints the skin. The npm package ara3d-data holds the source, which is CC0.
 """
 import gzip
 import json
@@ -13,8 +17,13 @@ import struct
 import sys
 from pathlib import Path
 
+import bpy
 import numpy as np
 from PIL import Image
+from scipy.ndimage import gaussian_filter
+
+import hairlines
+import paint_faces
 
 TYPES = {"Uint32Array": np.uint32, "Uint8Array": np.uint8, "Float32Array": np.float32, "Uint16Array": np.uint16}
 SOURCE, OUT = Path(sys.argv[1]), Path(sys.argv[2])
@@ -23,22 +32,21 @@ ART = Path(__file__).parent.parent / "art"
 PATCH = (0.630, 1.0, 0.150, 0.830)
 HEIGHT = 0.217
 
-# Kind, sex, age from young (0) to old (1), skin picture, hair, seed and named morphs.
+# Kind, sex, age from young (0) to old (1), skin picture, seed and named morphs.
 FACES = {
-    "man1": ("caucasian", "male", 0.10, "young_caucasian_male", "short02", 3, {"chin/chin-width-incr": 0.3}),
-    "man2": ("caucasian", "male", 0.35, "young_caucasian_male2", "short04", 11, {"nose/nose-hump-incr": 0.5}),
-    "man3": ("caucasian", "male", 0.55, "middleage_caucasian_male", "short02", 27, {"head/head-rectangular": 0.6}),
-    "man4": ("caucasian", "male", 0.95, "old_caucasian_male", "short04", 31, {"head/head-age-incr": 0.5}),
-    "man5": ("african", "male", 0.15, "young_african_male", "", 5, {}),
-    "man6": ("african", "male", 0.60, "middleage_african_male", "", 19, {"head/head-square": 0.4}),
-    "woman1": ("caucasian", "female", 0.05, "young_caucasian_female", "rehmanpolanski_hair_bun_brown", 7, {"head/head-oval": 0.5}),
-    "woman2": ("caucasian", "female", 0.40, "middleage_caucasian_female", "rehmanpolanski_hair_bun_brown", 13, {}),
-    "woman3": ("caucasian", "female", 0.90, "old_caucasian_female", "rehmanpolanski_hair_bun_brown", 23, {"head/head-age-incr": 0.4}),
-    "woman4": ("african", "female", 0.15, "young_african_female", "rehmanpolanski_hair_bun_brown", 9, {}),
-    "boy": ("caucasian", "male", -1.0, "young_caucasian_male2", "short02", 2, {}),
-    "girl": ("caucasian", "female", -1.0, "young_caucasian_female", "braid01", 4, {}),
+    "man1": ("caucasian", "male", 0.10, "young_caucasian_male", 3, {"chin/chin-width-incr": 0.3}),
+    "man2": ("caucasian", "male", 0.35, "young_caucasian_male2", 11, {"nose/nose-hump-incr": 0.5}),
+    "man3": ("caucasian", "male", 0.55, "middleage_caucasian_male", 27, {"head/head-rectangular": 0.6}),
+    "man4": ("caucasian", "male", 0.95, "old_caucasian_male", 31, {"head/head-age-incr": 0.5}),
+    "man5": ("african", "male", 0.15, "young_african_male", 5, {}),
+    "man6": ("african", "male", 0.60, "middleage_african_male", 19, {"head/head-square": 0.4}),
+    "woman1": ("caucasian", "female", 0.05, "young_caucasian_female", 7, {"head/head-oval": 0.5}),
+    "woman2": ("caucasian", "female", 0.40, "middleage_caucasian_female", 13, {}),
+    "woman3": ("caucasian", "female", 0.90, "old_caucasian_female", 23, {"head/head-age-incr": 0.4}),
+    "woman4": ("african", "female", 0.15, "young_african_female", 9, {}),
+    "boy": ("caucasian", "male", -1.0, "young_caucasian_male2", 2, {}),
+    "girl": ("caucasian", "female", -1.0, "young_caucasian_female", 4, {}),
 }
-SKINS = list(dict.fromkeys(face[3] for face in FACES.values()))
 # Small changes that make one face unlike another.
 VARIED = [
     ("nose/nose-scale-horiz-decr", "nose/nose-scale-horiz-incr"), ("nose/nose-scale-vert-decr", "nose/nose-scale-vert-incr"),
@@ -94,6 +102,13 @@ def shape(kind, sex, age, seed, extra):
                 points += morph(name.format(s=side)) * abs(much)
     for name, much in extra.items():
         points += morph(name) * much
+    # MakeHuman's people are all wide awake, and some more than others.
+    sleepy = 1.5 if kind == "african" else 1.0
+    for side in "lr":
+        points += morph(f"eyes/{side}-eye-height2-decr") * (0.25 if age < 0 else 0.50) * sleepy
+        points += morph(f"eyes/{side}-eye-scale-decr") * (0.2 if age < 0 else 0.55)
+        points += morph(f"eyes/{side}-eye-height1-decr") * 0.25 * sleepy
+        points += morph(f"eyes/{side}-eye-height3-decr") * 0.25 * sleepy
     return points
 
 
@@ -148,42 +163,147 @@ def surface(states, corners, uv_corners, uvs, change=lambda uv: uv):
 
 def skin_uv(uv):
     left, right, bottom, top = PATCH
-    return np.stack([(uv[:, 0] - left) / (right - left), 1.0 - (uv[:, 1] - bottom) / (top - bottom)], 1)
+    return paint_faces.place(np.stack([(uv[:, 0] - left) / (right - left), 1.0 - (uv[:, 1] - bottom) / (top - bottom)], 1))
 
 
 def picture_uv(uv):
     return np.stack([uv[:, 0], 1.0 - uv[:, 1]], 1)
 
 
-def around(points, corners):
-    """The outside of the head, seen from its middle at 33 heights and 36 angles."""
-    a, b, c = (points[corners[:, i]] for i in range(3))
-    e1, e2 = b - a, c - a
-    middle = np.array([0.0, 0.0, 0.006])
-    grid = []
-    for r in range(33):
-        t = r / 32
-        polar = np.pi * (t + 0.055 * np.sin(2 * np.pi * t))
-        for i in range(36):
-            even = i * 2 * np.pi / 36
-            angle = even - 0.52 * np.sin(even)
-            way = np.array([np.sin(angle) * np.sin(polar) * 0.079, -np.cos(polar) * 0.124, -np.cos(angle) * np.sin(polar) * 0.095])
-            way /= np.linalg.norm(way)
-            h = np.cross(way, e2)
-            det = (e1 * h).sum(1)
-            det = np.where(np.abs(det) < 1e-14, 1e-14, det)
-            s = middle - a
-            u = (s * h).sum(1) / det
-            q = np.cross(s, e1)
-            v = (q @ way) / det
-            far = (e2 * q).sum(1) / det
-            hits = far[(u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (far > 0)]
-            grid.append(middle + way * (hits.max() if len(hits) else 0.12))
-    return np.round(np.array(grid), 5).ravel().tolist()
+def level(points, corners):
+    """Normals that agree along the seams, where one spot has two places on the picture."""
+    _, index = np.unique(np.round(points * 200000).astype(np.int64), axis=0, return_inverse=True)
+    index = index.ravel()
+    middle = np.zeros((index.max() + 1, 3))
+    middle[index] = points
+    return smooth_normals(middle, index[corners])[index]
+
+
+def rounded(name, states, quads, uvs, bare, solid):
+    """The head with four faces for each one it had, in all three states, and what
+    Blender finds for each spot of its picture."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    used, index = np.unique(quads, return_inverse=True)
+    index = index.reshape(-1, 4)
+    done = []
+    for state in states:
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(state[used].tolist(), [], index.tolist())
+        layer = mesh.uv_layers.new(name="map")
+        flat = skin_uv(UVS[uvs.ravel()])
+        flat[np.repeat(bare, 4)] = paint_faces.PLAIN
+        layer.data.foreach_set("uv", np.concatenate([flat[:, :1], 1 - flat[:, 1:]], 1).astype(np.float32).ravel())
+        rest = mesh.attributes.new("bare", "FLOAT", "FACE")
+        rest.data.foreach_set("value", bare.astype(np.float32))
+        thing = bpy.data.objects.new(name, mesh)
+        bpy.context.scene.collection.objects.link(thing)
+        one = thing.modifiers.new("round", "SUBSURF")
+        one.levels = one.render_levels = 1
+        one.boundary_smooth = "PRESERVE_CORNERS"
+        done.append(bpy.data.meshes.new_from_object(thing.evaluated_get(bpy.context.evaluated_depsgraph_get())))
+        bpy.data.objects.remove(thing)
+    mesh = done[0]
+    mesh.calc_loop_triangles()
+    loops = np.array([t.loops[:] for t in mesh.loop_triangles])
+    n = len(mesh.loops)
+    corner, uv = np.empty(n, np.int32), np.empty(n * 2, np.float32)
+    mesh.loops.foreach_get("vertex_index", corner)
+    mesh.uv_layers[0].data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2)
+    uv[:, 1] = 1 - uv[:, 1]
+    flat = np.empty(len(mesh.polygons), np.float32)
+    mesh.attributes["bare"].data.foreach_get("value", flat)
+    by_loop = np.repeat(flat, 4)
+    # Skin without a picture fades into the skin that has one.
+    has = np.zeros(len(mesh.vertices))
+    np.maximum.at(has, corner, by_loop)
+    edges = np.array([e.vertices[:] for e in mesh.edges])
+    for _ in range(7):
+        near = np.maximum(has[edges[:, 0]], has[edges[:, 1]]) - 0.14
+        np.maximum.at(has, edges[:, 0], near)
+        np.maximum.at(has, edges[:, 1], near)
+    keys = np.concatenate([corner[:, None], np.round(uv * 16384).astype(np.int32)], 1)
+    _, first, at = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    corners = at.ravel()[loops]
+    points = []
+    for one in done:
+        p = np.empty(len(one.vertices) * 3, np.float32)
+        one.vertices.foreach_get("co", p)
+        points.append(p.reshape(-1, 3)[corner[first]].astype(float))
+    # Where each spot of the picture lies, and how much sky it sees.
+    whole = bpy.data.objects.new(name, mesh)
+    mesh.shade_smooth()
+    scene = bpy.context.scene
+    scene.collection.objects.link(whole)
+    for i, p in enumerate(solid):
+        for s in (-1, 1):
+            half = p[p[:, 0] * s > 0]
+            low, high = half.min(0), half.max(0)
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=(high[0] - low[0]) / 2 * 0.99, location=(low + high) / 2)
+    stuff = bpy.data.materials.new("skin")
+    stuff.use_nodes = True
+    slot = stuff.node_tree.nodes.new("ShaderNodeTexImage")
+    stuff.node_tree.nodes.active = slot
+    mesh.materials.append(stuff)
+    scene.render.engine = "CYCLES"
+    scene.world = bpy.data.worlds.new("sky")
+    scene.world.light_settings.distance = 0.10
+    size = paint_faces.SIZE
+    bpy.ops.object.select_all(action="DESELECT")
+    whole.select_set(True)
+    bpy.context.view_layer.objects.active = whole
+    found = {}
+    for what, samples in (("POSITION", 1), ("AO", 48)):
+        image = bpy.data.images.new(what, size, size, alpha=True, float_buffer=True)
+        image.generated_color = (0, 0, 0, 0)
+        image.colorspace_settings.name = "Non-Color"
+        slot.image = image
+        scene.cycles.samples = samples
+        bpy.ops.object.bake(type=what, margin=12, use_clear=True)
+        flat = np.empty(size * size * 4, np.float32)
+        image.pixels.foreach_get(flat)
+        found[what] = flat.reshape(size, size, 4)[::-1]
+    spots = found["POSITION"][..., :3].astype(float)
+    mask = np.linalg.norm(spots, axis=-1) > 0.01
+    shades = gaussian_filter(np.where(mask, found["AO"][..., 0], 1.0), 1.5)
+    return points, corners, uv[first], has[corner[first]], shades, spots, mask
+
+
+def eyeballs(worn):
+    """Two balls. shaders/eye.gdshader draws the rest, so that they can look about."""
+    points, normals, uvs, index = [], [], [], []
+    for s in (-1, 1):
+        half = worn[worn[:, 0] * s > 0]
+        low, high = half.min(0), half.max(0)
+        middle, size = (low + high) / 2, (high[0] - low[0]) / 2
+        # The bulge of the cornea is left out, so the ball sits back behind the lids.
+        size *= 0.965
+        middle[2] = high[2] - size
+        base = len(points)
+        for r in range(11):
+            a = np.radians(105) * r / 10
+            for k in range(20):
+                b = 2 * np.pi * k / 20
+                way = np.array([np.sin(a) * np.cos(b), np.sin(a) * np.sin(b), -np.cos(a)])
+                points.append(middle + way * size)
+                normals.append(way)
+                uvs.append([(s + 1) / 2, a])
+        for r in range(10):
+            for k in range(20):
+                m = (k + 1) % 20
+                p, q, t, u = base + r * 20 + k, base + r * 20 + m, base + r * 20 + 20 + k, base + r * 20 + 20 + m
+                index += [p, q, t, q, u, t]
+    points, normals, index = np.array(points), np.array(normals), np.array(index).reshape(-1, 3)
+    # Godot wants them clockwise seen from outside.
+    a, b, c = (points[index[:, i]] for i in range(3))
+    turned = (np.cross(b - a, c - a) * normals[index[:, 0]]).sum(1) > 0
+    index[turned] = index[turned][:, ::-1]
+    same = [np.round(points, 6).ravel().tolist(), np.round(normals, 4).ravel().tolist()]
+    return {"index": index.ravel().tolist(), "uv": np.array(uvs).ravel().tolist(), "shapes": [same, same, same]}
 
 
 def make(name):
-    kind, sex, age, skin, hair, seed, extra = FACES[name]
+    kind, sex, age, skin, seed, extra = FACES[name]
     still = shape(kind, sex, age, seed, extra)
     unit = f"expression/units/{kind}/"
     blink = still + morph(unit + "eye-left-closure") + morph(unit + "eye-right-closure")
@@ -206,61 +326,58 @@ def make(name):
         at = (points - origin) * scale
         return at * [-1.0, 1.0, -1.0]
 
-    bodies = [still, blink, smile]
-    uv_faces = FACE_UVS.copy()
-    plain = len(UVS)
-    uv_faces[neck] = plain
-    uvs = np.concatenate([UVS, [[0.962, 0.4955]]])
     quads = face | neck
-    corners = triangles(FACE_POINTS[quads])
-    settled = [settle(body) for body in bodies]
-    parts = [surface(settled, corners, triangles(uv_faces[quads]), uvs, skin_uv)]
-    for proxies in (["eyes_low-poly"], ["eyebrows_eyebrow010" if sex == "male" else "eyebrows_eyebrow001"], ["eyelashes_eyelashes01"]):
+    points, corners, uv_at, plain, shades, spots, mask = rounded(name, [settle(body) for body in (still, blink, smile)], FACE_POINTS[quads], FACE_UVS[quads], neck[quads], [
+        settle(fitted("eyes_low-poly", still)[0]),
+    ])
+    mark = lambda joint: settle(still[BASE_META["joints"][joint + "____head"]].mean(0)) * [-1, 1, 1]
+    marks = {
+        "eye": mark("eye.L"), "wing": mark("levator05.L") * [0, 1, 1] + [0.0165 * (0.94 if sex == "female" else 1.0), 0.008, 0], "mouth": (mark("oris05") + mark("oris01")) / 2,
+        "corner": (mark("oris03.L") + mark("oris07.L")) / 2 + [0.0115, 0, 0], "chin": mark("oris02"), "brow": mark("oculi01.L"),
+        "scalp": lambda at: hairlines.scalp(at, hairlines.HIGH.get(name, 0.0)) / 0.012 + 0.5,
+    }
+    picture = np.asarray(Image.open(SOURCE / "textures" / f"skin_{skin}.jpg").convert("RGB")).astype(np.float32)
+    h, w = picture.shape[:2]
+    left, right, bottom, top_edge = PATCH
+    patch = paint_faces.photo(picture[round((1 - top_edge) * h):round((1 - bottom) * h), round(left * w):round(right * w)])
+    color, relief, lips, tone = paint_faces.paint(spots, shades, mask, patch, marks, sex, age, "african" in skin, seed)
+    Image.fromarray(color).save(ART / "people" / f"{name}_skin.jpg", quality=93)
+    Image.fromarray(relief).save(ART / "people" / f"{name}_relief.png")
+    where = np.clip((uv_at * paint_faces.SIZE).astype(int), 0, paint_faces.SIZE - 1)
+    first = points[0]
+    marked = np.stack([
+        np.clip(hairlines.scalp(first, hairlines.HIGH.get(name, 0.0)) / 0.012 + 0.5, 0, 1), np.clip(hairlines.whiskers(first) / 0.010 + 0.5, 0, 1) * (sex == "male" and age >= 0),
+        lips[where[:, 1], where[:, 0]], plain,
+    ], 1)
+    parts = [{
+        "index": corners[:, ::-1].ravel().tolist(), "uv": np.round(uv_at, 5).ravel().tolist(), "color": np.round(marked, 3).ravel().tolist(),
+        "shapes": [[np.round(at, 6).ravel().tolist(), np.round(level(at, corners), 4).ravel().tolist()] for at in points],
+    }, eyeballs(settle(fitted("eyes_low-poly", still)[0]))]
+    bodies = [still, blink, smile]
+    for proxies in (["eyebrows_eyebrow010" if sex == "male" else "eyebrows_eyebrow001"], ["eyelashes_eyelashes01"]):
         worn = [fitted(proxies[0], body) for body in bodies]
         at = [settle(one[0]) for one in worn]
-        parts.append(surface([at[0], at[0] if "eyes_" in proxies[0] else at[1], at[2] if "eyebrows" in proxies[0] else at[1] * 0 + at[0]], worn[0][1], worn[0][2], worn[0][3], picture_uv))
-    result = {"name": name, "skin": SKINS.index(skin), "parts": parts, "around": around(settled[0], corners), "hair": None}
-    if hair:
-        at, hair_corners, hair_uvs, hair_picture, meta = fitted("hair_" + hair, still)
-        result["hair"] = surface([settle(at)], hair_corners, hair_uvs, hair_picture, picture_uv)
-        result["hair_picture"] = meta["material"]["diffuse"]
+        parts.append(surface([at[0], at[1], at[2] if "eyebrows" in proxies[0] else at[0]], worn[0][1], worn[0][2], worn[0][3], picture_uv))
+    result = {"name": name, "skin": "%02x%02x%02x" % tone, "parts": parts}
+    np.savez(OUT / f"{name}.npz", points=first, corners=corners)
     (OUT / f"{name}.json").write_text(json.dumps(result))
-    print(name, "scale", round(scale, 4), "triangles", len(corners), "hair", result.get("hair_picture"), len(result["hair"]["index"]) // 3 if hair else 0)
+    print(name, "scale", round(scale, 4), "triangles", len(corners), "tone", result["skin"], flush=True)
 
 
 def pictures():
     folder = ART / "people"
     folder.mkdir(parents=True, exist_ok=True)
-    left, right, bottom, top = PATCH
-    sheet = Image.new("RGB", (512, 1024 * len(SKINS)))
-    for i, name in enumerate(SKINS):
-        skin = Image.open(SOURCE / "textures" / f"skin_{name}.jpg").convert("RGB")
-        w, h = skin.size
-        part = skin.crop((round(left * w), round((1 - top) * h), round(right * w), round((1 - bottom) * h)))
-        sheet.paste(part.resize((512, 1024), Image.LANCZOS), (0, 1024 * i))
-    sheet.save(folder / "skins.jpg", quality=90)
-    Image.open(SOURCE / "textures/eyes_brown.png").convert("RGB").resize((256, 256), Image.LANCZOS).save(folder / "eyes.png")
     for name in ("eyebrows_eyebrow010", "eyebrows_eyebrow001", "eyelashes_eyelashes01"):
         picture = Image.open(SOURCE / "textures" / f"{name}.png").convert("RGBA")
         picture.thumbnail((512, 512), Image.LANCZOS)
         picture.save(folder / f"{name.split('_')[1]}.png")
-    for name in dict.fromkeys(face[4] for face in FACES.values() if face[4]):
-        path = SOURCE / "textures" / f"hair_{name}_dye.png"
-        picture = Image.open(path).convert("RGBA")
-        print(name, picture.size)
-        picture.thumbnail((1024, 1024), Image.LANCZOS)
-        picture.save(folder / f"hair_{name}.png")
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     pictures()
-    for one in FACES:
+    for one in sys.argv[3:] or FACES:
         make(one)
-    sheet = np.asarray(Image.open(ART / "people/skins.jpg")).astype(float)
-    for i, skin in enumerate(SKINS):
-        cheek = sheet[1024 * i + 470:1024 * i + 500, 330:350].mean((0, 1))
-        print(i, skin, "%02x%02x%02x" % tuple(int(v) for v in cheek))
 
 
 if __name__ == "__main__":

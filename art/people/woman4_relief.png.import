@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b4hf84akar0n1"
-path.bptc="res://.godot/imported/eyes.png-03f81b062477c7f57f360ee0e0023b65.bptc.ctex"
+uid="uid://ch2fpclc0qwdt"
+path.bptc="res://.godot/imported/woman4_relief.png-81ce184b1bb74070e3d303159e2b707e.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://art/people/eyes.png"
-dest_files=["res://.godot/imported/eyes.png-03f81b062477c7f57f360ee0e0023b65.bptc.ctex"]
+source_file="res://art/people/woman4_relief.png"
+dest_files=["res://.godot/imported/woman4_relief.png-81ce184b1bb74070e3d303159e2b707e.bptc.ctex"]
 
 [params]
 

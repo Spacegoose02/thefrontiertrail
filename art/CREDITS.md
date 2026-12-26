@@ -10,7 +10,8 @@ Everything here is free to use in this game, including if it is ever sold.
 | The rock at Clifton Forge in `rocks/` | Carved by `tools/make_crags.py` and `tools/pack_crags.gd` | Part of this project |
 | The horses, oxen, saddles and harness in `beasts/` | Modeled in Blender by `tools/make_beasts.py` | Part of this project |
 | Barrels, crates, sacks and the like in `goods/` | Modeled in Blender by `tools/make_goods.py` | Part of this project |
-| Heads, hair, skin and eyes in `people/` | [MakeHuman](http://www.makehumancommunity.org) by Data Collection AB, Joel Palmius and Jonas Hauquier, by way of the npm package `ara3d-data`. The bun is by RehmanPolanski | CC0 |
+| Heads, eyebrows and lashes in `people/` | [MakeHuman](http://www.makehumancommunity.org) by Data Collection AB, Joel Palmius and Jonas Hauquier, by way of the npm package `ara3d-data`. Shaped in Blender by `tools/make_people.py`, with skin painted over its pictures by `tools/paint_faces.py` | CC0 |
+| Hair and beards in `people/` | Combed in Blender by `tools/make_hair.py` | Part of this project |
 | Clothes and hands in `people/` | Draped in Blender by `tools/make_clothes.py` over MakeHuman bodies, from its suits, shirts and shoes. The jacket is by Margaret Toigo. The skirt, apron and shawl are our own | CC0 |
 
 `tools/` holds the scripts that made these files, with how to run each one at its top.

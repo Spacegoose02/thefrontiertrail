@@ -50,7 +50,7 @@ var _eyes: ShaderMaterial
 var _hands: ShaderMaterial
 var _gaze := Vector2.ZERO
 ## How far the lids hang over the eyes at rest.
-var _lids := 0.30
+var _lids := 0.0
 var _hips: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _shoulders: Array[Node3D] = []
@@ -421,8 +421,9 @@ func _choose_face() -> void:
 		who = "woman3" if grey else WOMEN[pick % WOMEN.size()]
 	else:
 		who = "man4" if grey else MEN[pick % MEN.size()]
-	if who in ["man5", "man6", "woman4"]:
-		_lids = 0.50
+	# Women and children were shaped with their eyes wider open.
+	if not who.begins_with("man"):
+		_lids = 0.22
 	_look["face"] = who
 	_face_mesh.mesh = load("res://art/people/%s.res" % who)
 	_look["skin"] = _face_mesh.mesh.get_meta("skin")

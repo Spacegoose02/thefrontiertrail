@@ -103,9 +103,9 @@ def shape(kind, sex, age, seed, extra):
     for name, much in extra.items():
         points += morph(name) * much
     # MakeHuman's people are all wide awake, and some more than others.
-    sleepy = 1.5 if kind == "african" else 1.0
+    sleepy = 1.2 if kind == "african" else 1.0
     for side in "lr":
-        points += morph(f"eyes/{side}-eye-height2-decr") * (0.25 if age < 0 else 0.50) * sleepy
+        points += morph(f"eyes/{side}-eye-height2-decr") * (0.15 if age < 0 else 0.35) * sleepy
         points += morph(f"eyes/{side}-eye-scale-decr") * (0.2 if age < 0 else 0.55)
         points += morph(f"eyes/{side}-eye-height1-decr") * 0.25 * sleepy
         points += morph(f"eyes/{side}-eye-height3-decr") * 0.25 * sleepy
@@ -269,9 +269,9 @@ def rounded(name, states, quads, uvs, bare, solid):
     return points, corners, uv[first], has[corner[first]], shades, spots, mask
 
 
-def eyeballs(worn):
-    """Two balls. shaders/eye.gdshader draws the rest, so that they can look about."""
-    points, normals, uvs, index = [], [], [], []
+def balls(worn):
+    """The middle and the size of both eyes."""
+    found = []
     for s in (-1, 1):
         half = worn[worn[:, 0] * s > 0]
         low, high = half.min(0), half.max(0)
@@ -279,6 +279,29 @@ def eyeballs(worn):
         # The bulge of the cornea is left out, so the ball sits back behind the lids.
         size *= 0.965
         middle[2] = high[2] - size
+        found.append((middle, size))
+    return found
+
+
+def over(points, eyes):
+    """Lays the lids over the eyes. MakeHuman's lids close in a straight line, right
+    through the ball, so that a closed eye would still stare."""
+    points = points.copy()
+    for middle, size in eyes:
+        away = points - middle
+        far = np.linalg.norm(away, axis=1)
+        low, high, clear = size * 0.75, size * 1.10, size + 0.0005
+        near = (far > low) & (far < high) & (away[:, 2] < size * 0.3)
+        # Nothing changes places: what lay deeper still does.
+        out = clear + (far[near] - low) / (high - low) * (high - clear)
+        points[near] = middle + away[near] / far[near][:, None] * out[:, None]
+    return points
+
+
+def eyeballs(eyes):
+    """Two balls. shaders/eye.gdshader draws the rest, so that they can look about."""
+    points, normals, uvs, index = [], [], [], []
+    for s, (middle, size) in zip((-1, 1), eyes):
         base = len(points)
         for r in range(11):
             a = np.radians(105) * r / 10
@@ -330,6 +353,8 @@ def make(name):
     points, corners, uv_at, plain, shades, spots, mask = rounded(name, [settle(body) for body in (still, blink, smile)], FACE_POINTS[quads], FACE_UVS[quads], neck[quads], [
         settle(fitted("eyes_low-poly", still)[0]),
     ])
+    eyes = balls(settle(fitted("eyes_low-poly", still)[0]))
+    points = [over(at, eyes) for at in points]
     mark = lambda joint: settle(still[BASE_META["joints"][joint + "____head"]].mean(0)) * [-1, 1, 1]
     marks = {
         "eye": mark("eye.L"), "wing": mark("levator05.L") * [0, 1, 1] + [0.0165 * (0.94 if sex == "female" else 1.0), 0.008, 0], "mouth": (mark("oris05") + mark("oris01")) / 2,
@@ -352,11 +377,13 @@ def make(name):
     parts = [{
         "index": corners[:, ::-1].ravel().tolist(), "uv": np.round(uv_at, 5).ravel().tolist(), "color": np.round(marked, 3).ravel().tolist(),
         "shapes": [[np.round(at, 6).ravel().tolist(), np.round(level(at, corners), 4).ravel().tolist()] for at in points],
-    }, eyeballs(settle(fitted("eyes_low-poly", still)[0]))]
+    }, eyeballs(eyes)]
     bodies = [still, blink, smile]
     for proxies in (["eyebrows_eyebrow010" if sex == "male" else "eyebrows_eyebrow001"], ["eyelashes_eyelashes01"]):
         worn = [fitted(proxies[0], body) for body in bodies]
         at = [settle(one[0]) for one in worn]
+        if "lashes" in proxies[0]:
+            at = [over(one, eyes) for one in at]
         parts.append(surface([at[0], at[1], at[2] if "eyebrows" in proxies[0] else at[0]], worn[0][1], worn[0][2], worn[0][3], picture_uv))
     result = {"name": name, "skin": "%02x%02x%02x" % tone, "parts": parts}
     np.savez(OUT / f"{name}.npz", points=first, corners=corners)

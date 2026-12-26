@@ -184,6 +184,11 @@ def paint(at, shade, mask, patch, marks, sex, age, dark, seed):
     grey = base.mean(-1, keepdims=True)
     base = grey + (base - grey) * (1.10 if dark else 1.12)
     base *= np.array([1.0, 0.955, 0.915]) if not dark else np.array([1.0, 0.97, 0.94])
+    # The lids slide out from folds that are dark while the eye is open. The photograph
+    # has lashes and an eye there, and those are made of their own.
+    lids = np.exp(-(np.hypot((ax - eye[0]) / 1.35, y - eye[1]) / 0.0125) ** 6) * front
+    base = base * (1 - lids[..., None]) + cheek * np.array([0.93, 0.82, 0.79]) * lids[..., None]
+    shade = np.maximum(shade, 0.80 * lids)
     blood = np.zeros_like(x)
     blood += 0.75 * np.exp(-((ax - 0.036) / 0.016) ** 2 - ((y - wing[1] - 0.010) / 0.015) ** 2) * front
     blood += 0.80 * np.exp(-(ax / 0.012) ** 2 - ((y - wing[1] - 0.004) / 0.011) ** 2) * front

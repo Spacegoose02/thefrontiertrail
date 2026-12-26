@@ -8,7 +8,7 @@ uniform vec3 iris : source_color = vec3(0.23, 0.13, 0.06);
 uniform vec2 gaze = vec2(0.0);
 
 // The lids open a little below the middle of the ball.
-const float REST = 0.21;
+const float REST = 0.25;
 
 varying vec3 way;
 

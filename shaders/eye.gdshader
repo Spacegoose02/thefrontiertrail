@@ -8,7 +8,7 @@ uniform vec3 iris : source_color = vec3(0.23, 0.13, 0.06);
 uniform vec2 gaze = vec2(0.0);
 
 // The lids open a little below the middle of the ball.
-const float REST = 0.13;
+const float REST = 0.21;
 
 varying vec3 way;
 
@@ -45,13 +45,14 @@ void fragment() {
 	color *= 1.0 - 0.80 * smoothstep(0.80, 1.0, t);
 	color = mix(color, vec3(0.004), in_pupil);
 
-	vec3 white = mix(vec3(0.34, 0.295, 0.265), vec3(0.31, 0.17, 0.135), smoothstep(0.62, 1.15, off) * 0.75);
+	vec3 white = mix(vec3(0.27, 0.235, 0.205), vec3(0.25, 0.135, 0.105), smoothstep(0.62, 1.15, off) * 0.75);
 	color = mix(white, color, in_iris);
 	// The lids and lashes keep the light off the upper half.
 	float lid = mix(1.0, 0.34, smoothstep(-0.02, 0.36, d.y)) * mix(1.0, 0.62, smoothstep(0.45, 0.95, abs(d.x)));
 	ALBEDO = color * lid;
 	AO = lid;
 	AO_LIGHT_AFFECT = 0.6;
-	ROUGHNESS = 0.07;
-	SPECULAR = 0.55 * mix(0.6, 1.0, lid);
+	ROUGHNESS = 0.10;
+	// Any more, and the whole eye turns the color of the sky.
+	SPECULAR = 0.16 * lid;
 }

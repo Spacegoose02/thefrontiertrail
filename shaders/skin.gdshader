@@ -46,7 +46,7 @@ void fragment() {
 
 	// In the folds light comes back redder, having passed through skin.
 	vec3 shade = pow(vec3(clamp(open, 0.05, 1.0)), vec3(0.62, 0.95, 1.05));
-	ALBEDO = color * mix(0.80, 1.20, dark) * mix(vec3(1.0), shade, 0.75);
+	ALBEDO = color * mix(0.70, 1.15, dark) * mix(vec3(1.0), shade, 0.75);
 	AO = open;
 	AO_LIGHT_AFFECT = 0.45;
 	NORMAL = relief(NORMAL, VERTEX, UV, (relief_here.rg * 2.0 - 1.0) * 0.9 * (1.0 - mark.a));
@@ -54,7 +54,7 @@ void fragment() {
 	float lips = mark.b;
 	ROUGHNESS = mix(mix(0.52, 0.45, dark), 0.36, lips);
 	SPECULAR = mix(0.40, 0.45, lips) * open * (1.0 - 0.8 * covered);
-	RIM = 0.06;
+	RIM = 0.02;
 	RIM_TINT = 0.6;
 	if (!FRONT_FACING && mark.a < 0.5) {
 		// Between the lips you look into a dark mouth, not through the head.

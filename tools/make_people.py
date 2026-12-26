@@ -252,11 +252,16 @@ def pictures():
         picture.save(folder / f"hair_{name}.png")
 
 
-OUT.mkdir(parents=True, exist_ok=True)
-pictures()
-for one in FACES:
-    make(one)
-sheet = np.asarray(Image.open(ART / "people/skins.jpg")).astype(float)
-for i, skin in enumerate(SKINS):
-    cheek = sheet[1024 * i + 470:1024 * i + 500, 330:350].mean((0, 1))
-    print(i, skin, "%02x%02x%02x" % tuple(int(v) for v in cheek))
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    pictures()
+    for one in FACES:
+        make(one)
+    sheet = np.asarray(Image.open(ART / "people/skins.jpg")).astype(float)
+    for i, skin in enumerate(SKINS):
+        cheek = sheet[1024 * i + 470:1024 * i + 500, 330:350].mean((0, 1))
+        print(i, skin, "%02x%02x%02x" % tuple(int(v) for v in cheek))
+
+
+if __name__ == "__main__":
+    main()

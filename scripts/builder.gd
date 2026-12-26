@@ -132,6 +132,31 @@ func house(z: float, side: float, setback: float, size: Vector2, look: Dictionar
 	return front
 
 
+## Sets out one of the everyday things in art/goods, standing on the ground or, if
+## [param on] is given, that far up. Nobody can walk through it.
+func set_out(what: String, z: float, aside: float, turn := 0.0, on := INF) -> void:
+	var at := land.by_road(z, aside)
+	if on != INF:
+		at.y = on
+	var stand := Transform3D(Basis(Vector3.UP, land.heading(z) + PI / 2.0 + turn), at)
+	var thing := thing_of(what)
+	thing.transform = stand
+	add_child(thing)
+	var room := thing.mesh.get_aabb()
+	var shape := BoxShape3D.new()
+	shape.size = room.size
+	wall(shape, stand * Transform3D(Basis.IDENTITY, room.get_center()))
+	if on == INF:
+		world.mow(at, Vector2(room.size.x + 0.3, room.size.z + 0.3), stand.basis.get_euler().y)
+
+
+static func thing_of(what: String) -> MeshInstance3D:
+	var thing := MeshInstance3D.new()
+	thing.mesh = load("res://art/goods/%s.res" % what)
+	thing.material_override = MeshKit.painted()
+	return thing
+
+
 ## What a wall of [param color] is built from.
 static func _walls_of(color: Color, look: Dictionary) -> int:
 	if look.get("logs", false):

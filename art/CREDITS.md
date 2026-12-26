@@ -8,7 +8,10 @@ Everything here is free to use in this game, including if it is ever sold.
 | Tree shapes in `trees/`, and `textures/leaves.png`, `bark_*` and `far_trees.png` | [EZ-Tree](https://github.com/dgreenheck/ez-tree) by Daniel Greenheck | MIT, see below. Its bark pictures come from Poly Haven and [TextureCan](https://texturecan.com/terms), both CC0 |
 | Clouds and ripples | Drawn by `tools/make_textures.py` | Part of this project |
 | The rock at Clifton Forge in `rocks/` | Carved by `tools/make_crags.py` and `tools/pack_crags.gd` | Part of this project |
+| The horses, oxen, saddles and harness in `beasts/` | Modeled in Blender by `tools/make_beasts.py` | Part of this project |
+| Barrels, crates, sacks and the like in `goods/` | Modeled in Blender by `tools/make_goods.py` | Part of this project |
 | Heads, hair, skin and eyes in `people/` | [MakeHuman](http://www.makehumancommunity.org) by Data Collection AB, Joel Palmius and Jonas Hauquier, by way of the npm package `ara3d-data`. The bun is by RehmanPolanski | CC0 |
+| Clothes and hands in `people/` | Draped in Blender by `tools/make_clothes.py` over MakeHuman bodies, from its suits, shirts and shoes. The jacket is by Margaret Toigo. The skirt, apron and shawl are our own | CC0 |
 
 `tools/` holds the scripts that made these files, with how to run each one at its top.
 

@@ -10,6 +10,8 @@ const LEATHER := Color(0.17, 0.12, 0.09)
 const HEAD_AT := 1.625
 ## How far a sitting person's hips come down, onto a bench.
 const SIT_DROP := 0.46
+## The middle of the closed hand, measured from the elbow.
+const HAND := Vector3(-0.01, -0.32, -0.09)
 const NOTICES := 6.5
 const GREETS := 3.6
 const GREETING_TIME := 1.7
@@ -50,7 +52,7 @@ var _met := false
 var _greeting := 0.0
 var _body := Node3D.new()
 var _face_mesh := MeshInstance3D.new()
-var _skirt: Node3D
+var _outfit: Outfit
 var _hips: Array[Node3D] = []
 var _knees: Array[Node3D] = []
 var _shoulders: Array[Node3D] = []
@@ -84,13 +86,7 @@ func _init(look: Dictionary) -> void:
 	_look = look.duplicate()
 	add_child(_body)
 	_choose_face()
-	var kit := MeshKit.new()
-	if look.get("woman", false):
-		_dress(kit)
-	else:
-		_suit(kit)
-	_body.add_child(kit.node())
-	_arms()
+	_dress()
 	_head.position.y = HEAD_AT - 0.10
 	_body.add_child(_head)
 	_head.scale = Vector3.ONE * float(look.get("head", 1.0))
@@ -234,8 +230,7 @@ func hold(what: String) -> void:
 	if what == "":
 		return
 	var right := MeshKit.new()
-	# The middle of the closed hand, measured from the elbow.
-	var hand := Vector3(-0.01, -0.31, -0.10)
+	var hand := _outfit.palm(1, HAND)
 	match what:
 		"broom":
 			right.of(MeshKit.WOOD).limb([hand + Vector3(-0.10, 0.55, 0.10), hand + Vector3(0.06, -0.62, -0.30)], [0.013, 0.014], Color(0.50, 0.38, 0.24), 7)
@@ -272,8 +267,8 @@ func _move_limbs(greet: float) -> void:
 	var sway := sin(_time * 0.7) * 0.02
 	_body.position.y = -0.022 * absf(stride) * _pace - SIT_DROP * _sitting
 	_body.rotation = Vector3(0, 0, sway * 0.4 + 0.015 * cos(_step) * _pace)
-	if _skirt != null:
-		_skirt.rotation = Vector3(0.035 * stride, 0.05 * cos(_step), 0.03 * sin(_step * 0.5)) * _pace
+	if _hips.is_empty():
+		_outfit.skirt.rotation = Vector3(0.035 * stride, 0.05 * cos(_step), 0.03 * sin(_step * 0.5)) * _pace
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		if not _hips.is_empty():
@@ -297,6 +292,7 @@ func _move_limbs(greet: float) -> void:
 		_shoulders[free].rotation.x += 0.45 * greet
 		_elbows[free].rotation.x += 1.75 * greet
 		_elbows[free].rotation.z += (0.25 * sin(_time * 9.0) + 0.1) * greet * (1.0 if free == 0 else -1.0)
+	_outfit.follow()
 
 
 ## The arms, for whatever they are doing where they stand.
@@ -339,255 +335,63 @@ func stroll(land: Land, path: Array[Vector3]) -> void:
 	_next = 1
 
 
-## A part that turns around [param at], which is measured in the standing body.
-func _joint(kit: MeshKit, parent: Node3D, at: Vector3, parent_at := Vector3.ZERO) -> Node3D:
-	var joint := Node3D.new()
-	joint.position = at - parent_at
-	var part := kit.node()
-	part.position = -at
-	joint.add_child(part)
-	parent.add_child(joint)
-	return joint
-
-
-## One level slice of a body. [param open] leaves a gap at the front, in radians.
-static func _slice(
-	y: float, wide: float, deep: float, forward := 0.0, open := 0.0, sides := 24,
-	folds := 0.0, square := 0.0
-) -> PackedVector3Array:
-	var row := PackedVector3Array()
-	for i in sides:
-		var angle := i * TAU / sides
-		if open > 0.0:
-			angle = lerpf(open, TAU - open, float(i) / (sides - 1))
-		var out := 1.0 + folds * cos(angle * 13.0)
-		# Shoulders and hips are a little squarer than an ellipse.
-		out *= 1.0 + square * absf(sin(angle * 2.0)) * 0.5
-		row.append(Vector3(sin(angle) * wide * out, y, -cos(angle) * deep * out - forward))
-	return row
-
-
-func _suit(kit: MeshKit) -> void:
-	var coat: Color = _look.get("coat", Color(0.27, 0.27, 0.32))
-	var legs: Color = _look.get("legs", Color(0.31, 0.26, 0.21))
-	var vest: Color = _look.get("vest", coat.lightened(0.14))
-	var rolled: bool = _look.get("sleeves", false)
-	for side: float in [-1.0, 1.0]:
-		var knee := Vector3(side * 0.108, 0.49, -0.014)
-		var hip := Vector3(side * 0.092, 0.92, 0.0)
-		var thigh := MeshKit.new()
-		thigh.surface = MeshKit.CLOTH
-		thigh.limb([Vector3(side * 0.088, 0.95, 0.0), Vector3(side * 0.10, 0.74, -0.008), knee],
-			[0.098, 0.090, 0.071], legs, 12)
-		_hips.append(_joint(thigh, _body, hip))
-		var shin := MeshKit.new()
-		shin.surface = MeshKit.CLOTH
-		shin.limb([knee + Vector3.UP * 0.02, Vector3(side * 0.112, 0.28, 0.006), Vector3(side * 0.114, 0.115, 0.012)],
-			[0.070, 0.067, 0.068], legs, 12)
-		_boot(shin, side * 0.114)
-		_knees.append(_joint(shin, _hips.back(), knee, hip))
-	# Shirt and waistcoat.
-	kit.skin([
-		_slice(0.90, 0.0, 0.0), _slice(0.90, 0.150, 0.110), _slice(0.98, 0.166, 0.118),
-	], legs)
-	kit.skin([
-		_slice(0.955, 0.168, 0.121, 0.0), _slice(1.08, 0.166, 0.122, 0.002),
-		_slice(1.22, 0.186, 0.132, 0.006), _slice(1.34, 0.192, 0.122, 0.002, 0.0, 24, 0.0, 0.10),
-		_slice(1.415, 0.165, 0.095, -0.004), _slice(1.455, 0.085, 0.072, -0.008),
-		_slice(1.475, 0.058, 0.060, -0.008),
-	], LINEN if rolled else vest)
-	# The white shirt front, collar and necktie.
-	kit.skin([
-		_slice(1.29, 0.0, 0.0, 0.130), _slice(1.36, 0.030, 0.012, 0.112),
-		_slice(1.455, 0.052, 0.020, 0.062), _slice(1.47, 0.0, 0.0, 0.055),
-	], LINEN)
-	kit.skin([_slice(1.44, 0.076, 0.074, -0.004), _slice(1.492, 0.069, 0.069, -0.004, 0.0, 24)], LINEN, true, true)
-	var tie: Color = _look.get("tie", Color(0.16, 0.12, 0.13))
-	for side: float in [-1.0, 1.0]:
-		kit.limb([Vector3(0, 1.447, -0.090), Vector3(side * 0.042, 1.440, -0.092)], [0.009, 0.020], tie, 8, 0.6)
-	if rolled:
-		for side: float in [-1.0, 1.0]:
-			kit.limb([
-				Vector3(side * 0.095, 0.99, -0.112), Vector3(side * 0.10, 1.22, -0.127),
-				Vector3(side * 0.10, 1.31, -0.121), Vector3(side * 0.10, 1.39, -0.103),
-				Vector3(side * 0.096, 1.452, -0.045), Vector3(side * 0.095, 1.458, 0.03),
-				Vector3(side * 0.088, 1.36, 0.122), Vector3(side * 0.06, 0.99, 0.124),
-			], [0.013, 0.013, 0.013, 0.013, 0.013, 0.013, 0.013, 0.013], LEATHER.lightened(0.12), 6, 0.5)
-	else:
-		for i in 4:
-			kit.ball(Vector3(0.008, 0.008, 0.005), Vector3(0, 1.04 + i * 0.065, -0.127 - 0.004 * mini(i, 2)), Color(0.62, 0.52, 0.32))
-		_coat(kit, coat)
-	if _look.has("apron"):
-		_apron(kit, 0.185, 0.137, 0.50, 1.30)
-
-
-func _coat(kit: MeshKit, coat: Color) -> void:
-	kit.skin([
-		_slice(0.62, 0.240, 0.195, -0.012, 0.42, 26, 0.02), _slice(0.80, 0.214, 0.158, -0.008, 0.36, 26, 0.015),
-		_slice(0.97, 0.190, 0.142, -0.002, 0.30, 26), _slice(1.08, 0.182, 0.138, 0.0, 0.28, 26),
-		_slice(1.22, 0.202, 0.149, 0.004, 0.34, 26), _slice(1.34, 0.209, 0.139, 0.0, 0.46, 26, 0.0, 0.10),
-		_slice(1.418, 0.182, 0.111, -0.006, 0.50, 26), _slice(1.468, 0.094, 0.086, -0.008, 0.5, 26),
-	], coat, false, true)
-	# Turned-down collar and lapels.
-	var dark := coat.darkened(0.22)
-	kit.skin([
-		_slice(1.425, 0.115, 0.104, -0.010, 0.62, 22), _slice(1.472, 0.098, 0.092, -0.010, 0.55, 22),
-		_slice(1.492, 0.082, 0.082, -0.010, 0.5, 22),
-	], dark, false, true)
-	for side: float in [-1.0, 1.0]:
-		var rows: Array[PackedVector3Array] = [
-			PackedVector3Array([Vector3(side * 0.050, 1.10, -0.146), Vector3(side * 0.062, 1.10, -0.144)]),
-			PackedVector3Array([Vector3(side * 0.060, 1.24, -0.160), Vector3(side * 0.118, 1.27, -0.142)]),
-			PackedVector3Array([Vector3(side * 0.066, 1.35, -0.140), Vector3(side * 0.135, 1.36, -0.118)]),
-			PackedVector3Array([Vector3(side * 0.056, 1.445, -0.094), Vector3(side * 0.095, 1.44, -0.080)]),
-		]
-		kit.skin(rows, dark, false, true)
-
-
-func _boot(kit: MeshKit, x: float) -> void:
-	kit.of(MeshKit.SMOOTH, 0.25)
-	kit.limb([Vector3(x, 0.05, 0.035), Vector3(x, 0.17, 0.018)], [0.046, 0.056], LEATHER, 10)
-	kit.limb([
-		Vector3(x, 0.045, 0.045), Vector3(x, 0.058, -0.03), Vector3(x, 0.046, -0.10),
-		Vector3(x, 0.036, -0.155),
-	], [0.040, 0.046, 0.045, 0.036], LEATHER, 10, 0.95)
-	kit.box(Vector3(0.082, 0.018, 0.24), Vector3(x, 0.009, -0.058), LEATHER.darkened(0.4))
-	kit.of(MeshKit.CLOTH)
-
-
-func _dress(kit: MeshKit) -> void:
-	var cloth: Color = _look.get("coat", Color(0.4, 0.3, 0.3))
-	for side: float in [-1.0, 1.0]:
-		_boot(kit, side * 0.09)
-	var skirt := MeshKit.new()
-	skirt.surface = MeshKit.CLOTH
-	skirt.skin([
-		_slice(0.03, 0.435, 0.415, -0.03, 0.0, 78, 0.045), _slice(0.30, 0.375, 0.350, -0.025, 0.0, 78, 0.042),
-		_slice(0.60, 0.305, 0.275, -0.018, 0.0, 78, 0.036), _slice(0.86, 0.232, 0.200, -0.010, 0.0, 78, 0.028),
-		_slice(0.99, 0.178, 0.150, -0.004, 0.0, 78, 0.018), _slice(1.045, 0.128, 0.104, 0.0, 0.0, 78),
-	], cloth, true, true)
-	if _look.has("apron"):
-		_apron(skirt, 0.0, 0.0, 0.16, 1.05)
-	_skirt = _joint(skirt, _body, Vector3(0, 1.04, 0))
-	kit.skin([
-		_slice(1.035, 0.131, 0.107), _slice(1.12, 0.140, 0.112, 0.004), _slice(1.22, 0.160, 0.130, 0.014),
-		_slice(1.29, 0.166, 0.128, 0.014), _slice(1.36, 0.168, 0.104, 0.002, 0.0, 24, 0.0, 0.08),
-		_slice(1.42, 0.138, 0.085, -0.004), _slice(1.458, 0.072, 0.066, -0.008),
-		_slice(1.475, 0.052, 0.054, -0.008),
-	], cloth.lightened(0.03))
-	kit.skin([_slice(1.03, 0.134, 0.110), _slice(1.06, 0.133, 0.109)], cloth.darkened(0.25))
-	# A white collar with a pin.
-	kit.skin([
-		_slice(1.415, 0.122, 0.104, -0.004, 0.0, 24, 0.03), _slice(1.462, 0.076, 0.072, -0.007),
-		_slice(1.488, 0.060, 0.061, -0.007),
-	], LINEN, true, true)
-	kit.ball(Vector3(0.010, 0.010, 0.006), Vector3(0, 1.452, -0.078), Color(0.68, 0.54, 0.28))
-	if _look.has("shawl"):
-		var shawl: Color = _look["shawl"]
-		kit.skin([
-			_slice(1.05, 0.262, 0.185, -0.02, 0.55, 40, 0.03), _slice(1.18, 0.252, 0.175, -0.01, 0.38, 40, 0.02),
-			_slice(1.32, 0.226, 0.152, 0.0, 0.26, 40, 0.01), _slice(1.42, 0.160, 0.116, -0.008, 0.30, 40),
-			_slice(1.465, 0.092, 0.090, -0.014, 0.5, 40),
-		], shawl, false, true)
-
-
-## A cloth hung from the waist, following whatever is under it.
-func _apron(kit: MeshKit, wide: float, deep: float, bottom: float, top: float) -> void:
-	var cloth: Color = _look["apron"]
-	var rows: Array[PackedVector3Array] = []
-	for i in 8:
-		var y := lerpf(bottom, top, i / 7.0)
-		var row := PackedVector3Array()
-		var x := wide + 0.02
-		var z := deep + 0.018 + maxf(0.95 - y, 0.0) * 0.05
-		var reach := 0.95 if y < 1.05 else 0.62
-		if wide == 0.0:
-			# The spread of the skirt.
-			var down := clampf((1.045 - y) / 1.0, 0.0, 1.0)
-			x = lerpf(0.142, 0.462, pow(down, 0.62))
-			z = lerpf(0.120, 0.420, pow(down, 0.62))
-			reach = 0.80
-		for k in 15:
-			var angle := lerpf(-reach, reach, k / 14.0)
-			var fold := 1.0 + 0.012 * cos(angle * 16.0) * clampf(1.05 - y, 0.0, 1.0)
-			row.append(Vector3(sin(angle) * x * fold, y, -cos(angle) * z * fold))
-		rows.append(row)
-	kit.skin(rows, cloth, false, true)
-	var waist := wide + 0.024 if wide > 0.0 else 0.142
-	var belly := deep + 0.024 if wide > 0.0 else 0.120
-	kit.skin([_slice(1.028, waist, belly), _slice(1.060, waist, belly)], cloth.darkened(0.08))
-
-
-func _arms() -> void:
+## Dresses them in a coat, in shirtsleeves or in a dress, and puts their arms at rest.
+func _dress() -> void:
 	var woman: bool = _look.get("woman", false)
 	var rolled: bool = _look.get("sleeves", false)
-	var bare: Color = _look.get("skin", SKIN)
-	var cloth: Color = _look.get("coat", Color(0.27, 0.27, 0.32))
-	if rolled:
-		cloth = LINEN
+	var pick := absi(hash(str(_look)))
+	var coat: Color = _look.get("coat", Color(0.4, 0.3, 0.3) if woman else Color(0.27, 0.27, 0.32))
+	var main := coat
+	var extras: Array[String] = []
+	if woman and _look.has("shawl"):
+		extras.append("shawl")
+	if (woman or rolled) and _look.has("apron"):
+		extras.append("apron")
+	var printed := -1
+	var kind := 0
+	if woman:
+		# Calico with sprigs on it, for some.
+		printed = 0 if pick % 5 < 3 else -1
+		kind = 1
+	elif rolled:
+		# Bleached linen, or a work shirt dyed at home.
+		main = [LINEN, LINEN.lerp(coat, 0.35), LINEN.lerp(Color(0.32, 0.38, 0.48), 0.55)][pick % 3]
+		printed = 0 if pick % 3 == 2 else -1
+	else:
+		printed = 2 if pick % 3 == 0 else -1
+	var dyes := PackedColorArray([
+		main, _look.get("vest", coat.lightened(0.14)), _look.get("legs", Color(0.31, 0.26, 0.21)), LINEN,
+		_look.get("tie", Color(0.16, 0.12, 0.13)), LEATHER, Color(0.62, 0.52, 0.32), LEATHER.lightened(0.12),
+		_look.get("apron", LINEN), _look.get("shawl", LINEN),
+	])
+	var bare := StandardMaterial3D.new()
+	bare.albedo_color = _look["skin"]
+	bare.roughness = 0.6
+	bare.metallic_specular = 0.35
+	_outfit = Outfit.new("dress" if woman else ("shirt" if rolled else "coat"), dyes, extras, bare, printed, kind)
+	_body.add_child(_outfit)
+	_shoulders = _outfit.shoulders
+	_elbows = _outfit.elbows
+	if not woman:
+		_hips = _outfit.hips
+		_knees = _outfit.knees
 	var pose: String = _look.get("arms", "clasped" if woman else "down")
-	var wide := 0.158 if woman else 0.192
-	var thick := 0.86 if woman else 1.0
-	for side: float in [-1.0, 1.0]:
-		var shoulder := Vector3(side * wide, 1.372, 0.004)
-		var elbow := Vector3(side * (wide + 0.075), 1.105, 0.045)
-		var wrist := Vector3(side * (wide + 0.070), 0.865, -0.035)
-		var reach := Vector3(-side * 0.10, -1.0, -0.16)
-		if pose == "clasped":
-			elbow = Vector3(side * (wide + 0.085), 1.12, 0.02)
-			wrist = Vector3(side * 0.072, 1.035, -0.205)
-			reach = Vector3(-side * 0.9, -0.28, -0.12)
-		elif pose == "hip" and side > 0.0:
-			elbow = Vector3(side * (wide + 0.185), 1.145, 0.06)
-			wrist = Vector3(side * (wide + 0.035), 0.995, -0.035)
-			reach = Vector3(-side * 0.55, -0.45, -0.75)
-		var end := wrist
-		var upper := MeshKit.new()
-		upper.surface = MeshKit.CLOTH
+	if pose == "clasped":
+		_outfit.rest_arm(0, Vector3(-0.075, 1.045, -0.215), Vector3(-1.0, -0.4, 0.5), 0.5)
+		_outfit.rest_arm(1, Vector3(0.080, 1.030, -0.200), Vector3(1.0, -0.4, 0.5), -0.5)
+	elif woman:
+		# Clear of the skirt.
+		for i in 2:
+			var side := -1.0 if i == 0 else 1.0
+			_outfit.rest_arm(i, Vector3(side * 0.300, 0.955, -0.10), Vector3(side, 0.0, 0.3))
+	elif pose == "hip":
+		_outfit.rest_arm(1, Vector3(0.205, 1.015, -0.030), Vector3(1.0, 0.0, 0.35), -0.4, Vector3(0, 0, -0.5))
+	if _look.get("works", false):
+		# A hammer held across the palm.
 		var kit := MeshKit.new()
-		kit.surface = MeshKit.CLOTH
-		if rolled:
-			end = elbow.lerp(wrist, 0.22)
-			kit.limb([elbow, elbow.lerp(wrist, 0.45), wrist], [0.042, 0.041, 0.028], bare, 10)
-			kit.limb([elbow, end], [0.060, 0.056], cloth.darkened(0.06), 12)
-		var wrapped := 1.12 if _look.has("shawl") else 1.0
-		upper.limb([
-			shoulder + Vector3(-side * 0.035, 0.012, 0), shoulder + Vector3(side * 0.012, -0.055, 0.004),
-			shoulder.lerp(elbow, 0.6), elbow,
-		], [0.066 * thick * wrapped, 0.068 * thick * wrapped, 0.060 * thick * wrapped, 0.055 * thick * wrapped],
-			_look.get("shawl", cloth), 12)
-		if not rolled:
-			kit.limb([elbow, elbow.lerp(end, 0.5), end], [0.055 * thick, 0.050 * thick, 0.045 * thick], cloth, 12)
-		if not rolled:
-			kit.limb([wrist, wrist + (wrist - elbow).normalized() * 0.016], [0.040 * thick, 0.036 * thick], LINEN, 10)
-		kit.of(MeshKit.SMOOTH)
-		_hand(kit, wrist + (wrist - elbow).normalized() * 0.018, reach.normalized(), side, bare, thick)
-		if side > 0.0 and _look.get("works", false):
-			# A hammer held across the palm.
-			var grip := wrist + reach.normalized() * 0.09
-			kit.limb([grip + Vector3(0, 0, 0.12), grip + Vector3(0, 0, -0.24)], [0.014, 0.014], Color(0.42, 0.30, 0.19), 7)
-			kit.box(Vector3(0.055, 0.15, 0.055), grip + Vector3(0, 0, -0.24), Color(0.17, 0.17, 0.18))
-		_shoulders.append(_joint(upper, _body, shoulder))
-		_elbows.append(_joint(kit, _shoulders.back(), elbow, shoulder))
-
-
-func _hand(kit: MeshKit, wrist: Vector3, reach: Vector3, side: float, bare: Color, size: float) -> void:
-	# The palm faces the body, so the hand is thin from side to side.
-	var across := Vector3.FORWARD - reach * Vector3.FORWARD.dot(reach)
-	across = across.normalized() if across.length() > 0.3 else Vector3.UP
-	var inward := reach.cross(across) * side
-	var knuckles := wrist + reach * 0.078 * size
-	kit.limb([wrist, wrist + reach * 0.03, knuckles], [0.025 * size, 0.032 * size, 0.030 * size], bare, 10, 0.95)
-	for i in 4:
-		var beside := across * (0.024 - i * 0.0155) * size
-		var long: float = [0.066, 0.074, 0.069, 0.054][i] * size
-		var root := knuckles + beside
-		kit.limb([
-			root, root + reach * long * 0.5 + inward * 0.004, root + reach * long + inward * 0.020,
-		], [0.0098 * size, 0.0092 * size, 0.0072 * size], bare, 7)
-	var thumb := wrist + reach * 0.026 + across * 0.026 * size
-	kit.limb([thumb, thumb + reach * 0.03 + across * 0.014, thumb + reach * 0.058 + across * 0.014 + inward * 0.01],
-		[0.013 * size, 0.011 * size, 0.008 * size], bare, 7)
+		kit.of(MeshKit.WOOD).limb([HAND + Vector3(0, 0, 0.12), HAND + Vector3(0, 0, -0.24)], [0.014, 0.014], Color(0.42, 0.30, 0.19), 7)
+		kit.of(MeshKit.SMOOTH, 0.3).box(Vector3(0.055, 0.15, 0.055), HAND + Vector3(0, 0, -0.24), Color(0.17, 0.17, 0.18))
+		_elbows[1].add_child(kit.node())
 
 
 ## Picks one of the faces to suit the look, always the same one for each person.

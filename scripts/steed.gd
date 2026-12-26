@@ -45,7 +45,9 @@ func _init(what: String, land: Land, woman := false) -> void:
 	var animal := Wagon.beast(horse, 1 if kind == "saddle_horse" else 0)
 	_legs = animal.get_meta("legs")
 	_body.add_child(animal)
-	_body.add_child(_tack(horse))
+	# An ox makes do with a blanket and a rope.
+	animal.wear("saddle" if horse else "blanket")
+	animal.wear("bridle")
 	_make_rider(woman)
 	rider.visible = false
 	_body.add_child(rider)
@@ -60,31 +62,6 @@ func _init(what: String, land: Land, woman := false) -> void:
 
 func about(what: String) -> Variant:
 	return KINDS[kind][what]
-
-
-## A saddle, a bridle and reins. An ox makes do with a blanket and a rope.
-func _tack(horse: bool) -> Node3D:
-	var kit := MeshKit.new()
-	var leather := Color(0.20, 0.115, 0.065)
-	var top := 1.22 + 0.33 if horse else 1.08 + 0.37
-	kit.of(MeshKit.CLOTH).ball(Vector3(0.345, 0.27, 0.40), Vector3(0, top - 0.235, 0.05), Color(0.33, 0.13, 0.11) if horse else Color(0.42, 0.37, 0.27))
-	if horse:
-		kit.of(MeshKit.SMOOTH, 0.3)
-		kit.ball(Vector3(0.21, 0.075, 0.27), Vector3(0, top + 0.03, 0.05), leather)
-		# The rise in front, and the back of the seat.
-		kit.limb([Vector3(-0.12, top + 0.03, -0.17), Vector3(0, top + 0.14, -0.21), Vector3(0.12, top + 0.03, -0.17)], [0.035, 0.032, 0.035], leather, 8)
-		kit.limb([Vector3(-0.16, top + 0.04, 0.27), Vector3(0, top + 0.13, 0.33), Vector3(0.16, top + 0.04, 0.27)], [0.03, 0.035, 0.03], leather, 8)
-		for side: float in [-1.0, 1.0]:
-			kit.limb([Vector3(side * 0.20, top - 0.02, 0.0), Vector3(side * 0.345, top - 0.36, -0.03), Vector3(side * 0.355, top - 0.74, -0.04)], [0.028, 0.014, 0.014], leather, 6)
-			kit.of(MeshKit.SMOOTH, 0.6).box(Vector3(0.09, 0.02, 0.13), Vector3(side * 0.36, top - 0.80, -0.04), Color(0.2, 0.19, 0.18))
-			kit.of(MeshKit.SMOOTH, 0.3)
-		# The bridle: a band over the nose, one behind the ears, and the cheeks.
-		var up := Vector3.UP * 1.22
-		kit.limb([up + Vector3(-0.075, 0.68, -1.42), up + Vector3(0, 0.80, -1.44), up + Vector3(0.075, 0.68, -1.42)], [0.012, 0.012, 0.012], leather, 5)
-		kit.limb([up + Vector3(-0.085, 0.88, -1.17), up + Vector3(0, 1.0, -1.15), up + Vector3(0.085, 0.88, -1.17)], [0.012, 0.012, 0.012], leather, 5)
-		for side: float in [-1.0, 1.0]:
-			kit.limb([up + Vector3(side * 0.088, 0.90, -1.17), up + Vector3(side * 0.085, 0.70, -1.40), up + Vector3(side * 0.066, 0.53, -1.55)], [0.010, 0.010, 0.010], leather, 5)
-	return kit.node()
 
 
 ## All you can see of yourself from up here: your knees, your hands and the reins.
@@ -106,7 +83,7 @@ func _make_rider(woman: bool) -> void:
 		kit.of(MeshKit.SMOOTH).ball(Vector3(0.036, 0.045, 0.048), hand, People.SKIN)
 		for finger in 4:
 			kit.ball(Vector3(0.016, 0.012, 0.022), hand + Vector3(-side * 0.012, 0.028 - 0.019 * finger, -0.036), People.SKIN.darkened(0.04 * (finger % 2)))
-		var bit := Vector3(side * 0.066, 1.22 + 0.53, -1.55) if horse else Vector3(side * 0.12, 1.08 + 0.20, -1.36)
+		var bit := Vector3(side * 0.056, 1.603, -1.433) if horse else Vector3(side * 0.080, 1.020, -1.353)
 		var neck := Vector3(side * 0.15, (hand.y + bit.y) * 0.5 - 0.02, (hand.z + bit.z) * 0.5)
 		kit.of(MeshKit.SMOOTH, 0.3).limb([hand, neck, bit], [0.007, 0.007, 0.007], Color(0.20, 0.115, 0.065) if horse else Color(0.55, 0.46, 0.32), 5)
 	rider.add_child(kit.node())

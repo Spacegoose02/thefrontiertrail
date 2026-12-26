@@ -98,22 +98,33 @@ func hitch(kind: String, pairs: int) -> void:
 			one.position.x = side * 0.55
 			pair.add_child(one)
 			_legs.append_array(one.get_meta("legs"))
+			if kind == "horses":
+				one.wear("harness")
+				one.wear("bridle")
 		var kit := MeshKit.new()
 		kit.surface = MeshKit.WOOD
 		var wood := Color(0.40, 0.30, 0.20)
 		kit.box(Vector3(0.09, 0.09, PAIR_LENGTH), Vector3(0, 0.75, 0.4), wood)
 		if kind == "oxen":
-			kit.box(Vector3(1.75, 0.15, 0.17), Vector3(0, 1.50, -0.80), wood)
+			# A beam cut to lie over the two necks.
+			var beam: Array[Vector3] = []
+			var thick: Array[float] = []
+			for k in 25:
+				var part := (k - 12) / 12.0
+				beam.append(Vector3(part * 0.92, 1.445 + 0.035 * cos(part * PI * 3.4), -0.93))
+				thick.append(0.072 - 0.018 * smoothstep(0.7, 1.0, absf(part)))
+			kit.of(MeshKit.SMOOTH, 0.1).limb(beam, thick, wood, 12)
 			for side: float in [-1.0, 1.0]:
 				# The bow that holds each neck to the yoke.
-				kit.limb([
-					Vector3(side * 0.55 - 0.19, 1.52, -0.80), Vector3(side * 0.55 - 0.20, 1.05, -0.84), Vector3(side * 0.55 - 0.12, 0.84, -0.84),
-					Vector3(side * 0.55 + 0.12, 0.84, -0.84), Vector3(side * 0.55 + 0.20, 1.05, -0.84), Vector3(side * 0.55 + 0.19, 1.52, -0.80),
-				], [0.018, 0.018, 0.018, 0.018, 0.018, 0.018], wood.lightened(0.1), 7)
+				var bow: Array[Vector3] = []
+				var thin: Array[float] = []
+				for k in 17:
+					var turn := PI * k / 16.0
+					var low := sin(turn)
+					bow.append(Vector3(side * 0.55 - cos(turn) * 0.205, 1.50 - 0.76 * pow(low, 0.55), -0.93 - 0.03 * low))
+					thin.append(0.016)
+				kit.limb(bow, thin, wood.lightened(0.1), 7)
 		else:
-			var leather := Color(0.09, 0.065, 0.05)
-			for side: float in [-1.0, 1.0]:
-				_harness(kit.of(MeshKit.SMOOTH, 0.15), side * 0.55, leather)
 			kit.of(MeshKit.WOOD).box(Vector3(1.5, 0.07, 0.07), Vector3(0, 0.75, 1.42), wood)
 		pair.add_child(kit.node())
 		_add_box(pair, Vector3(1.7, 1.6, 2.4), Vector3(0, 0.8, 0))
@@ -131,27 +142,6 @@ func _show_team() -> void:
 
 func can_pull() -> bool:
 	return _pairs.size() > (1 if spare > 0 else 0)
-
-
-## A collar, a back band and the traces that pull, on a horse standing at [param x].
-func _harness(kit: MeshKit, x: float, leather: Color) -> void:
-	var around: Array[Vector3] = []
-	var thick: Array[float] = []
-	for i in 13:
-		var turn := i * TAU / 12.0
-		around.append(Vector3(x + sin(turn) * 0.20, 1.40 + cos(turn) * 0.33, -0.68 + cos(turn) * 0.13))
-		thick.append(0.042)
-	kit.limb(around, thick, leather, 8)
-	var band: Array[Vector3] = []
-	var thin: Array[float] = []
-	for i in 13:
-		var turn := i * TAU / 12.0
-		band.append(Vector3(x + sin(turn) * 0.315, 1.21 + cos(turn) * 0.345, -0.05))
-		thin.append(0.016)
-	kit.limb(band, thin, leather, 6)
-	for side: float in [-1.0, 1.0]:
-		kit.limb([Vector3(x + side * 0.21, 1.25, -0.66), Vector3(x + side * 0.33, 1.10, -0.05), Vector3(x + side * 0.31, 0.78, 1.42)],
-			[0.016, 0.016, 0.016], leather, 6)
 
 
 ## The front of the whole outfit.
@@ -378,155 +368,8 @@ func _wheel(radius: float) -> Node3D:
 
 
 ## An ox or a horse, facing along negative z. Its legs are listed in its metadata.
-static func beast(horse: bool, shade: int) -> Node3D:
-	var coats: Array[Color] = [Color(0.36, 0.17, 0.09), Color(0.44, 0.29, 0.18), Color(0.28, 0.15, 0.09)]
-	if horse:
-		coats = [Color(0.30, 0.16, 0.09), Color(0.36, 0.24, 0.15), Color(0.17, 0.11, 0.08)]
-	var coat: Color = coats[shade % coats.size()]
-	var back := 1.22 if horse else 1.08
-	var hide := _hide.bind(coat, back, 0.0 if horse else 0.25 * (shade % 3), float(shade))
-	var kit := MeshKit.new()
-	kit.surface = MeshKit.SMOOTH
-	if horse:
-		_horse(kit, back, coat, hide)
-	else:
-		_ox(kit, back, coat, hide)
-	var animal_node := Node3D.new()
-	animal_node.add_child(kit.node())
-	var legs: Array[Node3D] = []
-	for i in 4:
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var front := i < 2
-		var node := _leg(horse, front, back - 0.12, coat)
-		node.position = Vector3(side * (0.15 if horse else 0.19), back - 0.12, -0.58 if front else 0.68)
-		node.set_meta("phase", PI if (i == 0 or i == 3) else 0.0)
-		animal_node.add_child(node)
-		legs.append(node)
-	animal_node.set_meta("legs", legs)
-	return animal_node
-
-
-## The color of an animal's coat at one spot: paler below, and on some oxen
-## broken by white patches.
-static func _hide(at: Vector3, coat: Color, back: float, pied: float, luck: float) -> Color:
-	var color := coat.lerp(coat.lightened(0.22), smoothstep(0.0, -0.38, at.y - back) * 0.7)
-	color = color.darkened(0.16 * smoothstep(0.26, 0.42, at.y - back))
-	if pied > 0.0:
-		var blot := sin(at.z * 4.1 + luck * 2.0) + sin(at.y * 6.3 + at.x * 3.0 + luck) + sin(at.z * 9.0 + at.y * 4.0) * 0.4
-		color = color.lerp(Color(0.68, 0.62, 0.52), smoothstep(1.35 - pied, 1.55 - pied, blot))
-	return color
-
-
-static func _horse(kit: MeshKit, back: float, coat: Color, hide: Callable) -> void:
-	var dark := Color(0.07, 0.055, 0.05)
-	var up := Vector3.UP * back
-	kit.body([
-		up + Vector3(0, 0.10, 0.98), up + Vector3(0, 0.08, 0.88), up + Vector3(0, 0.06, 0.70), up + Vector3(0, 0.04, 0.45),
-		up + Vector3(0, -0.01, 0.12), up + Vector3(0, -0.01, -0.20), up + Vector3(0, 0.02, -0.45), up + Vector3(0, 0.05, -0.66),
-		up + Vector3(0, 0.05, -0.80),
-	], [
-		Vector2(0.10, 0.12), Vector2(0.21, 0.23), Vector2(0.28, 0.31), Vector2(0.29, 0.33), Vector2(0.31, 0.33),
-		Vector2(0.29, 0.34), Vector2(0.26, 0.36), Vector2(0.21, 0.31), Vector2(0.12, 0.19),
-	], coat, 18, hide)
-	kit.body([
-		up + Vector3(0, 0.10, -0.50), up + Vector3(0, 0.30, -0.74), up + Vector3(0, 0.52, -0.94), up + Vector3(0, 0.72, -1.09),
-		up + Vector3(0, 0.84, -1.17),
-	], [Vector2(0.17, 0.36), Vector2(0.125, 0.25), Vector2(0.09, 0.175), Vector2(0.075, 0.135), Vector2(0.07, 0.10)], coat, 16, hide)
-	kit.body([
-		up + Vector3(0, 0.90, -1.13), up + Vector3(0, 0.82, -1.25), up + Vector3(0, 0.72, -1.38), up + Vector3(0, 0.60, -1.51),
-		up + Vector3(0, 0.50, -1.62), up + Vector3(0, 0.46, -1.66),
-	], [Vector2(0.07, 0.08), Vector2(0.092, 0.135), Vector2(0.078, 0.115), Vector2(0.056, 0.080), Vector2(0.056, 0.066), Vector2(0.045, 0.05)],
-		coat, 14, func(at: Vector3) -> Color: return coat.lerp(dark, smoothstep(-1.48, -1.62, at.z) * 0.8))
-	for side: float in [-1.0, 1.0]:
-		kit.limb([up + Vector3(side * 0.055, 0.96, -1.13), up + Vector3(side * 0.068, 1.03, -1.13), up + Vector3(side * 0.06, 1.11, -1.14)],
-			[0.028, 0.032, 0.008], coat, 8, 0.6)
-		kit.limb([up + Vector3(side * 0.066, 0.985, -1.150), up + Vector3(side * 0.070, 1.03, -1.152), up + Vector3(side * 0.062, 1.085, -1.150)],
-			[0.012, 0.019, 0.004], dark, 7, 0.5)
-		kit.of(MeshKit.SMOOTH, 0.9).ball(Vector3(0.014, 0.020, 0.022), up + Vector3(side * 0.084, 0.835, -1.26), Color(0.02, 0.015, 0.01))
-		kit.of(MeshKit.SMOOTH).ball(Vector3(0.012, 0.016, 0.013), up + Vector3(side * 0.043, 0.50, -1.655), Color(0.02, 0.015, 0.015))
-	# The mane falls to one side, and the tail nearly to the hocks.
-	kit.of(MeshKit.STRAW)
-	for i in 46:
-		var part := i / 45.0
-		var root := up + Vector3(0.0, lerpf(0.39, 0.97, part), lerpf(-0.60, -1.10, part))
-		var long := 0.25 - 0.10 * part + 0.05 * sin(i * 2.7)
-		var out := 0.085 + 0.018 * sin(i * 1.9)
-		kit.limb([root, root + Vector3(out, -0.03, 0.012 * sin(i * 3.1)), root + Vector3(out + 0.035, -long * 0.6, 0.02 + 0.02 * sin(i * 1.3)), root + Vector3(out + 0.03, -long, 0.035 + 0.03 * sin(i * 2.1))],
-			[0.015, 0.018, 0.013, 0.003], dark.lightened(0.025 + 0.025 * sin(i * 4.3)), 5, 0.7)
-	for i in 5:
-		var out := Vector3((i - 2) * 0.016, 0, 0)
-		kit.limb([up + Vector3(0, 0.20, 0.96), up + Vector3(0, 0.12, 1.09) + out, up + Vector3(0, -0.25, 1.15) + out * 2.0, up + Vector3(0, -0.68 - 0.04 * (i % 2), 1.12) + out * 2.4],
-			[0.030, 0.040, 0.045, 0.008], dark.lightened(0.03 * (i % 2)), 7)
-
-
-static func _ox(kit: MeshKit, back: float, coat: Color, hide: Callable) -> void:
-	var up := Vector3.UP * back
-	var horn := Color(0.62, 0.55, 0.42)
-	kit.body([
-		up + Vector3(0, 0.12, 1.00), up + Vector3(0, 0.08, 0.90), up + Vector3(0, 0.04, 0.70), up + Vector3(0, 0.00, 0.42),
-		up + Vector3(0, -0.04, 0.10), up + Vector3(0, -0.03, -0.25), up + Vector3(0, 0.02, -0.52), up + Vector3(0, 0.02, -0.74),
-		up + Vector3(0, 0.02, -0.86),
-	], [
-		Vector2(0.13, 0.15), Vector2(0.24, 0.27), Vector2(0.31, 0.35), Vector2(0.33, 0.37), Vector2(0.37, 0.39),
-		Vector2(0.35, 0.40), Vector2(0.31, 0.42), Vector2(0.25, 0.36), Vector2(0.15, 0.24),
-	], coat, 18, hide)
-	kit.body([
-		up + Vector3(0, 0.06, -0.62), up + Vector3(0, 0.10, -0.90), up + Vector3(0, 0.14, -1.12), up + Vector3(0, 0.17, -1.26),
-	], [Vector2(0.23, 0.36), Vector2(0.17, 0.27), Vector2(0.13, 0.20), Vector2(0.11, 0.14)], coat, 16, hide)
-	# The loose skin that hangs under the neck.
-	kit.body([
-		up + Vector3(0, -0.24, -0.66), up + Vector3(0, -0.22, -0.86), up + Vector3(0, -0.10, -1.08),
-	], [Vector2(0.05, 0.15), Vector2(0.032, 0.14), Vector2(0.025, 0.08)], coat, 10, hide)
-	kit.body([
-		up + Vector3(0, 0.27, -1.21), up + Vector3(0, 0.20, -1.32), up + Vector3(0, 0.08, -1.45), up + Vector3(0, -0.04, -1.57),
-		up + Vector3(0, -0.10, -1.63),
-	], [Vector2(0.12, 0.10), Vector2(0.135, 0.145), Vector2(0.105, 0.125), Vector2(0.088, 0.092), Vector2(0.080, 0.072)],
-		coat, 14, func(at: Vector3) -> Color: return coat.lerp(Color(0.30, 0.22, 0.19), smoothstep(-1.55, -1.63, at.z)))
-	for side: float in [-1.0, 1.0]:
-		kit.of(MeshKit.SMOOTH, 0.25).limb([
-			up + Vector3(side * 0.09, 0.34, -1.22), up + Vector3(side * 0.25, 0.37, -1.24), up + Vector3(side * 0.38, 0.45, -1.31),
-			up + Vector3(side * 0.42, 0.58, -1.36),
-		], [0.040, 0.034, 0.024, 0.006], horn, 9)
-		kit.of(MeshKit.SMOOTH).limb([
-			up + Vector3(side * 0.11, 0.24, -1.21), up + Vector3(side * 0.21, 0.22, -1.20), up + Vector3(side * 0.30, 0.17, -1.20),
-		], [0.030, 0.055, 0.012], coat.darkened(0.25), 8, 0.5)
-		kit.of(MeshKit.SMOOTH, 0.9).ball(Vector3(0.015, 0.020, 0.024), up + Vector3(side * 0.122, 0.19, -1.36), Color(0.02, 0.015, 0.01))
-		kit.of(MeshKit.SMOOTH).ball(Vector3(0.016, 0.014, 0.012), up + Vector3(side * 0.045, -0.085, -1.665), Color(0.04, 0.025, 0.02))
-	kit.limb([up + Vector3(0, 0.26, 0.98), up + Vector3(0, 0.16, 1.08), up + Vector3(0, -0.30, 1.09), up + Vector3(0, -0.52, 1.07)],
-		[0.032, 0.026, 0.016, 0.014], coat, 7)
-	kit.of(MeshKit.STRAW).limb([up + Vector3(0, -0.50, 1.07), up + Vector3(0, -0.62, 1.07), up + Vector3(0, -0.76, 1.06)],
-		[0.020, 0.042, 0.008], coat.darkened(0.5), 7)
-	kit.of(MeshKit.SMOOTH)
-
-
-## A leg that swings from its top, with a knee or a hock and a hoof.
-static func _leg(horse: bool, front: bool, long: float, coat: Color) -> Node3D:
-	var kit := MeshKit.new()
-	kit.surface = MeshKit.SMOOTH
-	var thick := 1.0 if horse else 1.18
-	var low := coat.darkened(0.55 if horse else 0.15)
-	var points: Array[Vector3]
-	var sizes: Array[Vector2]
-	if front:
-		points = [Vector3(0, -0.02, 0.02), Vector3(0, -0.24, -0.01), Vector3(0, -long * 0.52, 0), Vector3(0, -long * 0.60, 0),
-			Vector3(0, -long * 0.84, 0.01), Vector3(0, -long * 0.90, 0.0), Vector3(0, -long + 0.05, -0.03)]
-		sizes = [Vector2(0.10, 0.17), Vector2(0.085, 0.115), Vector2(0.052, 0.060), Vector2(0.050, 0.055),
-			Vector2(0.032, 0.040), Vector2(0.040, 0.046), Vector2(0.040, 0.044)]
-	else:
-		points = [Vector3(0, 0.02, 0.0), Vector3(0, -0.25, -0.03), Vector3(0, -long * 0.46, 0.08), Vector3(0, -long * 0.56, 0.12),
-			Vector3(0, -long * 0.82, 0.08), Vector3(0, -long * 0.90, 0.06), Vector3(0, -long + 0.05, 0.02)]
-		sizes = [Vector2(0.12, 0.24), Vector2(0.105, 0.17), Vector2(0.055, 0.075), Vector2(0.046, 0.066),
-			Vector2(0.036, 0.044), Vector2(0.042, 0.050), Vector2(0.042, 0.046)]
-	for i in sizes.size():
-		sizes[i] *= thick
-	kit.body(points, sizes, coat, 12, func(at: Vector3) -> Color: return coat.lerp(low, smoothstep(-long * 0.45, -long * 0.75, at.y)))
-	var foot := points[-1]
-	if horse:
-		kit.of(MeshKit.SMOOTH, 0.15).cone(0.068, 0.046, 0.085, 12, Vector3(0, -long + 0.035, foot.z - 0.015), Color(0.10, 0.085, 0.075))
-	else:
-		for side: float in [-1.0, 1.0]:
-			kit.of(MeshKit.SMOOTH, 0.15).ball(Vector3(0.036, 0.062, 0.075), Vector3(side * 0.032, -long + 0.03, foot.z - 0.02), Color(0.11, 0.09, 0.08))
-	return kit.node()
+static func beast(horse: bool, shade: int) -> Beast:
+	return Beast.new(horse, shade)
 
 
 func _add_box(body: Node3D, size: Vector3, at: Vector3) -> void:

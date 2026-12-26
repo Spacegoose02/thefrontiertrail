@@ -15,6 +15,7 @@ func _init(into: World) -> void:
 	name = "Salem"
 	_right_side()
 	_left_side()
+	_street()
 	_townspeople()
 	signpost(land.by_road(SIGNPOST_Z, 6.8), -0.4, [
 		["Christiansburg, New River", -1.0], ["Fincastle, Clifton Forge", 1.0],
@@ -51,11 +52,52 @@ func _left_side() -> void:
 	})
 	yard(-46.0, -1.0, 9.0, 24.0, 8.0)
 	for i in 3:
-		var beast: Node3D = Wagon.beast(i != 1, i)
+		var beast: Beast = Wagon.beast(i != 1, i)
 		beast.position = land.by_road(-50.0 + i * 4.0, -14.0 - i * 2.5)
 		beast.rotation.y = 0.7 + i * 1.7
+		beast.grazes = true
 		add_child(beast)
 	house(-68.0, -1.0, 11.0, Vector2(8.0, 6.0), {"wall": BOARD})
+
+
+## What stands about between the houses. It keeps clear of the doors, of the way
+## people walk along the road, and of where they stop to talk.
+func _street() -> void:
+	# On the porch of the store.
+	var boards := land.by_road(38.0, 8.0).y + 0.29
+	for one: Array in [
+		["barrel", 43.4, 7.8], ["barrel", 42.7, 7.9], ["sacks", 41.2, 7.9], ["crate", 34.9, 7.95], ["apples", 33.9, 7.85],
+		["barrel", 32.8, 7.9],
+	]:
+		set_out(one[0], one[1], one[2], fmod(one[1] * 7.3, 0.4) - 0.2, boards)
+	set_out("crate", 34.85, 7.98, 0.16, boards + 0.482)
+	# The tavern: a rail for its guests, and wood for its hearths.
+	set_out("hitch", 34.0, -6.15)
+	set_out("woodpile", 51.6, -11.8)
+	set_out("block", 53.4, -9.6, 0.8)
+	# Rain barrels.
+	set_out("barrel", 13.0, -10.4)
+	set_out("barrel", 51.3, 9.6)
+	# Horses wait beside the smithy.
+	set_out("hitch", -14.6, -8.4)
+	set_out("trough", -18.7, -7.6, 0.08)
+	for i in 2:
+		var horse := Beast.new(true, i * 2)
+		horse.position = land.by_road(-13.9 - i * 1.5, -10.1)
+		horse.rotation.y = land.heading(-14.6) - PI / 2.0 + 0.10 - 0.22 * i
+		horse.wear("saddle")
+		horse.wear("bridle")
+		add_child(horse)
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.7, 1.7, 2.3)
+		wall(shape, horse.transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.85, 0)))
+	set_out("barrow", 1.6, -9.6, 1.1)
+	set_out("bucket", -8.5, -8.5)
+	set_out("barrel", -9.0, -9.6)
+	set_out("sacks", -22.4, -9.2, 0.1)
+	set_out("bucket", -20.4, -8.2)
+	set_out("woodpile", -32.0, 12.4, PI / 2.0)
+	set_out("block", -34.2, 11.0)
 
 
 func _townspeople() -> void:

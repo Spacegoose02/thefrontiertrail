@@ -82,15 +82,7 @@ func _street() -> void:
 	set_out("hitch", -14.6, -8.4)
 	set_out("trough", -18.7, -7.6, 0.08)
 	for i in 2:
-		var horse := Beast.new(true, i * 2)
-		horse.position = land.by_road(-13.9 - i * 1.5, -10.1)
-		horse.rotation.y = land.heading(-14.6) - PI / 2.0 + 0.10 - 0.22 * i
-		horse.wear("saddle")
-		horse.wear("bridle")
-		add_child(horse)
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(0.7, 1.7, 2.3)
-		wall(shape, horse.transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.85, 0)))
+		tie_up(-13.9 - i * 1.5, -10.1, i * 2, 0.10 - 0.22 * i)
 	set_out("barrow", 1.6, -9.6, 1.1)
 	set_out("bucket", -8.5, -8.5)
 	set_out("barrel", -9.0, -9.6)

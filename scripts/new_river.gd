@@ -29,6 +29,7 @@ func _init(into: World) -> void:
 	house(-112.0, -1.0, 13.0, Vector2(8.0, 7.0), {"wall": BOARD, "barn": true, "stack": STONE, "sign": "SMITH"})
 	person(-86.0, -8.0, {"woman": true, "coat": Color("6a4a3c"), "apron": WHITE, "hat": Color("d8d0bc")})
 	yard(-108.0, 1.0, 9.0, 26.0, 9.0)
+	_landing()
 	# Open ground down to the ford on both banks.
 	for z: float in [62.0, -62.0]:
 		world.keep_clear(land.by_road(z, Land.FORD), 16.0)
@@ -40,6 +41,24 @@ func _on_used(what: String) -> void:
 	if what == "open_gate":
 		_bar.rotation.z = 1.25
 		_bar_shape.disabled = true
+
+
+## What the river, the tavern and the smith need every day.
+func _landing() -> void:
+	var bank := land.bridge_half()
+	set_things([
+		# By the bridge: boats drawn up, and boards to mend it with.
+		["skiff", bank + 5.0, -12.5, 0.9], ["skiff", -bank - 5.5, -13.0, 2.2], ["lumber", 62.4, -9.4, 0.06],
+		["barrel", 77.0, -8.4], ["crate", 78.0, -8.9, 0.3], ["woodpile", 66.6, -11.4, PI / 2.0], ["milestone", 98.0, 5.0],
+		# The tavern.
+		["hitch", -78.0, -7.4], ["trough", -73.4, -7.0, 0.04], ["woodpile", -97.4, -14.6, PI / 2.0], ["block", -97.8, -11.6],
+		["jugs", -92.4, -9.6, 0.04], ["barrel", -95.4, -12.0], ["washtub", -79.6, -13.8, 0.2],
+		# The smith.
+		["wheels", -105.4, -11.6], ["grindstone", -117.8, -11.6, 0.2], ["coals", -118.0, -14.6, 0.3], ["plow", -118.6, -8.8, 0.3],
+		["bars", -109.0, -10.2, 0.04], ["trough", -102.6, 8.0, 0.05],
+	])
+	for i in 2:
+		tie_up(-78.7 + 1.5 * i, -9.1, i * 3, 0.12 - 0.2 * i)
 
 
 ## A long boarded tunnel on stone piers. Its length runs along local x.

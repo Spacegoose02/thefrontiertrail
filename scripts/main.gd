@@ -169,6 +169,7 @@ func _build(place_id: String, home: Homestead) -> void:
 	add_child(world)
 	_caller = null
 	var place := Route.country(journey.land_seed, journey.ride, journey.day) if place_id == "country" else Place.named(place_id, journey.land_seed, journey.river_stage)
+	place.day = journey.day
 	var met := Happenings.on_road(journey) if homestead == null and place_id == journey.place else []
 	var land := Land.new(place)
 	for one: Array in met:

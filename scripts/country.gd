@@ -142,6 +142,19 @@ func _chimney_smoke(along: float, back: float, high: float) -> void:
 	_smoke(self, _at(along, back) + Vector3.UP * high, 0.6)
 
 
+## Things from art/goods, each with its place in this sight and how far it is turned.
+func _set_about(things: Array) -> void:
+	for one: Array in things:
+		set_out(one[0], (_z + float(one[1])) * _way, _side * _way * float(one[2]), one[3] if one.size() > 3 else 0.0)
+
+
+## No two farms have the same things standing about.
+func _some_of(things: Array, count: int) -> void:
+	var left := things.duplicate()
+	for i in count:
+		_set_about([left.pop_at(_luck.randi() % left.size())])
+
+
 func _dwelling() -> Dictionary:
 	match _luck.randi() % 5:
 		0:
@@ -166,15 +179,21 @@ func _farm() -> void:
 	_crop(-29.0, 9.0, 30.0, 20.0)
 	_fence_in(-29.0, 6.6, 35.0, 25.0)
 	_somebody(-9.0, 7.5)
+	_set_about([["woodpile", 7.8, 16.4, PI / 2.0], ["trough", 24.4, 15.2, 0.05]])
+	var things := [
+		["skeps", -8.6, 18.2, 0.05], ["plow", 13.2, 14.6, 0.4], ["washtub", -8.4, 14.4, 0.1], ["kettle", 9.4, 21.0], ["block", 8.4, 13.4],
+		["wheels", 17.6, 15.8], ["grindstone", 12.6, 18.6, 0.2], ["barrel", -6.3, 13.6], ["jugs", 10.8, 11.6, 0.1],
+	]
+	if harvest():
+		_set_about([["pumpkins", -7.0, 11.0, 0.1], ["corn", 27.4, 15.4]])
+	_some_of(things, 5)
 
 
 func _cabin() -> void:
 	_house(0.0, 11.0, Vector2(6.5, 5.0), {"wall": LOG, "logs": true, "stack": STONE, "porch": _luck.randf() < 0.5})
 	_chimney_smoke(0.0, 13.5, 6.8)
 	var kit := MeshKit.new()
-	# A woodpile, and stumps where the logs came from.
-	for i in 14:
-		kit.of(MeshKit.BARK).cone(0.09, 0.08, 0.6, 8, _at(6.0 + 0.19 * (i % 5) + 0.09 * (i / 5), 12.0) + Vector3.UP * (0.1 + 0.16 * (i / 5)), LOG, Basis(Vector3.UP, _turn() + PI / 2.0) * Basis(Vector3.RIGHT, PI / 2.0))
+	# Stumps where the logs came from.
 	for i in 9:
 		var at := _at(_luck.randf_range(-20.0, 20.0), _luck.randf_range(20.0, 34.0))
 		kit.of(MeshKit.BARK).cone(0.30, 0.24, 0.7, 10, at + Vector3.UP * 0.2, LOG.darkened(0.2))
@@ -182,6 +201,8 @@ func _cabin() -> void:
 	world.keep_clear(_at(0.0, 22.0), 17.0)
 	_crop(-17.0, 11.0, 14.0, 12.0)
 	_somebody(-5.5, 7.0)
+	_set_about([["woodpile", 5.4, 13.6, PI / 2.0], ["block", 6.2, 10.6]])
+	_some_of([["sawbuck", 9.0, 12.0, 0.3], ["kettle", -5.6, 12.4], ["bucket", 3.9, 10.4], ["washtub", 9.4, 15.6, 0.1], ["coals", -4.6, 15.0, 0.4]], 3)
 
 
 func _church() -> void:
@@ -206,6 +227,8 @@ func _church() -> void:
 		world.mow(at, Vector2(1.0, 1.8), _turn(), 0.6)
 	add_child(stones.node())
 	world.keep_clear(_at(-18.0, 19.0), 9.0)
+	_set_about([["hitch", 8.6, 11.4]])
+	tie_up((_z + 8.0) * _way, _side * _way * 13.1, _luck.randi() % 6, 0.1)
 
 
 func _school() -> void:
@@ -214,6 +237,7 @@ func _school() -> void:
 	for i in 3:
 		var child := {"coat": COATS[(i + _luck.randi()) % COATS.size()], "sleeves": true, "tall": 0.66 + 0.05 * i, "head": 1.24, "woman": i == 1, "hair": Color("6b4526").lightened(0.12 * i), "turn": _luck.randf_range(-1.4, 1.4)}
 		person((_z - 6.0 + i * 2.6) * _way, _side * _way * (8.0 + i % 2), child)
+	_set_about([["woodpile", 5.4, 14.6, PI / 2.0], ["bucket", 2.8, 11.2], ["block", 6.4, 11.4]])
 
 
 ## A mill on the bank, with its wheel in the creek.
@@ -241,6 +265,10 @@ func _mill() -> void:
 	holder.rotation.y = _turn() + PI / 2.0
 	add_child(holder)
 	_somebody(4.0, 9.0)
+	_set_about([
+		["sacks", 3.4, 15.8, 0.1], ["barrel", 4.9, 15.9], ["barrel", -3.0, 15.8], ["barrow", 7.0, 12.6, 0.7], ["lumber", 9.6, 18.0, PI / 2.0],
+		["timbers", 13.2, 18.4, PI / 2.0 + 0.1],
+	])
 
 
 func _cattle() -> void:
@@ -274,6 +302,9 @@ func _movers() -> void:
 		_beast(-8.0 - i * 2.5, 17.0 + i * 2.0, false)
 	person((_z + 6.0) * _way, _side * _way * 13.5, {"woman": true, "coat": COATS[_luck.randi() % COATS.size()], "apron": WHITE, "hat": Color("c9bfa4"), "hair": Color("6b4526")})
 	_somebody(3.0, 8.5)
+	_set_about([
+		["crate", 7.6, 10.4, 0.3], ["bucket", 5.6, 10.0], ["barrel", 2.0, 15.6], ["sacks", 3.6, 16.0, 0.2], ["jugs", 8.4, 15.4, 0.4],
+	])
 
 
 func _orchard() -> void:
@@ -309,6 +340,8 @@ func _spring() -> void:
 	world.mow(at, Vector2(3.4, 3.4))
 	world.keep_clear(at, 5.0)
 	world.spots.append(Spot.new(at, "Drink, and water your animals", world.used.emit.bind("roadside_spring"), 4.2))
+	# Others have spent the night here.
+	_set_about([["camp", 6.4, 11.0, 0.3], ["bucket", 1.7, 7.4]])
 
 
 ## A chimney standing by itself, where a house was.
@@ -351,8 +384,6 @@ func _coaling() -> void:
 	var kit := MeshKit.new()
 	kit.of(MeshKit.EARTH).cone(4.2, 1.2, 2.5, 26, at + Vector3.UP * 1.0, Color(0.13, 0.105, 0.085))
 	kit.ball(Vector3(1.25, 0.5, 1.25), at + Vector3.UP * 2.2, Color(0.11, 0.09, 0.075), Basis.IDENTITY, 0.05)
-	for i in 24:
-		kit.of(MeshKit.BARK).cone(0.10, 0.08, 1.3, 8, _at(8.0 + 0.22 * (i % 8), 13.0) + Vector3.UP * (0.12 + 0.19 * (i / 8)), LOG.darkened(0.1), Basis(Vector3.UP, _turn() + PI / 2.0) * Basis(Vector3.RIGHT, PI / 2.0))
 	add_child(kit.node())
 	var shape := CylinderShape3D.new()
 	shape.radius = 3.6
@@ -362,6 +393,9 @@ func _coaling() -> void:
 	world.mow(at, Vector2(13.0, 13.0))
 	world.keep_clear(at, 12.0)
 	_somebody(-5.0, 9.0)
+	_set_about([
+		["woodpile", 8.0, 14.0, 0.2], ["woodpile", 8.6, 16.4, 0.1], ["coals", 4.4, 10.6, 0.3], ["coals", 6.6, 11.2, 1.0], ["barrow", 2.0, 9.4, 0.5],
+	])
 
 
 ## What grows here now: corn, then shocks, then stubble, and corn again in spring.

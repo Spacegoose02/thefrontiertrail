@@ -6,6 +6,8 @@ extends Node3D
 const LINEN := Color(0.74, 0.70, 0.61)
 ## How far up the wrist the cuff begins.
 const BARE := 0.004
+## From the cuff to where the sleeve is cut off.
+const LONG := 0.508
 
 var _wrist: Vector3
 var _sleeve := MeshInstance3D.new()
@@ -57,7 +59,10 @@ func unshadowed() -> Hand:
 
 
 ## Points the sleeve at the elbow, which is measured from where this hand is held.
-func reach(elbow: Vector3) -> void:
-	var way := (transform.affine_inverse() * elbow - _wrist).normalized()
+## [param ends] is for when you can see the elbow, so that the sleeve stops there.
+func reach(elbow: Vector3, ends := false) -> void:
+	var fore := transform.affine_inverse() * elbow - _wrist
+	var way := fore.normalized()
+	var long := fore.length() / LONG if ends else 1.0
 	var side := way.cross(Vector3.UP if absf(way.y) < 0.95 else Vector3.RIGHT).normalized()
-	_sleeve.transform = Transform3D(Basis(way, side.cross(way) * _wide, side * _wide), _wrist + way * BARE)
+	_sleeve.transform = Transform3D(Basis(way * long, side.cross(way) * _wide, side * _wide), _wrist + way * BARE)

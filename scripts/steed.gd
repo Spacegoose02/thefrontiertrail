@@ -81,7 +81,9 @@ func _make_rider(woman: bool) -> void:
 		var hand := Vector3(side * 0.075, seat + 0.27, -0.40)
 		var mine := Hand.new("rein_left" if side < 0.0 else "rein_right", woman, sleeve)
 		mine.transform = Transform3D(Basis(Vector3.RIGHT, 1.25), hand)
-		mine.reach(Vector3(side * 0.27, seat + 0.36, -0.04))
+		var elbow := Vector3(side * 0.30, seat + 0.16, 0.02)
+		mine.reach(elbow, true)
+		kit.of(MeshKit.CLOTH).limb([elbow + Vector3(side * 0.012, -0.02, 0.03), elbow.lerp(Vector3(side * 0.22, seat + 0.58, 0.14), 0.5), Vector3(side * 0.22, seat + 0.58, 0.14)], [0.060, 0.066, 0.075], sleeve, 14)
 		rider.add_child(mine)
 		var bit := Vector3(side * 0.056, 1.603, -1.433) if horse else Vector3(side * 0.080, 1.020, -1.353)
 		# Each rein comes up through the fist and hangs down a little on its way.
@@ -119,6 +121,11 @@ func place(at: Vector3, delta: float) -> void:
 	var rise := _land.surface(at.x + ahead.x * 0.8, at.z + ahead.z * 0.8) - _land.surface(at.x - ahead.x * 0.8, at.z - ahead.z * 0.8)
 	_tilt = lerpf(_tilt, clampf(atan2(rise, 1.6), -0.5, 0.5), 1.0 - exp(-8.0 * delta))
 	global_transform = Transform3D(Basis.from_euler(Vector3(_tilt, heading, 0.0)), at)
+
+
+## How far the slope of the ground has moved the saddle from straight above its feet.
+func seat_moved() -> Vector3:
+	return (global_basis.y - Vector3.UP) * float(about("seat"))
 
 
 ## Uses up breath and wins it back.

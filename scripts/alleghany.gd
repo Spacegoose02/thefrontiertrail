@@ -11,6 +11,7 @@ func _init(into: World) -> void:
 	name = "Alleghany"
 	_spring()
 	_boulders()
+	_left_behind()
 	# Openings on the low side, so that you can see how far you have come.
 	for z: float in [70.0, -50.0, -138.0]:
 		world.keep_clear(land.by_road(z, -20.0), 19.0)
@@ -40,6 +41,14 @@ func _spring() -> void:
 	wall(shape, Transform3D(Basis.IDENTITY, at + Vector3.UP * 0.4))
 	world.keep_clear(at, 5.0)
 	world.spots.append(Spot.new(at, "Water the team at the spring", world.used.emit.bind("spring"), 4.0))
+
+
+## The mountain is hard on wagons. Someone broke a wheel here, and left part of the load.
+func _left_behind() -> void:
+	set_things([
+		["bucket", SPRING_Z + 2.4, 3.9], ["milestone", 112.0, 4.3], ["milestone", -60.0, 4.3],
+		["broken_wheel", 38.0, 5.0, 0.6], ["crate", 40.6, 4.5, 0.5], ["barrel", 35.9, 4.5], ["crate", 39.4, 6.3, 1.2],
+	])
 
 
 ## Broken rock along the uphill side of the road.

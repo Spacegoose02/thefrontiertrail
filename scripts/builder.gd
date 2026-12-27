@@ -20,6 +20,9 @@ const DOOR := Vector2(1.2, 2.2)
 const BARN_DOOR := Vector2(3.4, 2.7)
 const WINDOW := Vector2(0.85, 1.35)
 
+## What is set into the ground or leveled by hand. The rest lies as the ground does.
+const UPRIGHT: Array[String] = ["hitch", "milestone", "trough", "skeps"]
+
 var world: World
 var land: Land
 ## The buildings you can walk into.
@@ -140,14 +143,52 @@ func set_out(what: String, z: float, aside: float, turn := 0.0, on := INF) -> vo
 		at.y = on
 	var stand := Transform3D(Basis(Vector3.UP, land.heading(z) + PI / 2.0 + turn), at)
 	var thing := thing_of(what)
+	var room := thing.mesh.get_aabb()
+	if on == INF and what not in UPRIGHT:
+		stand.basis = _lying(stand, room)
 	thing.transform = stand
 	add_child(thing)
-	var room := thing.mesh.get_aabb()
 	var shape := BoxShape3D.new()
 	shape.size = room.size
 	wall(shape, stand * Transform3D(Basis.IDENTITY, room.get_center()))
 	if on == INF:
 		world.mow(at, Vector2(room.size.x + 0.3, room.size.z + 0.3), stand.basis.get_euler().y)
+
+
+## From when the corn is ripe until there is snow to keep things from.
+func harvest() -> bool:
+	var at_day := Almanac.day_of_year(land.place.day)
+	return at_day >= 245 and at_day < 345
+
+
+## Leans a thing with the ground from one end of it to the other.
+func _lying(stand: Transform3D, room: AABB) -> Basis:
+	var ends: Array[Vector3] = []
+	for out: Vector3 in [Vector3.RIGHT * room.size.x, Vector3.BACK * room.size.z]:
+		var a := stand * (out * 0.5)
+		var b := stand * (out * -0.5)
+		ends.append(land.on_ground(a.x, a.z) - land.on_ground(b.x, b.z))
+	var up := ends[1].cross(ends[0]).normalized()
+	return Basis(Quaternion(Vector3.UP, up)) * stand.basis
+
+
+## Several of them at once, each as [method set_out] takes it.
+func set_things(things: Array[Array]) -> void:
+	for one in things:
+		set_out.callv(one)
+
+
+## A saddled horse that waits at a rail with its head toward the road.
+func tie_up(z: float, aside: float, which: int, turn := 0.0) -> void:
+	var horse := Beast.new(true, which)
+	horse.position = land.by_road(z, aside)
+	horse.rotation.y = land.heading(z) + signf(aside) * PI / 2.0 + turn
+	horse.wear("saddle")
+	horse.wear("bridle")
+	add_child(horse)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.7, 1.7, 2.3)
+	wall(shape, horse.transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.85, 0)))
 
 
 static func thing_of(what: String) -> MeshInstance3D:

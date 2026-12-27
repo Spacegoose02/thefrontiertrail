@@ -38,7 +38,7 @@ POSES = {
 # Which way the forearm goes from the wrist, as scripts/hand.gd lays the sleeve.
 FOREARMS = {
     "rod": (0.35, -0.41, 0.84), "stock": (0.3, -0.65, 0.7), "fore": (-0.66, 0.35, 0.67),
-    "rein_left": (-0.5, 0.86, 0.07), "rein_right": (0.5, 0.86, 0.07), "pinch": (-0.50, -0.28, 0.82),
+    "rein_left": (-0.47, 0.67, 0.57), "rein_right": (0.47, 0.67, 0.57), "pinch": (-0.50, -0.28, 0.82),
 }
 MOST = (88, 102, 66)
 FLESH = 0.0078

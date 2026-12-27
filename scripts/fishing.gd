@@ -171,7 +171,7 @@ func toggle() -> void:
 	elif journey.hooks_left() < 1:
 		said.emit("You have no hooks left. A store sells hooks and line.", 4.0)
 	else:
-		_pole = Pole.new()
+		_pole = Pole.new(journey.plays_woman)
 		player.camera.add_child(_pole)
 		state = READY
 		# So that a button already held down does not start a cast.

@@ -44,15 +44,17 @@ func _ready() -> void:
 	for side: float in [-1.0, 1.0]:
 		kit.box(Vector3(0.009, 0.014, 0.008), Vector3(side * 0.0085, 0.065, -0.22), iron)
 	kit.box(Vector3(0.026, 0.006, 0.008), Vector3(0, 0.0575, -0.22), iron)
-	kit.of(MeshKit.CLOTH)
-	var sleeve := Color(0.75, 0.70, 0.60)
-	kit.limb([Vector3(0.05, -0.27, 0.34), Vector3(0.035, -0.12, 0.17), Vector3(0.022, -0.05, 0.10)] as Array[Vector3], [0.055, 0.042, 0.034] as Array[float], sleeve, 14)
-	kit.of(MeshKit.SMOOTH).ball(Vector3(0.034, 0.038, 0.045), Vector3(0.012, -0.032, 0.075), People.SKIN)
-	kit.of(MeshKit.CLOTH).limb([Vector3(-0.22, -0.30, 0.10), Vector3(-0.09, -0.12, -0.20), Vector3(-0.03, -0.04, -0.33)] as Array[Vector3], [0.055, 0.042, 0.032] as Array[float], sleeve, 14)
-	kit.of(MeshKit.SMOOTH).ball(Vector3(0.040, 0.030, 0.050), Vector3(-0.004, -0.006, -0.36), People.SKIN)
 	var gun := kit.node()
 	gun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_body.add_child(gun)
+	var right := Hand.new("stock", journey.plays_woman).unshadowed()
+	right.transform = Transform3D(Basis(Vector3.RIGHT, 0.20), Vector3(0, -0.012, 0.085))
+	right.reach(Vector3(0.17, -0.31, 0.32))
+	var left := Hand.new("fore", journey.plays_woman).unshadowed()
+	left.transform = Transform3D(Basis(Vector3.BACK, PI / 2.0), Vector3(0, 0.017, -0.38))
+	left.reach(Vector3(-0.20, -0.26, -0.10))
+	_body.add_child(right)
+	_body.add_child(left)
 	_wide = player.camera.fov
 	_body.position = HIP
 

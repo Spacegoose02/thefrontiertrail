@@ -5,7 +5,11 @@ extends Node3D
 
 const PARTS := 9
 const LONG := 2.9
-const HELD := Vector3(0.23, -0.27, -0.42)
+const HELD := Vector3(0.18, -0.235, -0.50)
+## Where the elbows are, seen from the eye, and the middle of the winch, along the pole.
+const ELBOWS: Array[Vector3] = [Vector3(-0.27, -0.50, -0.30), Vector3(0.34, -0.42, -0.22)]
+const WINCH := Vector3(0, -0.040, -0.10)
+const KNOB := Vector3(-0.054, -0.042, 0)
 
 ## How far it is bent, from 0 to 1, and which way, from -1 for left to 1.
 var bend := 0.0
@@ -16,11 +20,18 @@ var back := 0.0
 var raised := 0.0
 ## Turns of the winch.
 var wound := 0.0
+var left: Hand
+var right: Hand
 
 var _joints: Array[Node3D] = []
 var _tip := Node3D.new()
 var _crank := Node3D.new()
 var _time := 0.0
+
+
+func _init(woman := false) -> void:
+	left = Hand.new("pinch", woman).unshadowed()
+	right = Hand.new("rod", woman).unshadowed()
 
 
 func _ready() -> void:
@@ -48,17 +59,17 @@ func _ready() -> void:
 	grip.of(MeshKit.WOOD, 0.2).cone(0.030, 0.030, 0.045, 14, Vector3(0, -0.040, -0.10), Color(0.38, 0.25, 0.15), Basis(Vector3.BACK, PI / 2.0))
 	for end: float in [-1.0, 1.0]:
 		grip.cone(0.040, 0.040, 0.006, 16, Vector3(end * 0.026, -0.040, -0.10), Color(0.30, 0.19, 0.11), Basis(Vector3.BACK, PI / 2.0))
-	var sleeve := Color(0.75, 0.70, 0.60)
-	grip.of(MeshKit.CLOTH).limb([Vector3(0.07, -0.30, 0.42), Vector3(0.045, -0.13, 0.25), Vector3(0.018, -0.04, 0.15)] as Array[Vector3], [0.055, 0.042, 0.033] as Array[float], sleeve, 14)
-	grip.of(MeshKit.SMOOTH).ball(Vector3(0.034, 0.036, 0.046), Vector3(0.006, -0.008, 0.10), People.SKIN)
-	grip.of(MeshKit.CLOTH).limb([Vector3(-0.30, -0.30, 0.22), Vector3(-0.17, -0.16, 0.04), Vector3(-0.085, -0.075, -0.07)] as Array[Vector3], [0.055, 0.042, 0.031] as Array[float], sleeve, 14)
 	_show(grip, self)
 	var crank := MeshKit.new()
-	crank.of(MeshKit.SMOOTH, 0.4).box(Vector3(0.006, 0.052, 0.009), Vector3(-0.034, -0.020, 0), Color(0.24, 0.23, 0.24))
-	crank.of(MeshKit.SMOOTH).ball(Vector3(0.036, 0.028, 0.030), Vector3(-0.062, -0.044, 0), People.SKIN)
-	_crank.position = Vector3(0, -0.040, -0.10)
+	crank.of(MeshKit.SMOOTH, 0.4).box(Vector3(0.004, 0.056, 0.009), Vector3(-0.033, -0.020, 0), Color(0.24, 0.23, 0.24))
+	crank.of(MeshKit.WOOD, 0.3).cone(0.0050, 0.0058, 0.032, 10, KNOB, Color(0.45, 0.31, 0.18), Basis(Vector3.BACK, PI / 2.0))
+	_crank.position = WINCH
 	_show(crank, _crank)
 	add_child(_crank)
+	right.position = Vector3(0, 0, 0.045)
+	left.basis = Basis.from_euler(Vector3(-0.25, -0.45, 0.35))
+	add_child(right)
+	add_child(left)
 	_pose()
 
 
@@ -77,6 +88,10 @@ func _pose() -> void:
 	rotation = Vector3(0.44 + 0.85 * back + 0.30 * raised + 0.10 * bend + 0.006 * sin(_time * 1.3), 0.06 - 0.22 * side * bend, 0.0)
 	position = HELD + Vector3(0, 0.05 * back, 0.08 * back)
 	_crank.rotation.x = -wound * TAU
+	left.position = WINCH + _crank.basis * KNOB
+	var from_eye := transform.affine_inverse()
+	left.reach(from_eye * ELBOWS[0])
+	right.reach(from_eye * ELBOWS[1])
 	for i in _joints.size():
 		# The thin end bends the most.
 		var give := bend * 2.6 * pow((i + 0.5) / PARTS, 0.9) / PARTS

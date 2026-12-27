@@ -79,13 +79,22 @@ func _make_rider(woman: bool) -> void:
 			[0.075 * wide, 0.062 * wide, 0.052 * wide], cloth, 12)
 		kit.of(MeshKit.SMOOTH, 0.2).ball(Vector3(0.048, 0.05, 0.14), Vector3(side * 0.385, seat - 0.74, -0.14), People.LEATHER)
 		var hand := Vector3(side * 0.075, seat + 0.27, -0.40)
-		kit.of(MeshKit.CLOTH).limb([Vector3(side * 0.27, seat + 0.40, -0.02), Vector3(side * 0.20, seat + 0.29, -0.20), hand + Vector3(side * 0.02, 0, 0.055)], [0.058, 0.050, 0.040], sleeve, 10)
-		kit.of(MeshKit.SMOOTH).ball(Vector3(0.036, 0.045, 0.048), hand, People.SKIN)
-		for finger in 4:
-			kit.ball(Vector3(0.016, 0.012, 0.022), hand + Vector3(-side * 0.012, 0.028 - 0.019 * finger, -0.036), People.SKIN.darkened(0.04 * (finger % 2)))
+		var mine := Hand.new("rein_left" if side < 0.0 else "rein_right", woman, sleeve)
+		mine.transform = Transform3D(Basis(Vector3.RIGHT, 1.25), hand)
+		mine.reach(Vector3(side * 0.27, seat + 0.36, -0.04))
+		rider.add_child(mine)
 		var bit := Vector3(side * 0.056, 1.603, -1.433) if horse else Vector3(side * 0.080, 1.020, -1.353)
-		var neck := Vector3(side * 0.15, (hand.y + bit.y) * 0.5 - 0.02, (hand.z + bit.z) * 0.5)
-		kit.of(MeshKit.SMOOTH, 0.3).limb([hand, neck, bit], [0.007, 0.007, 0.007], Color(0.20, 0.115, 0.065) if horse else Color(0.55, 0.46, 0.32), 5)
+		# Each rein comes up through the fist and hangs down a little on its way.
+		var through := mine.basis * Vector3(0, 0, 0.055)
+		var neck := Vector3(side * 0.17, (hand.y + bit.y) * 0.5 - 0.10, (hand.z + bit.z) * 0.5)
+		var line: Array[Vector3] = [hand - through * 1.1, hand, hand + through]
+		for i in 9:
+			var t := (i + 1) / 9.0
+			line.append((hand + through).lerp(neck, t).lerp(neck.lerp(bit, t), t))
+		var thick: Array[float] = []
+		thick.resize(line.size())
+		thick.fill(0.0055)
+		kit.of(MeshKit.SMOOTH, 0.3).limb(line, thick, Color(0.20, 0.115, 0.065) if horse else Color(0.55, 0.46, 0.32), 5)
 	rider.add_child(kit.node())
 
 

@@ -24,6 +24,7 @@ func _init(into: World, home: Homestead = null) -> void:
 	_settlement()
 	_furnace(-8.0, -19.0)
 	_forge(-22.0, 16.5)
+	_work()
 	_people(home == null)
 	if home != null:
 		homeplace = Homeplace.new(self, home, HOME_Z, 1.0, 9.0, 18.0, -18.0)
@@ -94,6 +95,28 @@ func _settlement() -> void:
 	yard(24.0, -1.0, 8.0, 22.0, 7.0)
 	for i in 2:
 		house(-48.0 - i * 13.0, -1.0, 9.0, Vector2(5.5, 4.5), {"wall": LOG, "logs": true, "stack": STONE})
+
+
+## What the furnace and the forge use up and turn out, and what stands about the houses.
+func _work() -> void:
+	set_things([
+		# At the furnace: ore and charcoal go in, and pig iron comes out.
+		["ore", 1.6, -15.4], ["barrow", 2.4, -12.2, 0.5], ["pigs", -0.6, -9.2, 0.06], ["pigs", 2.2, -8.9, PI / 2.0 + 0.1],
+		["barrel", -12.7, -7.0], ["crate", -13.0, -8.3, 0.2], ["crate", -13.0, -9.4, -0.1], ["lumber", -39.0, -9.4, 0.1],
+		["coals", -16.9, -11.0, 0.3], ["coals", -28.0, -9.8, -0.2], ["barrow", -23.4, -10.0, 2.6],
+		# At the forge: bars drawn out under the hammer, and a stone to grind them on.
+		["bars", -26.4, 10.4, 0.05], ["grindstone", -19.2, 10.8, 0.1], ["barrel", -17.6, 11.5], ["coals", -28.8, 11.6, 1.2],
+		["pigs", -12.4, 12.2, 0.4], ["pigs", -13.0, 10.2, 0.1], ["crate", -30.4, 9.6, 0.3], ["wheels", -36.5, 9.6],
+		# The Williamsons'.
+		["washtub", 53.4, -10.7], ["kettle", 50.4, -10.4], ["woodpile", 69.6, -11.6, PI / 2.0], ["block", 70.0, -8.8],
+		["hitch", 14.0, -7.0], ["trough", 9.6, -6.8, 0.05],
+		# The other houses, and the cabins of the men who work here.
+		["sawbuck", 34.0, -11.0, 0.3], ["barrel", 35.8, -9.4], ["woodpile", 45.4, -11.8, PI / 2.0], ["barrel", 51.0, 7.9],
+		["block", 52.0, 9.4], ["woodpile", -53.6, -11.6, PI / 2.0], ["sawbuck", -55.2, -8.4, 0.15], ["bucket", -45.2, -8.6],
+		["kettle", -42.4, -10.2], ["milestone", -87.6, -5.2], ["timbers", -76.0, -10.0, 0.08],
+	])
+	for i in 2:
+		tie_up(13.3 + 1.5 * i, -8.7, 1 + i * 2, 0.14 - 0.2 * i)
 
 
 ## A stone stack with a casting shed in front, fed from a bridge at the top.

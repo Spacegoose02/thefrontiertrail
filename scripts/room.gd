@@ -191,13 +191,9 @@ func _chair(x: float, z: float, turn: float) -> void:
 
 
 func _barrel(x: float, z: float, big := 1.0) -> void:
-	var at := Vector3(x, floor_y, z)
-	var tone := WOOD.lightened(_luck.randf() * 0.08)
-	_kit.cone(0.24 * big, 0.29 * big, 0.42 * big, 20, at + Vector3.UP * 0.21 * big, tone)
-	_kit.cone(0.29 * big, 0.24 * big, 0.42 * big, 20, at + Vector3.UP * 0.63 * big, tone)
-	for y: float in [0.12, 0.33, 0.51, 0.72]:
-		var out := lerpf(0.294, 0.262, absf(y - 0.42) / 0.3)
-		_kit.cone(out * big, out * big, 0.035, 20, at + Vector3.UP * y * big, IRON.lightened(0.1))
+	var barrel := Builder.thing_of("barrel")
+	barrel.transform = Transform3D(Basis(Vector3.UP, _luck.randf() * TAU).scaled(Vector3.ONE * big), Vector3(x, floor_y, z))
+	node.add_child(barrel)
 	_block(Vector3(0.52, 0.84, 0.52) * big, x, 0.42 * big, z)
 
 

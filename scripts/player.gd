@@ -72,7 +72,8 @@ func settle() -> void:
 	_eye = _eye_height()
 	if steed != null:
 		steed.place(global_position, 1000.0)
-	camera.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), global_position + Vector3.UP * _eye)
+	var over := steed.seat_moved() if steed != null else Vector3.ZERO
+	camera.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), global_position + Vector3.UP * _eye + over)
 
 
 func _eye_height() -> float:
@@ -204,6 +205,7 @@ func _carry_on(delta: float) -> void:
 	camera.global_transform = Transform3D(
 		Basis.from_euler(Vector3(pitch, yaw, 0.0)),
 		feet + Vector3.UP * (_eye + (rise if Settings.head_bob else 0.0)) + Vector3(0, 0, 0.06).rotated(Vector3.UP, steed.heading)
+			+ steed.seat_moved()
 	)
 
 

@@ -268,6 +268,10 @@ func _clifton_forge() -> void:
 	await _from(12.0, 2.0, 0.55, "11-furnace")
 	await _from(-4.0, 4.0, -0.75, "12-forge")
 	await _from(-10.0, 3.0, -1.35, "13-rock-in-the-gorge")
+	await _from(9.0, -3.0, 0.66, "16-furnace-yard")
+	await _from(-10.0, 4.5, -0.43, "17-forge-yard")
+	await _from(44.0, -5.5, 2.62, "08-williamsons")
+	await _from(-40.0, -4.0, 0.40, "07-workers-cabins")
 	_main.use("talk:ned")
 	await _shoot("14-hammerman")
 
@@ -292,6 +296,7 @@ func _alleghany() -> void:
 	await _from(-50.0, -1.0, 1.3, "23-overlook")
 	await _from(112.0, 1.5, 3.1, "24-looking-down")
 	await _from(-134.0, 0.0, 1.2, "25-summit")
+	await _from(44.0, 0.5, -0.65, "26-broken-wheel")
 
 
 func _new_river() -> void:
@@ -305,6 +310,7 @@ func _new_river() -> void:
 	await _from(56.0, 36.0, 0.45, "33-ford-and-bridge")
 	_player.spawn(Vector3(_main.world.land.road_x(20.0), 0.35, 20.0), 0.0)
 	await _shoot("34-inside-the-bridge")
+	await _from(63.0, -7.0, 0.55, "29-boats")
 	_main.use("toll")
 	await _shoot("35-choices")
 	_main._take_float()
@@ -314,6 +320,8 @@ func _new_river() -> void:
 	_main.wagon.floating = false
 	_player.riding = false
 	await _from(-70.0, 3.0, 0.5, "37-far-bank")
+	await _from(-70.0, -2.0, 0.46, "38-tavern")
+	await _from(-101.0, -5.0, 0.54, "39-smith")
 
 
 ## In the saddle: a horse, an ox, and the wagon coming along behind.
@@ -381,6 +389,12 @@ func _country(legs: Array[int]) -> void:
 				var to: Vector3 = sight[1] - at
 				_player.spawn(at, atan2(-to.x, -to.z) * 0.7)
 				await _shoot("%s-%s-%d" % [sight[0], place.kind, one])
+				if sight[0] in ["farm", "cabin", "mill", "movers"]:
+					# And from up close, for what stands about.
+					at = at.lerp(sight[1], 0.45) + Vector3(0, 0, 3.0)
+					to = sight[1] - at
+					_player.spawn(_main.world.land.on_ground(at.x, at.z), atan2(-to.x, -to.z))
+					await _shoot("near-%s" % sight[0])
 			if place.river_crosses and not seen.has("ford"):
 				seen["ford"] = true
 				await _from(place.river_at + 24.0, 0.0, 0.0, "ford")
@@ -398,6 +412,7 @@ func _valley() -> void:
 	for i in 3:
 		var side := signf(Valley.ASIDE[i])
 		await _from(_main.world.scenery.plots[i] + 17.0, Valley.ASIDE[i] - side * 13.0, -side * 0.55, names[i])
+	await _from(_main.world.scenery.plots[2] - 13.0, -3.0, 0.60, "45-farmyard")
 	for i in 3:
 		_main.use("claim:%d" % i)
 	_main.use("signs:1")

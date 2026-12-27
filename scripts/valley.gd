@@ -30,6 +30,7 @@ func _init(into: World, found: Array[HomeSite], home: Homestead = null) -> void:
 			_site(i)
 	var near: float = plots[2]
 	house(near - 24.0, -1.0, 9.0, Vector2(8.0, 6.0), {"wall": LOG, "logs": true, "stack": STONE, "porch": true})
+	_farmyard(near - 24.0)
 	var farmer := person(near - 21.0, -6.0, {"coat": Color("5d4b38"), "hat": Color("c2a668"), "hat_style": "straw", "sleeves": true, "arms": "hip"})
 	world.spots.append(Spot.new(farmer, "Talk to the farmer", world.used.emit.bind("farmer")))
 	var post := land.by_road(SIGNPOST_Z, 5.6)
@@ -42,6 +43,16 @@ func _init(into: World, found: Array[HomeSite], home: Homestead = null) -> void:
 		var side := signf(ASIDE[i])
 		homeplace = Homeplace.new(self, home, plots[i], side, absf(ASIDE[i]) - 2.5, 11.0, 29.5)
 		add_child(homeplace)
+
+
+## What the farmer works with, on either side of the house at [param z].
+func _farmyard(z: float) -> void:
+	set_things([
+		["plow", z - 6.4, -8.2, 0.3], ["skeps", z - 7.0, -14.2, 0.05], ["kettle", z - 6.6, -11.2], ["woodpile", z + 5.6, -11.8, PI / 2.0],
+		["block", z + 6.2, -8.8], ["washtub", z + 7.4, -14.6, 0.2], ["barrel", z - 4.7, -9.6],
+	])
+	if harvest():
+		set_things([["pumpkins", z - 1.6, -6.4, 0.1], ["corn", z + 4.6, -7.4]])
 
 
 func middle(i: int) -> Vector3:

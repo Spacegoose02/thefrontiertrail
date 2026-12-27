@@ -42,6 +42,8 @@ Invented: the toll, which is set high enough to make the choice matter, the ford
 
 The faces, the clothes and the insides of the buildings are invented, in a general style of the 1840s. None is copied from a portrait or a surviving room.
 
+The tools and goods that stand about the ironworks, the farms, the mill and the river landing are invented too. They are the kinds of things those trades used, set where the game needed them, and none is copied from a surviving piece.
+
 ## The people you know
 
 Everyone with a name is invented, and so are their jobs, their pay and what they say. What stands behind them:
